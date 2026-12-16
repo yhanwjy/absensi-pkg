@@ -1,6 +1,13 @@
 import express from 'express';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import { hotCache, cachedJson } from './cache.js';
+
+const execFileAsync = promisify(execFile);
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const sseClients = new Set();
 
@@ -1933,6 +1940,143 @@ export function createApiRouter() {
       return res.json({ results });
     } catch {
       return res.status(502).json({ error: 'Gagal menghubungi layanan pencarian peta.' });
+    }
+  });
+
+  // --- System Self-Update via GitHub ---
+  let updateInProgress = false;
+
+  async function runCmd(bin, args, timeoutMs = 60000) {
+    const resolvedBin =
+      bin === 'npm' && process.platform === 'win32' ? 'npm.cmd' : bin;
+    return execFileAsync(resolvedBin, args, {
+      cwd: REPO_ROOT,
+      timeout: timeoutMs,
+      maxBuffer: 4 * 1024 * 1024,
+      shell: process.platform === 'win32' && resolvedBin.endsWith('.cmd'),
+    });
+  }
+
+  router.get('/system/update-status', async (req, res) => {
+    const checkRemote = req.query.checkRemote === '1';
+    try {
+      const [{ stdout: hashOut }, { stdout: msgOut }, { stdout: dateOut }, { stdout: branchOut }, { stdout: remoteOut }] =
+        await Promise.all([
+          runCmd('git', ['rev-parse', '--short', 'HEAD']),
+          runCmd('git', ['log', '-1', '--pretty=%s']),
+          runCmd('git', ['log', '-1', '--pretty=%ci']),
+          runCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD']),
+          runCmd('git', ['config', '--get', 'remote.origin.url']).catch(() => ({ stdout: '' })),
+        ]);
+
+      const branch = branchOut.trim() || 'main';
+      let remoteError = null;
+      let pendingCommits = [];
+
+      if (checkRemote) {
+        try {
+          await runCmd('git', ['fetch', 'origin', branch], 20000);
+          const { stdout: logOut } = await runCmd('git', [
+            'log',
+            `HEAD..origin/${branch}`,
+            '--pretty=%h|%s|%ci',
+          ]);
+          pendingCommits = logOut
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => {
+              const [hash, message, date] = line.split('|');
+              return { hash, message, date };
+            });
+        } catch (err) {
+          remoteError =
+            err?.stderr?.trim() ||
+            err?.message ||
+            'Gagal menghubungi remote GitHub (cek koneksi/izin repo private di server).';
+        }
+      }
+
+      res.json({
+        ok: true,
+        commit: hashOut.trim(),
+        message: msgOut.trim(),
+        date: dateOut.trim(),
+        branch,
+        remoteUrl: remoteOut.trim().replace(/\/\/[^@]+@/, '//'),
+        updatesAvailableCount: pendingCommits.length,
+        pendingCommits,
+        remoteError,
+        updating: updateInProgress,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err?.message || 'Direktori ini belum terhubung ke Git repository.',
+      });
+    }
+  });
+
+  router.post('/system/update', async (_req, res) => {
+    if (updateInProgress) {
+      return res.status(409).json({ error: 'Proses update sedang berjalan, tunggu sebentar.' });
+    }
+    updateInProgress = true;
+    const steps = [];
+    try {
+      const { stdout: branchOut } = await runCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+      const branch = branchOut.trim() || 'main';
+      const { stdout: oldHashOut } = await runCmd('git', ['rev-parse', 'HEAD']);
+      const oldHash = oldHashOut.trim();
+
+      const { stdout: pullOut } = await runCmd('git', ['pull', '--ff-only', 'origin', branch], 30000);
+      steps.push(`git pull: ${pullOut.trim() || 'OK'}`);
+
+      const { stdout: newHashOut } = await runCmd('git', ['rev-parse', 'HEAD']);
+      const newHash = newHashOut.trim();
+      const updated = oldHash !== newHash;
+
+      let backendChanged = false;
+      if (updated) {
+        const { stdout: diffOut } = await runCmd('git', ['diff', '--name-only', oldHash, newHash]);
+        const changedFiles = diffOut.trim().split('\n').filter(Boolean);
+        backendChanged = changedFiles.some((f) => f.startsWith('server/'));
+        const depsChanged = changedFiles.some(
+          (f) => f.endsWith('package.json') || f === 'package-lock.json'
+        );
+
+        if (depsChanged) {
+          await runCmd('npm', ['install'], 180000);
+          steps.push('npm install: dependensi diperbarui');
+        }
+        await runCmd('npm', ['run', 'build'], 180000);
+        steps.push('npm run build: Portal HR & Mobile Karyawan selesai di-build');
+      } else {
+        steps.push('Tidak ada commit baru di GitHub (sudah versi terbaru)');
+      }
+
+      const { stdout: shortNew } = await runCmd('git', ['rev-parse', '--short', 'HEAD']);
+      const { stdout: newMsg } = await runCmd('git', ['log', '-1', '--pretty=%s']);
+      hotCache.invalidateTags(['settings']);
+      broadcastEvent('system_updated', { commit: shortNew.trim(), updated });
+
+      return res.json({
+        ok: true,
+        updated,
+        backendChanged,
+        commit: shortNew.trim(),
+        message: newMsg.trim(),
+        steps,
+      });
+    } catch (err) {
+      return res.status(500).json({
+        error:
+          err?.stderr?.trim() ||
+          err?.message ||
+          'Gagal melakukan update dari GitHub.',
+        steps,
+      });
+    } finally {
+      updateInProgress = false;
     }
   });
 

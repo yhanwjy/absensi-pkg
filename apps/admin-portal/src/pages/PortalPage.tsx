@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -7,10 +7,13 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CloudDownload,
   Download,
   Edit3,
   FileCheck2,
+  GitBranch,
   LayoutGrid,
+  Loader2,
   MapPin,
   Menu,
   Monitor,
@@ -279,12 +282,84 @@ export default function PortalPage({
   const [mapsQuery, setMapsQuery] = useState('');
   const [mapsResolving, setMapsResolving] = useState(false);
 
+  const [updateStatus, setUpdateStatus] = useState<{
+    commit?: string;
+    message?: string;
+    date?: string;
+    branch?: string;
+    remoteUrl?: string;
+    updatesAvailableCount?: number;
+    pendingCommits?: Array<{ hash: string; message: string; date: string }>;
+    remoteError?: string | null;
+  } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [runningUpdate, setRunningUpdate] = useState(false);
+  const [updateLogs, setUpdateLogs] = useState<string[]>([]);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
   const [settingsDraft, setSettingsDraft] = useState<Partial<AppSettings>>({});
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 3000);
   };
+
+  const fetchSystemUpdateStatus = async (checkRemote = false) => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const res = await fetch(`/api/system/update-status${checkRemote ? '?checkRemote=1' : ''}`);
+      const data = await res.json();
+      if (res.ok) {
+        setUpdateStatus(data);
+        if (checkRemote) {
+          if (data.remoteError) {
+            setUpdateError(data.remoteError);
+          } else if (data.updatesAvailableCount > 0) {
+            showToast(`Tersedia ${data.updatesAvailableCount} pembaruan baru di GitHub`);
+          } else {
+            showToast('Sistem sudah memakai versi terbaru');
+          }
+        }
+      }
+    } catch {
+      setUpdateError('Gagal menghubungi server untuk mengecek versi');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleRunSystemUpdate = async () => {
+    setRunningUpdate(true);
+    setUpdateError(null);
+    setUpdateLogs([]);
+    try {
+      const res = await fetch('/api/system/update', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        setUpdateError(data.error || 'Update sistem gagal');
+        if (Array.isArray(data.steps)) setUpdateLogs(data.steps);
+        return;
+      }
+      if (Array.isArray(data.steps)) setUpdateLogs(data.steps);
+      showToast(
+        data.updated
+          ? `Sistem diperbarui ke versi ${data.commit}`
+          : 'Sistem sudah versi terbaru'
+      );
+      void fetchSystemUpdateStatus(false);
+    } catch {
+      setUpdateError('Koneksi terputus saat menjalankan update');
+    } finally {
+      setRunningUpdate(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'settings' && !updateStatus) {
+      void fetchSystemUpdateStatus(false);
+    }
+  }, [tab]);
 
   const applyMasaPreset = (preset: 'today' | '7d' | '30d' | 'all') => {
     const today = new Date();
@@ -2385,6 +2460,95 @@ export default function PortalPage({
                         + Tambah Libur
                       </button>
                     </div>
+                  </div>
+
+                  {/* Pembaruan Sistem via GitHub */}
+                  <div className="border-t border-[#EFECE4] pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <GitBranch className="h-4 w-4 text-[#E26D2A]" />
+                        <div>
+                          <h3 className="text-xs font-bold text-[#1F1629]">
+                            Pembaruan Sistem (GitHub)
+                          </h3>
+                          <p className="text-[10px] text-[#78716C]">
+                            Tarik commit terbaru &amp; rebuild otomatis saat aplikasi sudah online
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={checkingUpdate || runningUpdate}
+                          onClick={() => void fetchSystemUpdateStatus(true)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#1F1629] hover:bg-[#EFECE4] disabled:opacity-60"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                          Cek Update
+                        </button>
+                        <button
+                          type="button"
+                          disabled={runningUpdate}
+                          onClick={() => void handleRunSystemUpdate()}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#312340] disabled:opacity-60"
+                        >
+                          {runningUpdate ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E26D2A]" />
+                          ) : (
+                            <CloudDownload className="h-3.5 w-3.5 text-[#E26D2A]" />
+                          )}
+                          {runningUpdate ? 'Mengupdate...' : 'Update Sistem'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {updateStatus && (
+                      <div className="mt-2.5 rounded-2xl bg-[#FAF9F6] p-3 text-[11px] ring-1 ring-[#EFECE4]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[#1C1917]">
+                            Versi Saat Ini:{' '}
+                            <code className="font-mono-num rounded bg-white px-1.5 py-0.5 font-bold text-[#E26D2A] ring-1 ring-[#E6E1D6]">
+                              {updateStatus.branch || 'main'} @ {updateStatus.commit || '-'}
+                            </code>
+                          </span>
+                          {updateStatus.updatesAvailableCount ? (
+                            <span className="rounded-full bg-[#E26D2A] px-2 py-0.5 text-[10px] font-bold text-white">
+                              {updateStatus.updatesAvailableCount} update tersedia
+                            </span>
+                          ) : null}
+                        </div>
+                        {updateStatus.message && (
+                          <div className="mt-1 truncate text-[10px] text-[#78716C]">
+                            Commit terakhir: {updateStatus.message}
+                          </div>
+                        )}
+                        {updateStatus.pendingCommits && updateStatus.pendingCommits.length > 0 && (
+                          <div className="mt-2 space-y-1 border-t border-[#E6E1D6] pt-2">
+                            {updateStatus.pendingCommits.map((c) => (
+                              <div key={c.hash} className="font-mono-num text-[10px] text-[#1F1629]">
+                                • <b>{c.hash}</b>: {c.message}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {updateError && (
+                      <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+                        {updateError}
+                      </div>
+                    )}
+
+                    {updateLogs.length > 0 && (
+                      <div className="mt-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] font-medium text-emerald-900">
+                        {updateLogs.map((line, i) => (
+                          <div key={i} className="font-mono-num">
+                            ✓ {line}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>
