@@ -1,0 +1,354 @@
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.join(__dirname, '..', 'data');
+if (!fs.existsSync(dataDir)) {
+  fs.mkdirSync(dataDir, { recursive: true });
+}
+
+const dbPath = path.join(dataDir, 'absensi.db');
+export const db = new DatabaseSync(dbPath);
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  PRAGMA temp_store = MEMORY;
+  PRAGMA cache_size = -16000;
+`);
+
+export function initDatabase() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS shifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL UNIQUE,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      grace_minutes INTEGER NOT NULL DEFAULT 15,
+      is_flexible INTEGER NOT NULL DEFAULT 0,
+      required_work_minutes INTEGER NOT NULL DEFAULT 480,
+      work_days INTEGER NOT NULL DEFAULT 5,
+      work_days_mask TEXT NOT NULL DEFAULT '1,2,3,4,5',
+      holiday_work INTEGER NOT NULL DEFAULT 0,
+      rules_json TEXT DEFAULT NULL,
+      color TEXT NOT NULL DEFAULT '#16a34a'
+    );
+
+    CREATE TABLE IF NOT EXISTS holidays (
+      date TEXT PRIMARY KEY,
+      name TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS locations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      address TEXT DEFAULT '',
+      lat REAL NOT NULL,
+      lng REAL NOT NULL,
+      radius_meters INTEGER NOT NULL DEFAULT 150,
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS employees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nik TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      department TEXT NOT NULL,
+      role TEXT NOT NULL,
+      pin TEXT NOT NULL,
+      shift_id INTEGER NOT NULL DEFAULT 1,
+      avatar_color TEXT NOT NULL DEFAULT '#1F1629',
+      phone TEXT DEFAULT '',
+      gender TEXT NOT NULL DEFAULT 'L',
+      leave_quota INTEGER NOT NULL DEFAULT 12,
+      is_terminal_admin INTEGER NOT NULL DEFAULT 0,
+      face_descriptor TEXT DEFAULT NULL,
+      face_photo TEXT DEFAULT NULL,
+      face_enrolled_at TEXT DEFAULT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (shift_id) REFERENCES shifts(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS attendance (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      clock_in TEXT,
+      clock_out TEXT,
+      overtime_start TEXT,
+      overtime_end TEXT,
+      overtime_minutes INTEGER NOT NULL DEFAULT 0,
+      work_mode TEXT NOT NULL DEFAULT 'WFO',
+      method_in TEXT,
+      method_out TEXT,
+      status TEXT NOT NULL DEFAULT 'Hadir',
+      late_minutes INTEGER NOT NULL DEFAULT 0,
+      work_minutes INTEGER NOT NULL DEFAULT 0,
+      face_confidence REAL DEFAULT 0,
+      location_in TEXT,
+      location_out TEXT,
+      distance_meters INTEGER DEFAULT 0,
+      selfie_in TEXT,
+      selfie_out TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(employee_id, date),
+      FOREIGN KEY (employee_id) REFERENCES employees(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS overtime_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT,
+      duration_minutes INTEGER NOT NULL DEFAULT 0,
+      task_description TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'TERMINAL_FACE',
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_by TEXT,
+      reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (employee_id) REFERENCES employees(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      days_count INTEGER NOT NULL DEFAULT 1,
+      reason TEXT NOT NULL,
+      attachment_note TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_by TEXT,
+      reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (employee_id) REFERENCES employees(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
+    CREATE INDEX IF NOT EXISTS idx_attendance_emp_date ON attendance(employee_id, date);
+    CREATE INDEX IF NOT EXISTS idx_overtime_emp ON overtime_logs(employee_id, date);
+    CREATE INDEX IF NOT EXISTS idx_requests_status ON requests(status);
+  `);
+
+  ensureMigrations();
+  seedIfEmpty();
+}
+
+function ensureMigrations() {
+  const empCols = db.prepare(`PRAGMA table_info(employees)`).all().map((c) => c.name);
+  if (!empCols.includes('gender')) {
+    db.exec(`ALTER TABLE employees ADD COLUMN gender TEXT NOT NULL DEFAULT 'L'`);
+    db.exec(`UPDATE employees SET gender = 'P' WHERE nik IN ('PKG-002', 'PKG-004', 'PKG-006', 'PKG-008')`);
+  }
+  if (!empCols.includes('is_terminal_admin')) db.exec(`ALTER TABLE employees ADD COLUMN is_terminal_admin INTEGER NOT NULL DEFAULT 0`);
+  if (!empCols.includes('leave_quota')) db.exec(`ALTER TABLE employees ADD COLUMN leave_quota INTEGER NOT NULL DEFAULT 12`);
+  if (!empCols.includes('face_descriptor')) db.exec(`ALTER TABLE employees ADD COLUMN face_descriptor TEXT DEFAULT NULL`);
+  if (!empCols.includes('face_photo')) db.exec(`ALTER TABLE employees ADD COLUMN face_photo TEXT DEFAULT NULL`);
+  if (!empCols.includes('face_enrolled_at')) db.exec(`ALTER TABLE employees ADD COLUMN face_enrolled_at TEXT DEFAULT NULL`);
+  if (!empCols.includes('attendance_mode')) {
+    db.exec(`ALTER TABLE employees ADD COLUMN attendance_mode TEXT NOT NULL DEFAULT 'TERMINAL_FACE'`);
+    db.exec(`UPDATE employees SET attendance_mode = 'MOBILE_GPS' WHERE nik = 'PKG-007'`);
+  }
+  if (!empCols.includes('location_id')) db.exec(`ALTER TABLE employees ADD COLUMN location_id INTEGER DEFAULT 1`);
+
+  const attCols = db.prepare(`PRAGMA table_info(attendance)`).all().map((c) => c.name);
+  if (!attCols.includes('selfie_out')) db.exec(`ALTER TABLE attendance ADD COLUMN selfie_out TEXT`);
+  if (!attCols.includes('lat_in')) db.exec(`ALTER TABLE attendance ADD COLUMN lat_in REAL`);
+  if (!attCols.includes('lng_in')) db.exec(`ALTER TABLE attendance ADD COLUMN lng_in REAL`);
+  if (!attCols.includes('lat_out')) db.exec(`ALTER TABLE attendance ADD COLUMN lat_out REAL`);
+  if (!attCols.includes('lng_out')) db.exec(`ALTER TABLE attendance ADD COLUMN lng_out REAL`);
+  if (!attCols.includes('gps_accuracy')) db.exec(`ALTER TABLE attendance ADD COLUMN gps_accuracy REAL`);
+  if (!attCols.includes('gps_guard_status')) db.exec(`ALTER TABLE attendance ADD COLUMN gps_guard_status TEXT`);
+
+  const locCount = db.prepare('SELECT COUNT(*) as c FROM locations').get().c;
+  if (locCount === 0) {
+    const insLoc = db.prepare('INSERT INTO locations (name, address, lat, lng, radius_meters, is_active) VALUES (?, ?, ?, ?, ?, 1)');
+    insLoc.run('Graha PKG (Kantor Pusat)', 'Jakarta Selatan', -6.2297, 106.8295, 150);
+    insLoc.run('Gudang & Operasional Bekasi', 'Bekasi Barat', -6.2383, 106.9756, 200);
+  }
+
+  const shiftCols = db.prepare(`PRAGMA table_info(shifts)`).all().map((c) => c.name);
+  if (!shiftCols.includes('is_flexible')) db.exec(`ALTER TABLE shifts ADD COLUMN is_flexible INTEGER NOT NULL DEFAULT 0`);
+  if (!shiftCols.includes('required_work_minutes')) db.exec(`ALTER TABLE shifts ADD COLUMN required_work_minutes INTEGER NOT NULL DEFAULT 480`);
+  if (!shiftCols.includes('work_days')) db.exec(`ALTER TABLE shifts ADD COLUMN work_days INTEGER NOT NULL DEFAULT 5`);
+  if (!shiftCols.includes('work_days_mask')) {
+    db.exec(`ALTER TABLE shifts ADD COLUMN work_days_mask TEXT NOT NULL DEFAULT '1,2,3,4,5'`);
+    db.exec(`UPDATE shifts SET work_days_mask = CASE WHEN work_days = 6 THEN '1,2,3,4,5,6' ELSE '1,2,3,4,5' END`);
+  }
+  if (!shiftCols.includes('holiday_work')) db.exec(`ALTER TABLE shifts ADD COLUMN holiday_work INTEGER NOT NULL DEFAULT 0`);
+  if (!shiftCols.includes('rules_json')) db.exec(`ALTER TABLE shifts ADD COLUMN rules_json TEXT DEFAULT NULL`);
+
+  db.prepare(`
+    INSERT OR IGNORE INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, color)
+    VALUES ('Fleksibel 8 Jam', 'FLEX', '00:00', '23:59', 0, 1, 480, 5, '1,2,3,4,5', 0, '#E26D2A')
+  `).run();
+
+  const upsertHoliday = db.prepare('INSERT OR IGNORE INTO holidays (date, name) VALUES (?, ?)');
+  const seedHolidays = [
+    ['2026-08-17', 'Hari Kemerdekaan RI'],
+    ['2026-12-25', 'Hari Raya Natal'],
+    ['2026-12-26', 'Cuti Bersama Natal'],
+    ['2027-01-01', 'Tahun Baru Masehi'],
+  ];
+  for (const [d, n] of seedHolidays) {
+    upsertHoliday.run(d, n);
+  }
+
+  const upsertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+  upsertSetting.run('lock_checkout_to_shift', 'true');
+  upsertSetting.run('min_scan_gap_minutes', '30');
+  upsertSetting.run('work_days_per_week', '5');
+}
+
+function getLocalDateStr(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function seedIfEmpty() {
+  const shiftCount = db.prepare('SELECT COUNT(*) as count FROM shifts').get().count;
+  if (shiftCount === 0) {
+    const insertShift = db.prepare(
+      'INSERT INTO shifts (name, code, start_time, end_time, grace_minutes, color) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    insertShift.run('Reguler Kantor', 'REG', '08:30', '17:30', 15, '#16a34a');
+    insertShift.run('Operasional Pagi', 'OPS', '07:00', '16:00', 15, '#2563eb');
+    insertShift.run('Shift Siang', 'MID', '13:00', '22:00', 15, '#9333ea');
+  }
+
+  const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings').get().count;
+  if (settingsCount <= 5) {
+    const insertSetting = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+    insertSetting.run('company_name', 'PT Prima Karya Gemilang');
+    insertSetting.run('office_name', 'Graha PKG, Jakarta Selatan');
+    insertSetting.run('office_lat', '-6.2297');
+    insertSetting.run('office_lng', '106.8295');
+    insertSetting.run('geofence_radius', '150');
+    insertSetting.run('qr_rotation_sec', '20');
+    insertSetting.run('checkin_window_start', '06:00');
+    insertSetting.run('checkin_window_end', '16:00');
+    insertSetting.run('checkout_window_start', '15:30');
+    insertSetting.run('checkout_window_end', '23:30');
+    insertSetting.run('min_scan_gap_minutes', '30');
+  }
+
+  const empCount = db.prepare('SELECT COUNT(*) as count FROM employees').get().count;
+  if (empCount === 0) {
+    const insertEmp = db.prepare(`
+      INSERT INTO employees (nik, name, email, department, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const seedEmployees = [
+      ['PKG-001', 'Raka Pratama', 'raka@pkg.co.id', 'Teknologi & Sistem', 'Lead Frontend Engineer', '1234', 1, '#312e81', '0812-8890-1122', 'L', 12, 1],
+      ['PKG-002', 'Nadia Kusuma', 'nadia@pkg.co.id', 'Keuangan & Akuntansi', 'Senior Accountant', '1234', 1, '#831843', '0813-4421-9087', 'P', 12, 0],
+      ['PKG-003', 'Dimas Wijaya', 'dimas@pkg.co.id', 'Operasional', 'Operations Supervisor', '1234', 2, '#065f46', '0811-7765-3321', 'L', 12, 0],
+      ['PKG-004', 'Siti Rahmawati', 'siti@pkg.co.id', 'Human Capital', 'HR Business Partner', '1234', 1, '#92400e', '0815-9902-4411', 'P', 12, 1],
+      ['PKG-005', 'Bima Santoso', 'bima@pkg.co.id', 'Teknologi & Sistem', 'Backend Architect', '1234', 1, '#155e75', '0812-3344-5566', 'L', 12, 0],
+      ['PKG-006', 'Ayu Lestari', 'ayu@pkg.co.id', 'Produk & Desain', 'Product Designer', '1234', 1, '#581c87', '0817-6655-4433', 'P', 12, 0],
+      ['PKG-007', 'Fajar Nugroho', 'fajar@pkg.co.id', 'Komersial', 'Account Executive', '1234', 3, '#9f1239', '0819-1122-3344', 'L', 12, 0],
+      ['PKG-008', 'Tari Melati', 'tari@pkg.co.id', 'Keuangan & Akuntansi', 'Tax Specialist', '1234', 1, '#115e59', '0813-5566-7788', 'P', 12, 0],
+    ];
+
+    for (const emp of seedEmployees) {
+      insertEmp.run(...emp);
+    }
+
+    // Seed 50 days back so BOTH Bulan Ini and Bulan Lalu calendars are populated!
+    const insertAtt = db.prepare(`
+      INSERT INTO attendance (
+        employee_id, date, clock_in, clock_out, overtime_minutes, work_mode, method_in, method_out,
+        status, late_minutes, work_minutes, face_confidence, location_in, location_out, distance_meters
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const employees = db.prepare('SELECT id FROM employees').all();
+    for (let dayOffset = -50; dayOffset <= 0; dayOffset++) {
+      const dateStr = getLocalDateStr(dayOffset);
+      const dayOfWeek = new Date(`${dateStr}T00:00:00`).getDay();
+      if (dayOfWeek === 0 || dayOfWeek === 6) continue;
+
+      for (const emp of employees) {
+        if (dayOffset === 0) {
+          if (emp.id === 1 || emp.id === 2) continue;
+          if (emp.id === 3) {
+            insertAtt.run(emp.id, dateStr, '06:57:14', null, 0, 'WFO', 'TERMINAL_FACE', null, 'Hadir', 0, 0, 96.4, 'Graha PKG, Jakarta Selatan', null, 0);
+          } else if (emp.id === 4) {
+            insertAtt.run(emp.id, dateStr, '08:21:09', null, 0, 'WFO', 'TERMINAL_FACE', null, 'Hadir', 0, 0, 95.8, 'Graha PKG, Jakarta Selatan', null, 0);
+          } else if (emp.id === 5) {
+            insertAtt.run(emp.id, dateStr, '08:52:40', null, 0, 'WFO', 'TERMINAL_FACE', null, 'Terlambat', 22, 0, 94.1, 'Graha PKG, Jakarta Selatan', null, 0);
+          } else if (emp.id === 6) {
+            insertAtt.run(emp.id, dateStr, '08:19:51', null, 0, 'WFO', 'TERMINAL_FACE', null, 'Hadir', 0, 0, 97.2, 'Graha PKG, Jakarta Selatan', null, 0);
+          }
+          continue;
+        }
+
+        // Leave 1-2 occasional missing days in past month so employee can see & test "komplenan"
+        if (emp.id === 1 && dayOffset === -21) continue;
+
+        const isLate = (emp.id + Math.abs(dayOffset)) % 6 === 0;
+        const clockIn = isLate ? '08:51:12' : `08:${String(12 + (emp.id % 15)).padStart(2, '0')}:22`;
+        const hasOt = emp.id === 1 && Math.abs(dayOffset) % 7 === 2;
+        const clockOut = hasOt
+          ? '19:45:10'
+          : `17:${String(31 + (emp.id % 20)).padStart(2, '0')}:10`;
+        const lateMins = isLate ? 21 : 0;
+        const workMins = hasOt ? 680 : isLate ? 519 : 558;
+        const otMins = hasOt ? 135 : 0;
+
+        insertAtt.run(
+          emp.id,
+          dateStr,
+          clockIn,
+          clockOut,
+          otMins,
+          'WFO',
+          'TERMINAL_FACE',
+          'TERMINAL_FACE',
+          isLate ? 'Terlambat' : 'Hadir',
+          lateMins,
+          workMins,
+          95.5,
+          'Graha PKG, Jakarta Selatan',
+          'Graha PKG, Jakarta Selatan',
+          0
+        );
+      }
+    }
+
+    const insertOt = db.prepare(`
+      INSERT INTO overtime_logs (employee_id, date, start_time, end_time, duration_minutes, task_description, source, status, reviewed_by, reviewed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertOt.run(1, getLocalDateStr(-2), '17:30', '19:45', 135, 'Deploy rilis modul payroll & integrasi bank', 'TERMINAL_FACE', 'approved', 'Siti Rahmawati', new Date().toISOString());
+    insertOt.run(1, getLocalDateStr(-9), '17:30', '19:45', 135, 'Rekonsiliasi data absensi bulan lalu', 'TERMINAL_FACE', 'approved', 'Siti Rahmawati', new Date().toISOString());
+    insertOt.run(2, getLocalDateStr(-1), '18:00', '21:00', 180, 'Rekonsiliasi laporan pajak bulanan', 'REQUEST', 'pending', null, null);
+    insertOt.run(7, getLocalDateStr(-1), '18:30', '20:30', 120, 'Finalisasi proposal klien Q4', 'REQUEST', 'pending', null, null);
+
+    const insertReq = db.prepare(`
+      INSERT INTO requests (employee_id, type, start_date, end_date, days_count, reason, status, reviewed_by, reviewed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertReq.run(1, 'Cuti Tahunan', getLocalDateStr(-14), getLocalDateStr(-14), 1, 'Keperluan administrasi keluarga', 'approved', 'Siti Rahmawati', new Date().toISOString());
+    insertReq.run(1, 'Izin', getLocalDateStr(3), getLocalDateStr(3), 1, 'Kontrol kesehatan pagi hari', 'pending', null, null);
+    insertReq.run(2, 'Cuti Tahunan', getLocalDateStr(2), getLocalDateStr(3), 2, 'Acara keluarga di Bandung', 'pending', null, null);
+  }
+}

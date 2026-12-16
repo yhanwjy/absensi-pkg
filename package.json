@@ -1,0 +1,21 @@
+{
+  "name": "absensi-pkg-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "server",
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,PORTAL,MOBILE -c cyan,emerald,magenta \"npm --workspace=server run dev\" \"npm --workspace=apps/admin-portal run dev\" \"npm --workspace=apps/mobile-karyawan run dev\"",
+    "dev:server": "npm --workspace=server run dev",
+    "dev:portal": "npm --workspace=apps/admin-portal run dev",
+    "dev:mobile": "npm --workspace=apps/mobile-karyawan run dev",
+    "build": "npm --workspace=apps/admin-portal run build && npm --workspace=apps/mobile-karyawan run build",
+    "start": "npm --workspace=server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
