@@ -2,14 +2,14 @@
   "name": "PKG Pulse Karyawan",
   "short_name": "PKG Absen",
   "description": "Aplikasi Absensi Karyawan Mobile Mode dengan Cache Ultra Cepat",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#06080f",
   "theme_color": "#10b981",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

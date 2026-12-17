@@ -1,0 +1,31 @@
+FROM node:22-bookworm-slim
+
+ENV TZ=Asia/Jakarta \
+    NODE_ENV=production \
+    PORT=4000
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git ca-certificates tzdata \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo $TZ > /etc/timezone \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY server/package.json ./server/package.json
+COPY packages/shared/package.json ./packages/shared/package.json
+COPY apps/admin-portal/package.json ./apps/admin-portal/package.json
+COPY apps/mobile-karyawan/package.json ./apps/mobile-karyawan/package.json
+
+RUN npm ci
+
+COPY . .
+
+RUN npm run build
+
+RUN mkdir -p /app/server/data
+
+EXPOSE 4000
+
+CMD ["node", "server/src/index.js"]

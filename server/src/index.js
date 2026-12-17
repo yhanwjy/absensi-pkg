@@ -36,6 +36,7 @@ const portalDist = path.join(__dirname, '..', '..', 'apps', 'admin-portal', 'dis
 const mobileDist = path.join(__dirname, '..', '..', 'apps', 'mobile-karyawan', 'dist');
 
 if (fs.existsSync(mobileDist)) {
+  app.get('/mobile', (_req, res) => res.redirect(301, '/mobile/'));
   app.use('/mobile', express.static(mobileDist, { maxAge: '7d' }));
   app.get('/mobile/{*splat}', (_req, res) => res.sendFile(path.join(mobileDist, 'index.html')));
 }

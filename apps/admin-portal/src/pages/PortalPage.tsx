@@ -1130,7 +1130,11 @@ export default function PortalPage({
           </button>
 
           <a
-            href="http://localhost:5174"
+            href={
+              typeof window !== 'undefined' && window.location.port === '5173'
+                ? `${window.location.protocol}//${window.location.hostname}:5174`
+                : '/mobile/'
+            }
             target="_blank"
             rel="noreferrer"
             className="flex w-full items-center justify-between rounded-xl border border-[#E6E1D6] bg-white px-3.5 py-2 text-xs font-semibold text-[#57534E] transition hover:bg-[#FAF9F6]"

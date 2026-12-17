@@ -1,0 +1,47 @@
+name: karya-time-absensi
+services:
+  absensi-pkg:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: karya-time-absensi
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      - TZ=Asia/Jakarta
+      - NODE_ENV=production
+      - PORT=4000
+    volumes:
+      - /DATA/AppData/absensi-pkg/data:/app/server/data
+    x-casaos:
+      envs:
+        - container: TZ
+          description:
+            en_us: Timezone server (Asia/Jakarta)
+      ports:
+        - container: "4000"
+          description:
+            en_us: Portal HR, Terminal Wajah, & Aplikasi Mobile (/mobile/)
+      volumes:
+        - container: /app/server/data
+          description:
+            en_us: Database SQLite Absensi & Wajah Terdaftar
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: absensi-pkg
+  author: PKG
+  category: Business
+  description:
+    en_us: KaryaTime - Portal HR, Terminal Absensi Wajah, GPS + Foto, dan Aplikasi Mobile Karyawan
+  hostname: ""
+  icon: https://raw.githubusercontent.com/yhanwjy/absensi-pkg/main/apps/mobile-karyawan/public/icon.svg
+  index: /
+  port_map: "4000"
+  scheme: http
+  tagline:
+    en_us: Sistem Absensi Wajah & GPS + Portal HR
+  title:
+    en_us: KaryaTime Absensi
