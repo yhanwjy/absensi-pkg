@@ -661,26 +661,26 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F3EE] text-[#1C1917] lg:h-dvh lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#1C1917] lg:h-dvh lg:overflow-hidden">
       {/* Header */}
-      <header className="shrink-0 border-b border-[#E6E1D6] bg-white px-4 py-2.5 sm:px-6">
+      <header className="shrink-0 border-b border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-6">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {!kioskLocked && (
               <>
                 <button
                   onClick={onSwitchToPortal}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#1F1629] hover:bg-[#EFECE4]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#E2E8F0]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Portal HR
                 </button>
-                <div className="h-5 w-px bg-[#E6E1D6]" />
+                <div className="h-5 w-px bg-[#E2E8F0]" />
               </>
             )}
             <BrandMark className="h-8 w-8" />
             <div>
-              <h1 className="text-sm font-extrabold text-[#1F1629]">Terminal Absensi</h1>
+              <h1 className="text-sm font-extrabold text-[#0F172A]">Terminal Absensi</h1>
               <p className="text-[11px] text-[#78716C]">
                 {settings?.office_name || 'Graha PKG'}
               </p>
@@ -703,21 +703,21 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
               }}
               title="Registrasi Wajah (Admin)"
               aria-label="Registrasi Wajah (Admin)"
-              className="rounded-xl bg-[#1F1629] p-2 text-[#E26D2A] transition hover:bg-[#312340]"
+              className="rounded-xl bg-[#0F172A] p-2 text-[#2563EB] transition hover:bg-[#1E293B]"
             >
               <UserPlus className="h-4 w-4" />
             </button>
 
             <button
               onClick={() => setSoundOn((s) => !s)}
-              className="rounded-xl border border-[#E6E1D6] bg-white p-2 text-[#57534E] hover:bg-[#FAF9F6]"
+              className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E] hover:bg-[#F8FAFC]"
               title={soundOn ? 'Matikan suara sapaan' : 'Aktifkan suara sapaan'}
             >
               {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
             <button
               onClick={toggleFullscreen}
-              className="rounded-xl border border-[#E6E1D6] bg-white p-2 text-[#57534E] hover:bg-[#FAF9F6]"
+              className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E] hover:bg-[#F8FAFC]"
             >
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
@@ -727,9 +727,9 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
 
       {/* Main Kiosk Split */}
       <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-4 p-3 sm:p-4 lg:min-h-0 lg:grid-cols-12">
-        <div className="flex flex-col rounded-3xl border border-[#E6E1D6] bg-white p-3.5 sm:p-4 lg:col-span-8 lg:min-h-0">
+        <div className="flex flex-col rounded-3xl border border-[#E2E8F0] bg-white p-3.5 sm:p-4 lg:col-span-8 lg:min-h-0">
           <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-[#1F1629]">Absensi Wajah</h2>
+            <h2 className="text-base font-bold text-[#0F172A]">Absensi Wajah</h2>
             {adminGateOpen ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
                 <PauseCircle className="h-3.5 w-3.5" />
@@ -749,7 +749,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
             )}
           </div>
 
-          <div className="relative flex min-h-[320px] flex-1 w-full items-center justify-center overflow-hidden rounded-2xl bg-[#1F1629] lg:min-h-0">
+          <div className="relative flex min-h-[320px] flex-1 w-full items-center justify-center overflow-hidden rounded-2xl bg-[#0F172A] lg:min-h-0">
             <video
               ref={videoRef}
               playsInline
@@ -765,7 +765,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
 
             {!camActive && (
               <div className="p-6 text-center text-white/80">
-                <Camera className="mx-auto h-10 w-10 text-[#E26D2A]" />
+                <Camera className="mx-auto h-10 w-10 text-[#2563EB]" />
                 <p className="mt-2 text-xs">{camError || 'Mengaktifkan kamera terminal...'}</p>
               </div>
             )}
@@ -819,7 +819,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       </button>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#E26D2A] to-[#D45B1A] px-3 py-1.5 text-white shadow-inner">
+                    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#D45B1A] px-3 py-1.5 text-white shadow-inner">
                       <div className="flex min-w-0 items-center gap-2">
                         {pendingChallenge.requiredPose === 'THUMBS_UP' ? (
                           <ThumbsUp className="h-3.5 w-3.5 shrink-0" />
@@ -930,9 +930,9 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                 {adminGateOpen ? (
                   <PauseCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 ) : !modelsReady ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#E26D2A]" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />
                 ) : (
-                  <ScanFace className="h-3.5 w-3.5 shrink-0 text-[#E26D2A]" />
+                  <ScanFace className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
                 )}
                 <span className="truncate">
                   {adminGateOpen
@@ -950,8 +950,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
 
         {/* RIGHT: Live Clock + Feed */}
         <div className="flex flex-col gap-4 lg:col-span-4 lg:min-h-0">
-          <div className="shrink-0 rounded-3xl bg-[#1F1629] p-5 text-[#F5F3EE]">
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-[#E26D2A]">
+          <div className="shrink-0 rounded-3xl bg-[#0F172A] p-5 text-[#F8FAFC]">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-[#2563EB]">
               Jam Server
             </span>
             <div className="font-mono-num mt-1.5 text-4xl font-bold tracking-tight text-white">
@@ -973,10 +973,10 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col rounded-3xl border border-[#E6E1D6] bg-white p-5">
+          <div className="flex min-h-0 flex-1 flex-col rounded-3xl border border-[#E2E8F0] bg-white p-5">
             <div className="mb-3 flex shrink-0 items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1F1629]">
-                <Clock className="h-3.5 w-3.5 text-[#E26D2A]" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
                 Riwayat Hari Ini
               </span>
               <span className="font-mono-num text-xs text-[#78716C]">
@@ -997,7 +997,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                 return (
                   <div
                     key={`${rec.id}-${rec.clock_out || rec.clock_in}`}
-                    className="rounded-2xl bg-[#FAF9F6] px-3.5 py-2.5 ring-1 ring-[#EFECE4]"
+                    className="rounded-2xl bg-[#F8FAFC] px-3.5 py-2.5 ring-1 ring-[#E2E8F0]"
                   >
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -1010,7 +1010,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                         ) : (
                           <div
                             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
-                            style={{ backgroundColor: rec.avatar_color || '#1F1629' }}
+                            style={{ backgroundColor: rec.avatar_color || '#0F172A' }}
                           >
                             {getInitials(rec.name || 'K')}
                           </div>
@@ -1022,12 +1022,12 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           </div>
                         </div>
                       </div>
-                      <span className="font-mono-num shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-[#E26D2A] ring-1 ring-[#E6E1D6]">
+                      <span className="font-mono-num shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-[#2563EB] ring-1 ring-[#E2E8F0]">
                         {durLabel}
                       </span>
                     </div>
 
-                    <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-[#EFECE4] pt-1.5 text-[11px]">
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-[#E2E8F0] pt-1.5 text-[11px]">
                       <div className="flex items-center justify-between rounded-lg bg-white px-2 py-1">
                         <span className="text-[10px] text-[#78716C]">Masuk</span>
                         <span className="font-mono-num font-bold text-emerald-700">
@@ -1036,7 +1036,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       </div>
                       <div className="flex items-center justify-between rounded-lg bg-white px-2 py-1">
                         <span className="text-[10px] text-[#78716C]">Keluar</span>
-                        <span className="font-mono-num font-bold text-[#1F1629]">
+                        <span className="font-mono-num font-bold text-[#0F172A]">
                           {rec.clock_out ? rec.clock_out.slice(0, 5) : '--:--'}
                         </span>
                       </div>
@@ -1056,13 +1056,13 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/55 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#E6E1D6] bg-white p-6 shadow-2xl"
+              className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl"
             >
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2.5">
@@ -1070,17 +1070,17 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                     className={`flex h-10 w-10 items-center justify-center rounded-2xl ${
                       verifiedAdmin
                         ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-[#F5F3EE] text-[#1F1629]'
+                        : 'bg-[#F8FAFC] text-[#0F172A]'
                     }`}
                   >
                     {verifiedAdmin ? (
                       <Unlock className="h-5 w-5" />
                     ) : (
-                      <ShieldCheck className="h-5 w-5 text-[#E26D2A]" />
+                      <ShieldCheck className="h-5 w-5 text-[#2563EB]" />
                     )}
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-[#1F1629]">
+                    <h3 className="text-base font-bold text-[#0F172A]">
                       {verifiedAdmin
                         ? 'Registrasi Wajah Karyawan'
                         : 'Verifikasi Wajah Admin Terminal'}
@@ -1094,14 +1094,14 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                 </div>
                 <button
                   onClick={closeRegistrationModal}
-                  className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F3EE]"
+                  className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F8FAFC]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
               {(!verifiedAdmin || enrollTab === 'existing') && (
-                <div className="relative mt-4 flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#1F1629]">
+                <div className="relative mt-4 flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#0F172A]">
                   <video
                     ref={modalVideoRef}
                     playsInline
@@ -1116,7 +1116,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                   />
                   {verifiedAdmin && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="h-36 w-28 rounded-[42%] border-2 border-dashed border-[#E26D2A]" />
+                      <div className="h-36 w-28 rounded-[42%] border-2 border-dashed border-[#2563EB]" />
                     </div>
                   )}
                   {!camActive && (
@@ -1129,9 +1129,9 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
 
               {!verifiedAdmin ? (
                 <div className="mt-4 space-y-3">
-                  <div className="rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] p-4 text-xs text-[#57534E]">
-                    <div className="flex items-center gap-2 font-bold text-[#1F1629]">
-                      <ScanFace className="h-4 w-4 text-[#E26D2A]" />
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#57534E]">
+                    <div className="flex items-center gap-2 font-bold text-[#0F172A]">
+                      <ScanFace className="h-4 w-4 text-[#2563EB]" />
                       Status Verifikasi Langsung Kamera:
                     </div>
                     <p className="mt-1.5">{adminGateStatus}</p>
@@ -1146,7 +1146,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                         closeRegistrationModal();
                         onSwitchToPortal();
                       }}
-                      className="w-full rounded-2xl bg-[#1F1629] py-3 text-xs font-bold text-white"
+                      className="w-full rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
                     >
                       Buka Portal HR untuk Daftarkan Wajah Admin Pertama
                     </button>
@@ -1154,7 +1154,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                 </div>
               ) : (
                 <div className="mt-4 space-y-4">
-                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F5F3EE] p-1">
+                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F8FAFC] p-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1164,7 +1164,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       }}
                       className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
                         enrollTab === 'existing'
-                          ? 'bg-[#1F1629] text-white'
+                          ? 'bg-[#0F172A] text-white'
                           : 'text-[#57534E]'
                       }`}
                     >
@@ -1179,7 +1179,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                         setEnrollError(false);
                       }}
                       className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                        enrollTab === 'new' ? 'bg-[#1F1629] text-white' : 'text-[#57534E]'
+                        enrollTab === 'new' ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
                       }`}
                     >
                       <UserPlus className="h-3.5 w-3.5" />
@@ -1209,7 +1209,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold ${
                             enrollError
                               ? 'border border-rose-200 bg-rose-50 text-rose-800'
-                              : 'bg-[#F5F3EE] text-[#1F1629]'
+                              : 'bg-[#F8FAFC] text-[#0F172A]'
                           }`}
                         >
                           {enrollStatus}
@@ -1219,9 +1219,9 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       <button
                         disabled={!camActive || !modelsReady || enrollBusy}
                         onClick={() => void handleEnrollEmployeeLiveCam()}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1F1629] py-3.5 text-xs font-bold text-white transition hover:bg-[#312340] disabled:opacity-40"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3.5 text-xs font-bold text-white transition hover:bg-[#1E293B] disabled:opacity-40"
                       >
-                        <Camera className="h-4 w-4 text-[#E26D2A]" />
+                        <Camera className="h-4 w-4 text-[#2563EB]" />
                         {enrollBusy
                           ? 'Memproses Wajah...'
                           : 'Daftarkan Wajah (Kamera Langsung)'}
@@ -1237,7 +1237,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           onChange={(e) =>
                             setNewEmpForm({ ...newEmpForm, nik: e.target.value })
                           }
-                          className="font-mono-num rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-[#1C1917]"
+                          className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#1C1917]"
                         />
                         <input
                           required
@@ -1246,7 +1246,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           onChange={(e) =>
                             setNewEmpForm({ ...newEmpForm, name: e.target.value })
                           }
-                          className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-[#1C1917]"
+                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#1C1917]"
                         />
                       </div>
                       <input
@@ -1256,7 +1256,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                         onChange={(e) =>
                           setNewEmpForm({ ...newEmpForm, email: e.target.value })
                         }
-                        className="w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-[#1C1917]"
+                        className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#1C1917]"
                       />
                       <div className="grid grid-cols-2 gap-2.5">
                         <input
@@ -1266,7 +1266,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           onChange={(e) =>
                             setNewEmpForm({ ...newEmpForm, department: e.target.value })
                           }
-                          className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-[#1C1917]"
+                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#1C1917]"
                         />
                         <input
                           required
@@ -1275,7 +1275,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           onChange={(e) =>
                             setNewEmpForm({ ...newEmpForm, role: e.target.value })
                           }
-                          className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-[#1C1917]"
+                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#1C1917]"
                         />
                       </div>
 
@@ -1286,8 +1286,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           onClick={() => setNewEmpForm({ ...newEmpForm, gender: 'L' })}
                           className={`rounded-xl border py-2 text-xs font-bold ${
                             newEmpForm.gender === 'L'
-                              ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                              : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                           }`}
                         >
                           Laki-laki (Mas • Jempol)
@@ -1297,8 +1297,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           onClick={() => setNewEmpForm({ ...newEmpForm, gender: 'P' })}
                           className={`rounded-xl border py-2 text-xs font-bold ${
                             newEmpForm.gender === 'P'
-                              ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                              : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                           }`}
                         >
                           Perempuan (Mbak • 2 Jari)
@@ -1313,8 +1313,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                             onClick={() => setNewEmpForm({ ...newEmpForm, shift_id: s.id })}
                             className={`flex-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition ${
                               newEmpForm.shift_id === s.id
-                                ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                                : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                                ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                             }`}
                           >
                             {s.name}
@@ -1329,9 +1329,9 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       <button
                         type="submit"
                         disabled={enrollBusy}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1F1629] py-3 font-bold text-white"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 font-bold text-white"
                       >
-                        <UserPlus className="h-4 w-4 text-[#E26D2A]" />
+                        <UserPlus className="h-4 w-4 text-[#2563EB]" />
                         Simpan Data & Lanjut Daftarkan Wajah
                       </button>
                     </form>

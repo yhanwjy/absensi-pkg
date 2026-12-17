@@ -6,6 +6,7 @@ import {
   formatIndonesianDate,
   useFastQuery,
 } from '@absensi/shared';
+import { CustomSelect } from './CustomControls';
 
 interface TestingPanelProps {
   settings: AppSettings | undefined;
@@ -140,16 +141,16 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
       {/* Banner Testing + Preset Kunci Jam */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-amber-50/70 p-5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#1F1629] text-[#E26D2A]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F172A] text-[#2563EB]">
             <Wrench className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-[#1F1629]">
+            <h2 className="text-sm font-bold text-[#0F172A]">
               Halaman Testing Sementara (Hapus & Rubah Jam Absen)
             </h2>
             <p className="mt-0.5 text-xs text-[#57534E]">
               Aturan saat ini:{' '}
-              <span className="font-bold text-[#1F1629]">
+              <span className="font-bold text-[#0F172A]">
                 {settings?.lock_checkout_to_shift === 'false'
                   ? 'Bebas (Mode Test)'
                   : 'Kunci Pulang Sesuai Shift Karyawan'}
@@ -165,14 +166,14 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => void applyTimePreset('open')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#312340]"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
           >
-            <Unlock className="h-3.5 w-3.5 text-[#E26D2A]" />
+            <Unlock className="h-3.5 w-3.5 text-[#2563EB]" />
             Buka Jam & Jeda 0 Menit (Mode Test)
           </button>
           <button
             onClick={() => void applyTimePreset('standard')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF9F6]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Standar Kantor
@@ -181,15 +182,15 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
       </div>
 
       {/* Tabel Edit Jam & Hapus Absen */}
-      <div className="rounded-3xl border border-[#E6E1D6] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE4] p-5">
+      <div className="rounded-3xl border border-[#E2E8F0] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] p-5">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setScope('today')}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                 scope === 'today'
-                  ? 'bg-[#1F1629] text-white'
-                  : 'border border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                  ? 'bg-[#0F172A] text-white'
+                  : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
               }`}
             >
               Absen Hari Ini
@@ -198,8 +199,8 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
               onClick={() => setScope('all')}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                 scope === 'all'
-                  ? 'bg-[#1F1629] text-white'
-                  : 'border border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                  ? 'bg-[#0F172A] text-white'
+                  : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
               }`}
             >
               Semua Riwayat
@@ -212,14 +213,14 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama, NIK, tanggal..."
-              className="w-60 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] py-1.5 pl-8 pr-3 text-xs text-[#1C1917] outline-none"
+              className="w-60 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-8 pr-3 text-xs text-[#1C1917] outline-none"
             />
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[#78716C]">
+            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#78716C]">
               <tr>
                 <th className="px-5 py-3.5 font-semibold">Tanggal</th>
                 <th className="px-5 py-3.5 font-semibold">Karyawan</th>
@@ -229,11 +230,11 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
                 <th className="px-5 py-3.5 text-right font-semibold">Aksi Testing</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFECE4]">
+            <tbody className="divide-y divide-[#E2E8F0]">
               {filtered.map((row) => {
                 const d = getDraft(row);
                 return (
-                  <tr key={row.id} className="hover:bg-[#FAF9F6]">
+                  <tr key={row.id} className="hover:bg-[#F8FAFC]">
                     <td className="font-mono-num whitespace-nowrap px-5 py-3 text-[#57534E]">
                       {formatIndonesianDate(row.date)}
                     </td>
@@ -246,7 +247,7 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
                         value={d.clock_in}
                         onChange={(e) => updateDraft(row.id, row, { clock_in: e.target.value })}
                         placeholder="08:30:00"
-                        className="font-mono-num w-28 rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F1629]"
+                        className="font-mono-num w-28 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F172A]"
                       />
                     </td>
                     <td className="px-5 py-3">
@@ -254,39 +255,40 @@ export function TestingPanel({ settings, onRefreshAll, onToast }: TestingPanelPr
                         value={d.clock_out}
                         onChange={(e) => updateDraft(row.id, row, { clock_out: e.target.value })}
                         placeholder="Kosong"
-                        className="font-mono-num w-28 rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F1629]"
+                        className="font-mono-num w-28 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F172A]"
                       />
                     </td>
                     <td className="px-5 py-3">
-                      <select
+                      <CustomSelect
                         value={d.status}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           updateDraft(row.id, row, {
-                            status: e.target.value as AttendanceRecord['status'],
+                            status: val as AttendanceRecord['status'],
                           })
                         }
-                        className="rounded-lg border border-[#E6E1D6] bg-white px-2 py-1.5 text-xs text-[#1C1917]"
-                      >
-                        <option value="Hadir">Hadir</option>
-                        <option value="Terlambat">Terlambat</option>
-                        <option value="Izin">Izin</option>
-                        <option value="Cuti">Cuti</option>
-                      </select>
+                        className="w-28"
+                        options={[
+                          { value: 'Hadir', label: 'Hadir' },
+                          { value: 'Terlambat', label: 'Terlambat' },
+                          { value: 'Izin', label: 'Izin' },
+                          { value: 'Cuti', label: 'Cuti' },
+                        ]}
+                      />
                     </td>
                     <td className="px-5 py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           onClick={() => void handleSaveTime(row)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#1F1629] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#312340]"
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700"
                         >
-                          <Save className="h-3 w-3 text-[#E26D2A]" />
+                          <Save className="h-3 w-3" />
                           Simpan Jam
                         </button>
                         {row.clock_out && (
                           <button
                             onClick={() => void handleClearCheckout(row)}
                             title="Kosongkan jam pulang untuk tes Scan #2"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#57534E] hover:bg-[#F5F3EE]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#57534E] hover:bg-[#F8FAFC]"
                           >
                             Reset Pulang
                           </button>

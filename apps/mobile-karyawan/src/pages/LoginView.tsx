@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowRight, ChevronDown, KeyRound, User } from 'lucide-react';
-import { type Employee, getInitials, setAuthToken, useFastQuery } from '@absensi/shared';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, KeyRound, ScanFace, User } from 'lucide-react';
+import { type Employee, setAuthToken } from '@absensi/shared';
+import { MobileFaceLoginModal } from '../components/MobileControls';
 
 interface LoginViewProps {
   onLogin: (employee: Employee) => void;
@@ -12,12 +13,7 @@ export default function LoginView({ onLogin }: LoginViewProps) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showAccounts, setShowAccounts] = useState(false);
-
-  const { data: quickEmployees = [] } = useFastQuery<Employee[]>(
-    'emp:quick',
-    '/api/employees/quick-list'
-  );
+  const [showFaceModal, setShowFaceModal] = useState(false);
 
   const submitLogin = async (idVal: string, pinVal: string) => {
     setLoading(true);
@@ -30,150 +26,131 @@ export default function LoginView({ onLogin }: LoginViewProps) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'NIK atau PIN tidak sesuai');
+        setError(data.error || 'NIK atau PIN salah');
       } else {
         if (data.token) setAuthToken(data.token);
         onLogin(data.employee);
       }
     } catch {
-      const found = quickEmployees.find(
-        (e) =>
-          e.nik.toLowerCase() === idVal.toLowerCase() ||
-          (e.email || '').toLowerCase() === idVal.toLowerCase()
-      );
-      if (found && pinVal === '1234') {
-        onLogin(found);
-      } else {
-        setError('Server tidak terjangkau');
-      }
+      setError('Server tidak terjangkau');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex flex-1 flex-col justify-between overflow-y-auto bg-[#F5F3EE] px-6 pb-8 pt-7 no-scrollbar">
+    <div className="relative flex flex-1 flex-col justify-between overflow-y-auto bg-slate-50 px-6 pb-8 pt-10 no-scrollbar">
       <div>
-        {/* Bespoke Brand Mark */}
-        <div className="flex items-center gap-3">
-          <svg viewBox="0 0 40 40" fill="none" className="h-11 w-11 shrink-0">
-            <rect width="40" height="40" rx="12" fill="#1F1629" />
-            <path
-              d="M12 28V12h7.2c3.2 0 5.3 1.7 5.3 4.6 0 2.9-2.1 4.6-5.3 4.6H15.5V28H12Z"
-              fill="#F5F3EE"
-            />
-            <circle cx="26.5" cy="24.5" r="3.5" fill="#E26D2A" />
-          </svg>
-          <div>
-            <div className="text-sm font-extrabold tracking-tight text-[#1F1629]">
-              PKG Mobile
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <svg viewBox="0 0 40 40" fill="none" className="h-11 w-11 shrink-0">
+              <rect width="40" height="40" rx="12" fill="#0F172A" />
+              <path
+                d="M12 28V12h7.2c3.2 0 5.3 1.7 5.3 4.6 0 2.9-2.1 4.6-5.3 4.6H15.5V28H12Z"
+                fill="#F8FAFC"
+              />
+              <circle cx="26.5" cy="24.5" r="3.5" fill="#3B82F6" />
+            </svg>
+            <div>
+              <div className="text-sm font-extrabold tracking-tight text-slate-900">PKG Mobile</div>
+              <div className="text-[11px] font-medium text-slate-400">Absensi Karyawan</div>
             </div>
-            <div className="text-xs text-[#78716C]">PKG</div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowFaceModal(true)}
+            title="Login pakai Wajah (Vermuk)"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-200 transition hover:bg-blue-100"
+          >
+            <ScanFace className="h-5 w-5" />
+          </button>
         </div>
 
-        <div className="mt-8">
-          <h1 className="font-serif-display text-3xl leading-tight text-[#1F1629]">
-            Absensi wajah, lemburan & cuti dalam satu genggaman.
-          </h1>
-          <p className="mt-2 text-xs text-[#78716C]">
-            Masuk menggunakan NIK perusahaan dan PIN pribadi Anda.
-          </p>
+        <div className="mt-9 flex items-center gap-2.5">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Login</h1>
+          <button
+            type="button"
+            onClick={() => setShowFaceModal(true)}
+            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 ring-1 ring-blue-200 transition hover:bg-blue-100"
+          >
+            <ScanFace className="h-3.5 w-3.5" />
+            Vermuk
+          </button>
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void submitLogin(identifier, pin);
+            void submitLogin(identifier.trim(), pin.trim());
           }}
-          className="mt-6 space-y-3.5"
+          className="mt-5 space-y-3"
         >
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#57534E]">
-              NIK / Email Karyawan
-            </label>
-            <div className="relative">
-              <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A8A29E]" />
-              <input
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="PKG-001"
-                className="font-mono-num w-full rounded-2xl border border-[#E6E1D6] bg-white py-3.5 pl-10 pr-4 text-sm font-semibold text-[#1F1629] outline-none focus:border-[#1F1629]"
-              />
-            </div>
+          <div className="relative">
+            <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              required
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="NIK / ID"
+              className="font-mono-num w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-10 pr-4 text-xs font-semibold text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+            />
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#57534E]">PIN</label>
-            <div className="relative">
-              <KeyRound className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A8A29E]" />
-              <input
-                type="password"
-                maxLength={6}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="••••"
-                className="font-mono-num w-full rounded-2xl border border-[#E6E1D6] bg-white py-3.5 pl-10 pr-4 text-sm font-semibold text-[#1F1629] outline-none focus:border-[#1F1629]"
-              />
-            </div>
+          <div className="relative">
+            <KeyRound className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              required
+              type="password"
+              inputMode="numeric"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="PIN"
+              className="font-mono-num w-full rounded-2xl border border-slate-200 bg-white py-3.5 pl-10 pr-4 text-xs font-semibold text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+            />
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+            <div className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
               {error}
             </div>
           )}
 
-          <motion.button
-            whileTap={{ scale: 0.98 }}
-            disabled={loading}
-            type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1F1629] py-3.5 text-sm font-bold text-white transition hover:bg-[#312340]"
-          >
-            {loading ? 'Memverifikasi...' : 'Masuk Aplikasi'}
-            <ArrowRight className="h-4 w-4 text-[#E26D2A]" />
-          </motion.button>
+          <div className="flex items-center gap-2 pt-1">
+            <motion.button
+              whileTap={{ scale: 0.98 }}
+              disabled={loading}
+              type="submit"
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-xs font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
+            >
+              <span>{loading ? 'Memverifikasi...' : 'Login'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </motion.button>
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              type="button"
+              onClick={() => setShowFaceModal(true)}
+              title="Masuk dengan Wajah"
+              className="flex h-[46px] w-[48px] shrink-0 items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-100"
+            >
+              <ScanFace className="h-5 w-5" />
+            </motion.button>
+          </div>
         </form>
       </div>
 
-      {/* Quick Switch Account Accordion */}
-      <div className="mt-6 border-t border-[#E6E1D6] pt-4">
-        <button
-          type="button"
-          onClick={() => setShowAccounts((s) => !s)}
-          className="flex w-full items-center justify-between text-xs font-semibold text-[#57534E]"
-        >
-          <span>Daftar Akun Karyawan (PIN: 1234)</span>
-          <ChevronDown
-            className={`h-4 w-4 transition-transform ${showAccounts ? 'rotate-180' : ''}`}
-          />
-        </button>
+      <p className="text-center text-[10px] font-medium text-slate-400">PKG • Partpresisi Kawan Gemilang</p>
 
-        {showAccounts && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {quickEmployees.slice(0, 6).map((emp) => (
-              <button
-                key={emp.id}
-                onClick={() => void submitLogin(emp.nik, '1234')}
-                className="flex items-center gap-2 rounded-xl border border-[#E6E1D6] bg-white p-2 text-left hover:bg-[#FAF9F6]"
-              >
-                <div
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                  style={{ backgroundColor: emp.avatar_color }}
-                >
-                  {getInitials(emp.name)}
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-[11px] font-bold text-[#1C1917]">
-                    {emp.name.split(' ')[0]}
-                  </div>
-                  <div className="font-mono-num text-[10px] text-[#78716C]">{emp.nik}</div>
-                </div>
-              </button>
-            ))}
-          </div>
+      <AnimatePresence>
+        {showFaceModal && (
+          <MobileFaceLoginModal
+            onSuccess={(emp) => {
+              setShowFaceModal(false);
+              onLogin(emp);
+            }}
+            onClose={() => setShowFaceModal(false)}
+          />
         )}
-      </div>
+      </AnimatePresence>
     </div>
   );
 }

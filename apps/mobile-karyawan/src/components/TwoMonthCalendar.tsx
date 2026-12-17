@@ -83,15 +83,15 @@ export function TwoMonthCalendar({
   }, []);
 
   return (
-    <div className="rounded-3xl border border-[#E6E1D6] bg-white p-4">
+    <div className="rounded-3xl border border-[#E2E8F0] bg-white p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-bold text-[#1F1629]">Kalender Kehadiran</div>
+          <div className="text-xs font-bold text-[#0F172A]">Kalender Kehadiran</div>
           <div className="text-[11px] capitalize text-[#78716C]">
             {label} • {activeWeekdaySet.size} Hari Kerja
           </div>
         </div>
-        <div className="inline-flex rounded-xl bg-[#F5F3EE] p-1">
+        <div className="inline-flex rounded-xl bg-[#F8FAFC] p-1">
           <button
             onClick={() => {
               setMonthMode('prev');
@@ -102,7 +102,7 @@ export function TwoMonthCalendar({
               );
             }}
             className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-              monthMode === 'prev' ? 'bg-[#1F1629] text-white' : 'text-[#57534E]'
+              monthMode === 'prev' ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
             }`}
           >
             Bulan Lalu
@@ -113,7 +113,7 @@ export function TwoMonthCalendar({
               setSelectedDate(todayIso);
             }}
             className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-              monthMode === 'current' ? 'bg-[#1F1629] text-white' : 'text-[#57534E]'
+              monthMode === 'current' ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
             }`}
           >
             Bulan Ini
@@ -138,12 +138,12 @@ export function TwoMonthCalendar({
           const isSelected = selectedDate === c.iso;
           const isFuture = c.iso > todayIso;
 
-          let bgClass = 'bg-[#FAF9F6] text-[#57534E]';
+          let bgClass = 'bg-[#F8FAFC] text-[#57534E]';
           if (rec) {
             if (rec.overtime_minutes && rec.overtime_minutes > 0) {
               bgClass = 'bg-indigo-600 text-white';
             } else if (rec.status === 'Terlambat') {
-              bgClass = 'bg-[#E26D2A] text-white';
+              bgClass = 'bg-[#2563EB] text-white';
             } else {
               bgClass = 'bg-emerald-600 text-white';
             }
@@ -160,7 +160,7 @@ export function TwoMonthCalendar({
               key={c.iso}
               onClick={() => setSelectedDate(c.iso!)}
               className={`font-mono-num flex h-8 items-center justify-center rounded-lg text-[11px] font-bold transition ${bgClass} ${
-                isSelected ? 'ring-2 ring-[#1F1629] ring-offset-1' : ''
+                isSelected ? 'ring-2 ring-[#0F172A] ring-offset-1' : ''
               }`}
             >
               {c.day}
@@ -170,12 +170,12 @@ export function TwoMonthCalendar({
       </div>
 
       {/* Legend */}
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#EFECE4] pt-2.5 text-[10px] text-[#78716C]">
+      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#E2E8F0] pt-2.5 text-[10px] text-[#78716C]">
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-xs bg-emerald-600" /> Hadir
         </span>
         <span className="flex items-center gap-1">
-          <span className="h-2 w-2 rounded-xs bg-[#E26D2A]" /> Terlambat
+          <span className="h-2 w-2 rounded-xs bg-[#2563EB]" /> Terlambat
         </span>
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-xs bg-indigo-600" /> Lembur
@@ -187,9 +187,9 @@ export function TwoMonthCalendar({
 
       {/* Selected Day Detail + Quick Komplain / Koreksi */}
       {selectedDate && (
-        <div className="mt-3 rounded-2xl bg-[#FAF9F6] p-3 ring-1 ring-[#EFECE4]">
+        <div className="mt-3 rounded-2xl bg-[#F8FAFC] p-3 ring-1 ring-[#E2E8F0]">
           <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[11px] font-bold text-[#1F1629]">
+            <span className="font-mono-num text-[11px] font-bold text-[#0F172A]">
               {selectedDate}
             </span>
             {selectedRecord ? (
@@ -204,7 +204,7 @@ export function TwoMonthCalendar({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#78716C]">
-                <AlertCircle className="h-3 w-3 text-[#E26D2A]" />
+                <AlertCircle className="h-3 w-3 text-[#2563EB]" />
                 Tidak ada log absen
               </span>
             )}
@@ -225,7 +225,7 @@ export function TwoMonthCalendar({
           {selectedDate <= todayIso && (
             <button
               onClick={() => onComplainDate(selectedDate)}
-              className="mt-2.5 w-full rounded-xl border border-[#E6E1D6] bg-white py-1.5 text-[11px] font-bold text-[#1F1629] hover:bg-[#F5F3EE]"
+              className="mt-2.5 w-full rounded-xl border border-[#E2E8F0] bg-white py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               Ajukan Koreksi / Komplain Tanggal Ini
             </button>

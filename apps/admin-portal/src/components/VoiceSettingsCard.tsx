@@ -10,6 +10,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { playVoiceClipUrls } from '../utils/gestureAndVoice';
+import { CustomSelect } from './CustomControls';
 
 interface MaskedKeyInfo {
   index: number;
@@ -198,12 +199,12 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
   const pct = job && job.total > 0 ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0;
 
   return (
-    <div className="border-t border-[#EFECE4] pt-4">
+    <div className="border-t border-[#E2E8F0] pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Volume2 className="h-4 w-4 text-[#E26D2A]" />
+          <Volume2 className="h-4 w-4 text-[#2563EB]" />
           <div>
-            <h3 className="text-xs font-bold text-[#1F1629]">
+            <h3 className="text-xs font-bold text-[#0F172A]">
               Suara Terminal Bahasa Sunda (Si Kabayan &amp; Si Iteung)
             </h3>
             <p className="text-[10px] text-[#78716C]">
@@ -211,7 +212,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             </p>
           </div>
         </div>
-        <span className="font-mono-num rounded-full bg-[#FAF9F6] px-2.5 py-1 text-[10px] font-bold text-[#1F1629] ring-1 ring-[#E6E1D6]">
+        <span className="font-mono-num rounded-full bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold text-[#0F172A] ring-1 ring-[#E2E8F0]">
           {status?.totalWavFiles ?? 0} file .wav tersimpan
         </span>
       </div>
@@ -219,42 +220,42 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
       {/* Mode & Karakter */}
       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Engine Suara
           </label>
-          <select
+          <CustomSelect
             value={engineMode}
-            onChange={(e) => setEngineMode(e.target.value as 'gemini_sunda' | 'browser_tts')}
-            className="mt-1 w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#1C1917] outline-none focus:border-[#E26D2A]"
-          >
-            <option value="gemini_sunda">Bahasa Sunda (Cache Gemini .wav)</option>
-            <option value="browser_tts">TTS Bawaan Browser (Sunda Teks)</option>
-          </select>
+            onChange={(val) => setEngineMode(val as 'gemini_sunda' | 'browser_tts')}
+            className="mt-1 w-full"
+            options={[
+              { value: 'gemini_sunda', label: 'Bahasa Sunda (Cache Gemini .wav)' },
+              { value: 'browser_tts', label: 'TTS Bawaan Browser (Sunda Teks)' },
+            ]}
+          />
         </div>
 
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Karakter Suara
           </label>
-          <select
+          <CustomSelect
             value={characterMode}
-            onChange={(e) =>
-              setCharacterMode(e.target.value as 'cross' | 'kabayan' | 'iteung')
-            }
-            className="mt-1 w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#1C1917] outline-none focus:border-[#E26D2A]"
-          >
-            <option value="cross">Silang (Iteung nyapa Kang, Kabayan nyapa Teh)</option>
-            <option value="kabayan">Semua Si Kabayan (Pria Sunda)</option>
-            <option value="iteung">Semua Si Iteung (Wanita Sunda)</option>
-          </select>
+            onChange={(val) => setCharacterMode(val as 'cross' | 'kabayan' | 'iteung')}
+            className="mt-1 w-full"
+            options={[
+              { value: 'cross', label: 'Silang (Iteung nyapa Kang, Kabayan nyapa Teh)' },
+              { value: 'kabayan', label: 'Semua Si Kabayan (Pria Sunda)' },
+              { value: 'iteung', label: 'Semua Si Iteung (Wanita Sunda)' },
+            ]}
+          />
         </div>
       </div>
 
       {/* Multi-API Keys Failover */}
-      <div className="mt-3 rounded-2xl border border-[#EFECE4] bg-[#FAF9F6] p-3">
+      <div className="mt-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#1F1629]">
-            <KeyRound className="h-3.5 w-3.5 text-[#E26D2A]" />
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0F172A]">
+            <KeyRound className="h-3.5 w-3.5 text-[#2563EB]" />
             Gemini API Keys (Multi-Key Failover)
           </div>
           <span className="text-[10px] font-semibold text-[#78716C]">
@@ -267,7 +268,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             {status.maskedKeys.map((k) => (
               <span
                 key={k.index}
-                className="font-mono-num inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1F1629] ring-1 ring-[#E6E1D6]"
+                className="font-mono-num inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[10px] font-semibold text-[#0F172A] ring-1 ring-[#E2E8F0]"
               >
                 #{k.index}: {k.masked}
               </span>
@@ -280,7 +281,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
           value={keysInput}
           onChange={(e) => setKeysInput(e.target.value)}
           placeholder="Tempel 1 atau lebih Gemini API Key (pisahkan baris baru / koma). Jika Key #1 gagal atau kuota habis, otomatis lanjut ke Key #2, #3, ..."
-          className="font-mono-num mt-2 w-full rounded-xl border border-[#E6E1D6] bg-white px-3 py-2 text-[11px] outline-none focus:border-[#E26D2A]"
+          className="font-mono-num mt-2 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-[11px] outline-none focus:border-[#2563EB]"
         />
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -288,7 +289,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             type="button"
             disabled={savingConfig}
             onClick={() => void handleSaveConfig(false)}
-            className="rounded-xl bg-[#1F1629] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#312340] disabled:opacity-60"
+            className="rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
           >
             {savingConfig ? 'Menyimpan...' : status?.keyCount && keysInput.trim() ? 'Tambah Key & Simpan' : 'Simpan Pengaturan'}
           </button>
@@ -297,7 +298,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
               type="button"
               disabled={savingConfig}
               onClick={() => void handleSaveConfig(true)}
-              className="rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#57534E] hover:bg-[#EFECE4]"
+              className="rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#57534E] hover:bg-[#E2E8F0]"
             >
               Ganti Semua Key
             </button>
@@ -306,40 +307,40 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             type="button"
             disabled={testingChar !== null}
             onClick={() => void handleTestVoice('kabayan')}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#1F1629] hover:bg-[#EFECE4] disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
           >
-            {testingChar === 'kabayan' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 text-[#E26D2A]" />}
+            {testingChar === 'kabayan' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 text-[#2563EB]" />}
             Test Kabayan
           </button>
           <button
             type="button"
             disabled={testingChar !== null}
             onClick={() => void handleTestVoice('iteung')}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#1F1629] hover:bg-[#EFECE4] disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
           >
-            {testingChar === 'iteung' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 text-[#E26D2A]" />}
+            {testingChar === 'iteung' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 text-[#2563EB]" />}
             Test Iteung
           </button>
         </div>
       </div>
 
       {/* Cache & Batch Generator */}
-      <div className="mt-3 rounded-2xl border border-[#EFECE4] bg-white p-3">
+      <div className="mt-3 rounded-2xl border border-[#E2E8F0] bg-white p-3">
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-[#FAF9F6] p-2">
-            <div className="font-mono-num text-sm font-extrabold text-[#1F1629]">
+          <div className="rounded-xl bg-[#F8FAFC] p-2">
+            <div className="font-mono-num text-sm font-extrabold text-[#0F172A]">
               {status?.employeeReady ?? 0}/{status?.employeeTotal ?? 0}
             </div>
             <div className="text-[10px] font-semibold text-[#78716C]">Sapaan Karyawan</div>
           </div>
-          <div className="rounded-xl bg-[#FAF9F6] p-2">
-            <div className="font-mono-num text-sm font-extrabold text-[#1F1629]">
+          <div className="rounded-xl bg-[#F8FAFC] p-2">
+            <div className="font-mono-num text-sm font-extrabold text-[#0F172A]">
               {status?.phraseReady ?? 0}/{status?.phraseTotal ?? 0}
             </div>
             <div className="text-[10px] font-semibold text-[#78716C]">Kalimat Sunda</div>
           </div>
-          <div className="rounded-xl bg-[#FAF9F6] p-2">
-            <div className="font-mono-num text-sm font-extrabold text-[#1F1629]">
+          <div className="rounded-xl bg-[#F8FAFC] p-2">
+            <div className="font-mono-num text-sm font-extrabold text-[#0F172A]">
               {Math.max(status?.syllableReadyKabayan ?? 0, status?.syllableReadyIteung ?? 0)}/
               {status?.syllableTotalPerChar ?? 0}
             </div>
@@ -352,7 +353,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             type="button"
             disabled={Boolean(job?.running) || startingPack !== null}
             onClick={() => void handleGeneratePack('core')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#E26D2A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#c95b1e] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Generate Sapaan &amp; Kalimat
@@ -361,7 +362,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             type="button"
             disabled={Boolean(job?.running) || startingPack !== null}
             onClick={() => void handleGeneratePack('syllables')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#312340] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
           >
             Generate Bank a-i-u-e-o &amp; Suku Kata
           </button>
@@ -378,11 +379,11 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
         </div>
 
         {job && (job.running || job.done > 0) && (
-          <div className="mt-2.5 rounded-xl bg-[#FAF9F6] p-2.5 ring-1 ring-[#EFECE4]">
-            <div className="flex items-center justify-between text-[11px] font-bold text-[#1F1629]">
+          <div className="mt-2.5 rounded-xl bg-[#F8FAFC] p-2.5 ring-1 ring-[#E2E8F0]">
+            <div className="flex items-center justify-between text-[11px] font-bold text-[#0F172A]">
               <span className="flex items-center gap-1.5">
                 {job.running ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E26D2A]" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563EB]" />
                 ) : (
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 )}
@@ -392,9 +393,9 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
                 {job.done}/{job.total} ({pct}%)
               </span>
             </div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EFECE4]">
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
               <div
-                className="h-full rounded-full bg-[#E26D2A] transition-all duration-300"
+                className="h-full rounded-full bg-[#2563EB] transition-all duration-300"
                 style={{ width: `${pct}%` }}
               />
             </div>
@@ -414,7 +415,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
                         ? 'bg-emerald-50 text-emerald-700'
                         : ks.status === 'dead' || ks.status === 'cooldown'
                           ? 'bg-rose-50 text-rose-700'
-                          : 'bg-white text-[#57534E] ring-1 ring-[#E6E1D6]'
+                          : 'bg-white text-[#57534E] ring-1 ring-[#E2E8F0]'
                     }`}
                   >
                     Key #{ks.index} ({ks.status}) • {ks.successCount} ok

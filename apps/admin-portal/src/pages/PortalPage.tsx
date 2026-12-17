@@ -59,6 +59,8 @@ import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
+import { CustomDatePicker, CustomSelect } from '../components/CustomControls';
+import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
 import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
@@ -922,10 +924,10 @@ export default function PortalPage({
           return (
             <div
               key={idx}
-              className="space-y-2.5 rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] p-3"
+              className="space-y-2.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#1F1629]">
+                <span className="text-[11px] font-bold text-[#0F172A]">
                   Aturan #{idx + 1}{' '}
                   {hasDays && (
                     <span className="font-normal text-[#78716C]">
@@ -960,10 +962,10 @@ export default function PortalPage({
                       }
                       className={`flex select-none flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
                         locked
-                          ? 'cursor-not-allowed border-[#EFECE4] bg-[#EFECE4]/60 text-[#B8B2A6] opacity-55'
+                          ? 'cursor-not-allowed border-[#E2E8F0] bg-[#E2E8F0]/60 text-[#B8B2A6] opacity-55'
                           : checked
-                            ? 'cursor-pointer border-[#1F1629] bg-[#1F1629] text-white'
-                            : 'cursor-pointer border-[#E6E1D6] bg-white text-[#57534E] hover:border-[#1F1629]/40'
+                            ? 'cursor-pointer border-[#0F172A] bg-[#0F172A] text-white'
+                            : 'cursor-pointer border-[#E2E8F0] bg-white text-[#57534E] hover:border-[#0F172A]/40'
                       }`}
                     >
                       <input
@@ -977,9 +979,9 @@ export default function PortalPage({
                       <span
                         className={`flex h-3 w-3 items-center justify-center rounded-[3px] border text-[8px] ${
                           locked
-                            ? 'border-[#C8C2B8] bg-[#E6E1D6]'
+                            ? 'border-[#C8C2B8] bg-[#E2E8F0]'
                             : checked
-                              ? 'border-white bg-[#E26D2A] text-white'
+                              ? 'border-white bg-[#2563EB] text-white'
                               : 'border-[#D6D3D1] bg-white'
                         }`}
                       >
@@ -992,14 +994,14 @@ export default function PortalPage({
 
               {/* Pengaturan jam kerja muncul otomatis begitu minimal 1 hari dicentang */}
               {hasDays ? (
-                <div className="space-y-2 border-t border-[#E6E1D6] pt-2.5">
+                <div className="space-y-2 border-t border-[#E2E8F0] pt-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#EFECE4] p-0.5">
+                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#E2E8F0] p-0.5">
                       <button
                         type="button"
                         onClick={() => updateRule(idx, { is_flexible: false })}
                         className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${
-                          !rule.is_flexible ? 'bg-[#1F1629] text-white' : 'text-[#57534E]'
+                          !rule.is_flexible ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
                         }`}
                       >
                         Jam Tetap
@@ -1008,13 +1010,13 @@ export default function PortalPage({
                         type="button"
                         onClick={() => updateRule(idx, { is_flexible: true })}
                         className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${
-                          rule.is_flexible ? 'bg-[#E26D2A] text-white' : 'text-[#57534E]'
+                          rule.is_flexible ? 'bg-[#2563EB] text-white' : 'text-[#57534E]'
                         }`}
                       >
                         Fleksibel
                       </button>
                     </div>
-                    <span className="font-mono-num rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-[#1F1629] ring-1 ring-[#E6E1D6]">
+                    <span className="font-mono-num rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-[#0F172A] ring-1 ring-[#E2E8F0]">
                       Durasi: {formatShiftDur(rule.duration_minutes)}
                     </span>
                   </div>
@@ -1033,7 +1035,7 @@ export default function PortalPage({
                             const m = (rule.duration_minutes || 480) % 60;
                             updateRule(idx, { duration_minutes: h * 60 + m });
                           }}
-                          className="font-mono-num mt-0.5 w-full rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[#1C1917]"
+                          className="font-mono-num mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[#1C1917]"
                         />
                       </div>
                       <div>
@@ -1048,7 +1050,7 @@ export default function PortalPage({
                             const m = Math.max(0, Math.min(59, Number(e.target.value) || 0));
                             updateRule(idx, { duration_minutes: h * 60 + m });
                           }}
-                          className="font-mono-num mt-0.5 w-full rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[#1C1917]"
+                          className="font-mono-num mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[#1C1917]"
                         />
                       </div>
                     </div>
@@ -1060,7 +1062,7 @@ export default function PortalPage({
                           type="time"
                           value={rule.start_time}
                           onChange={(e) => updateRule(idx, { start_time: e.target.value })}
-                          className="mt-0.5 w-full rounded-xl border border-[#E6E1D6] bg-white px-2 py-1.5 text-[#1C1917]"
+                          className="mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2 py-1.5 text-[#1C1917]"
                         />
                       </div>
                       <div>
@@ -1069,7 +1071,7 @@ export default function PortalPage({
                           type="time"
                           value={rule.end_time}
                           onChange={(e) => updateRule(idx, { end_time: e.target.value })}
-                          className="mt-0.5 w-full rounded-xl border border-[#E6E1D6] bg-white px-2 py-1.5 text-[#1C1917]"
+                          className="mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2 py-1.5 text-[#1C1917]"
                         />
                       </div>
                       <div>
@@ -1080,7 +1082,7 @@ export default function PortalPage({
                           onChange={(e) =>
                             updateRule(idx, { grace_minutes: Number(e.target.value) })
                           }
-                          className="font-mono-num mt-0.5 w-full rounded-xl border border-[#E6E1D6] bg-white px-2 py-1.5 text-[#1C1917]"
+                          className="font-mono-num mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2 py-1.5 text-[#1C1917]"
                         />
                       </div>
                     </div>
@@ -1099,17 +1101,17 @@ export default function PortalPage({
           <button
             type="button"
             onClick={addRule}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#1F1629]/30 bg-white py-2 text-[11px] font-bold text-[#1F1629] hover:bg-[#FAF9F6]"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#0F172A]/30 bg-white py-2 text-[11px] font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
           >
-            <Plus className="h-3.5 w-3.5 text-[#E26D2A]" />
+            <Plus className="h-3.5 w-3.5 text-[#2563EB]" />
             Tambah Aturan Hari (mis. Sabtu Setengah Hari)
           </button>
         )}
 
         {/* Checkbox Tanggal Merah */}
-        <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2.5">
+        <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
           <div>
-            <div className="text-[11px] font-bold text-[#1F1629]">Tanggal Merah Tetap Masuk</div>
+            <div className="text-[11px] font-bold text-[#0F172A]">Tanggal Merah Tetap Masuk</div>
             <div className="text-[10px] text-[#78716C]">
               {draft.holiday_work
                 ? 'Masuk kerja meski tanggal merah nasional'
@@ -1120,7 +1122,7 @@ export default function PortalPage({
             type="checkbox"
             checked={Boolean(draft.holiday_work)}
             onChange={(e) => setDraft({ ...draft, holiday_work: e.target.checked })}
-            className="h-4 w-4 accent-[#E26D2A]"
+            className="h-4 w-4 accent-[#2563EB]"
           />
         </label>
       </div>
@@ -1160,16 +1162,16 @@ export default function PortalPage({
   const currentNav = navItems.find((n) => n.id === tab);
 
   return (
-    <div className="flex min-h-screen bg-[#F5F3EE] text-[#1C1917]">
+    <div className="flex min-h-screen bg-[#F8FAFC] text-[#1C1917]">
       <AnimatePresence>
         {toast && (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-2xl border border-[#1F1629]/15 bg-[#1F1629] px-4 py-3 text-xs font-medium text-[#F5F3EE] shadow-xl"
+            className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-2xl border border-[#0F172A]/15 bg-[#0F172A] px-4 py-3 text-xs font-medium text-[#F8FAFC] shadow-xl"
           >
-            <CheckCircle2 className="h-4 w-4 text-[#E26D2A]" />
+            <CheckCircle2 className="h-4 w-4 text-[#2563EB]" />
             {toast}
           </motion.div>
         )}
@@ -1178,20 +1180,20 @@ export default function PortalPage({
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-[#1F1629]/40 lg:hidden"
+          className="fixed inset-0 z-40 bg-[#0F172A]/40 lg:hidden"
         />
       )}
 
       {/* Left Editorial Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#E6E1D6] bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#E2E8F0] bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center gap-3 border-b border-[#EFECE4] px-5 py-5">
+        <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-5 py-5">
           <BrandMark className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
-            <div className="truncate text-sm font-extrabold tracking-tight text-[#1F1629]">
+            <div className="truncate text-sm font-extrabold tracking-tight text-[#0F172A]">
               PKG HR
             </div>
             <div className="truncate text-[11px] font-medium text-[#78716C]">
@@ -1215,24 +1217,24 @@ export default function PortalPage({
                   setMobileMenuOpen(false);
                 }}
                 className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${
-                  active ? 'text-white' : 'text-[#57534E] hover:bg-[#F5F3EE] hover:text-[#1C1917]'
+                  active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="portal-sidebar-pill"
-                    className="absolute inset-0 rounded-xl bg-[#1F1629]"
+                    className="absolute inset-0 rounded-xl bg-[#0F172A]"
                     transition={{ type: 'spring', stiffness: 450, damping: 34 }}
                   />
                 )}
                 <span className="relative z-10 flex items-center gap-2.5">
-                  <Icon className={`h-4 w-4 ${active ? 'text-[#E26D2A]' : 'text-[#78716C]'}`} />
+                  <Icon className={`h-4 w-4 ${active ? 'text-[#2563EB]' : 'text-[#78716C]'}`} />
                   {item.label}
                 </span>
                 {item.badge !== undefined && item.badge > 0 && (
                   <span
                     className={`relative z-10 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      active ? 'bg-[#E26D2A] text-white' : 'bg-amber-100 text-amber-800'
+                      active ? 'bg-[#2563EB] text-white' : 'bg-amber-100 text-amber-800'
                     }`}
                   >
                     {item.badge}
@@ -1243,13 +1245,13 @@ export default function PortalPage({
           })}
         </nav>
 
-        <div className="space-y-2 border-t border-[#EFECE4] p-3.5">
+        <div className="space-y-2 border-t border-[#E2E8F0] p-3.5">
           <button
             onClick={onSwitchToTerminal}
-            className="flex w-full items-center justify-between rounded-xl bg-[#F5F3EE] px-3.5 py-2.5 text-xs font-bold text-[#1F1629] transition hover:bg-[#EAE5DB]"
+            className="flex w-full items-center justify-between rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-bold text-[#0F172A] transition hover:bg-[#E2E8F0]"
           >
             <span className="flex items-center gap-2">
-              <Monitor className="h-4 w-4 text-[#E26D2A]" />
+              <Monitor className="h-4 w-4 text-[#2563EB]" />
               Terminal Wajah Kiosk
             </span>
             <ArrowUpRight className="h-3.5 w-3.5 text-[#78716C]" />
@@ -1263,7 +1265,7 @@ export default function PortalPage({
             }
             target="_blank"
             rel="noreferrer"
-            className="flex w-full items-center justify-between rounded-xl border border-[#E6E1D6] bg-white px-3.5 py-2 text-xs font-semibold text-[#57534E] transition hover:bg-[#FAF9F6]"
+            className="flex w-full items-center justify-between rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#57534E] transition hover:bg-[#F8FAFC]"
           >
             <span className="flex items-center gap-2">
               <Smartphone className="h-4 w-4 text-[#78716C]" />
@@ -1272,9 +1274,9 @@ export default function PortalPage({
             <ArrowUpRight className="h-3.5 w-3.5 text-[#A8A29E]" />
           </a>
 
-          <div className="flex items-center justify-between rounded-xl bg-[#FAF9F6] px-3 py-2 ring-1 ring-[#EFECE4]">
+          <div className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2 ring-1 ring-[#E2E8F0]">
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-bold text-[#1F1629]">{currentUser.name}</div>
+              <div className="truncate text-[11px] font-bold text-[#0F172A]">{currentUser.name}</div>
               <div className="font-mono-num truncate text-[10px] text-[#78716C]">
                 {currentUser.nik} • {currentUser.system_role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin HR'}
               </div>
@@ -1293,16 +1295,16 @@ export default function PortalPage({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#E6E1D6] bg-[#F5F3EE]/90 px-4 py-4 backdrop-blur-md sm:px-8">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC]/90 px-4 py-4 backdrop-blur-md sm:px-8">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-xl border border-[#E6E1D6] bg-white p-2 text-[#57534E] lg:hidden"
+              className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-[#1F1629]">
+              <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
                 {currentNav?.label}
               </h1>
               <p className="text-xs text-[#78716C]">
@@ -1317,7 +1319,7 @@ export default function PortalPage({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="hidden items-center gap-2 rounded-full border border-[#E6E1D6] bg-white px-3 py-1.5 text-xs font-medium text-[#57534E] sm:flex">
+            <div className="hidden items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#57534E] sm:flex">
               <span
                 className={`h-2 w-2 rounded-full ${
                   sseConnected ? 'bg-emerald-600' : 'bg-amber-500'
@@ -1327,9 +1329,9 @@ export default function PortalPage({
             </div>
             <button
               onClick={onSwitchToTerminal}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#312340]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1E293B]"
             >
-              <ScanFace className="h-4 w-4 text-[#E26D2A]" />
+              <ScanFace className="h-4 w-4 text-[#2563EB]" />
               <span className="hidden sm:inline">Buka Terminal Wajah</span>
             </button>
           </div>
@@ -1348,11 +1350,18 @@ export default function PortalPage({
               >
                 {/* Top Bento Row */}
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                  {/* Hero Plum Attendance Card */}
-                  <div className="flex flex-col justify-between rounded-3xl bg-[#1F1629] p-6 text-[#F5F3EE] lg:col-span-5">
-                    <div className="flex items-start justify-between">
+                  {/* Hero Blue Attendance Card */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -2 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+                    className="relative flex flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 p-6 text-white shadow-lg shadow-blue-950/15 lg:col-span-5"
+                  >
+                    <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-blue-500/20 blur-2xl" />
+                    <div className="relative flex items-start justify-between">
                       <div>
-                        <span className="text-[11px] font-semibold uppercase tracking-widest text-[#E26D2A]">
+                        <span className="text-[11px] font-bold uppercase tracking-widest text-blue-400">
                           Ringkasan Hari Ini
                         </span>
                         <h2 className="font-serif-display mt-1 text-3xl leading-tight text-white">
@@ -1363,152 +1372,149 @@ export default function PortalPage({
                         value={kpi?.attendanceRate ?? 0}
                         size={78}
                         strokeWidth={6}
-                        color="#E26D2A"
-                        trackColor="rgba(255,255,255,0.12)"
+                        color="#3B82F6"
+                        trackColor="rgba(255,255,255,0.14)"
                         label={`${kpi?.attendanceRate ?? 0}%`}
                         sublabel="Hadir"
                       />
                     </div>
 
-                    <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/10 pt-4">
+                    <div className="relative mt-6 grid grid-cols-3 gap-3 border-t border-white/10 pt-4">
                       <div>
                         <div className="font-mono-num text-xl font-bold text-white">
                           {kpi?.presentCount ?? 0}/{kpi?.totalEmployees ?? 0}
                         </div>
-                        <div className="text-[11px] text-white/60">Masuk Kerja</div>
+                        <div className="text-[11px] text-slate-300">Masuk Kerja</div>
                       </div>
                       <div>
-                        <div className="font-mono-num text-xl font-bold text-emerald-400">
+                        <div className="font-mono-num text-xl font-bold text-sky-400">
                           {kpi?.onTimeCount ?? 0}
                         </div>
-                        <div className="text-[11px] text-white/60">Tepat Waktu</div>
+                        <div className="text-[11px] text-slate-300">Tepat Waktu</div>
                       </div>
                       <div>
-                        <div className="font-mono-num text-xl font-bold text-amber-400">
+                        <div className="font-mono-num text-xl font-bold text-amber-300">
                           {kpi?.lateCount ?? 0}
                         </div>
-                        <div className="text-[11px] text-white/60">Terlambat</div>
+                        <div className="text-[11px] text-slate-300">Terlambat</div>
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
 
                   {/* Secondary Modular Bento Cards */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-7">
-                    <div className="flex flex-col justify-between rounded-3xl border border-[#E6E1D6] bg-white p-5">
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.04 }}
+                      whileHover={{ y: -2 }}
+                      className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs"
+                    >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#78716C]">Biometrik Wajah</span>
-                        <ScanFace className="h-4 w-4 text-[#E26D2A]" />
+                        <span className="text-xs font-semibold text-slate-500">Biometrik Wajah</span>
+                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                          <ScanFace className="h-4 w-4" />
+                        </span>
                       </div>
                       <div className="my-3">
-                        <div className="font-mono-num text-3xl font-extrabold text-[#1C1917]">
+                        <div className="font-mono-num text-3xl font-extrabold text-slate-900">
                           {kpi?.faceEnrolledCount ?? 0}
-                          <span className="text-base font-medium text-[#A8A29E]">
+                          <span className="text-base font-medium text-slate-400">
                             /{kpi?.totalEmployees ?? 0}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-[#78716C]">Karyawan terdaftar wajah</p>
+                        <p className="mt-1 text-xs text-slate-500">Terdaftar wajah</p>
                       </div>
                       <button
                         onClick={() => setTab('employees')}
-                        className="text-left text-xs font-bold text-[#1F1629] hover:text-[#E26D2A]"
+                        className="text-left text-xs font-bold text-blue-600 transition hover:text-blue-700"
                       >
-                        Daftarkan wajah →
+                        Kelola wajah →
                       </button>
-                    </div>
+                    </motion.div>
 
-                    <div className="flex flex-col justify-between rounded-3xl border border-[#E6E1D6] bg-white p-5">
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.08 }}
+                      whileHover={{ y: -2 }}
+                      className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs"
+                    >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#78716C]">Antrean Lemburan</span>
-                        <Timer className="h-4 w-4 text-[#E26D2A]" />
+                        <span className="text-xs font-semibold text-slate-500">Antrean Lemburan</span>
+                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                          <Timer className="h-4 w-4" />
+                        </span>
                       </div>
                       <div className="my-3">
-                        <div className="font-mono-num text-3xl font-extrabold text-[#1C1917]">
+                        <div className="font-mono-num text-3xl font-extrabold text-slate-900">
                           {kpi?.pendingOvertime ?? 0}
                         </div>
-                        <p className="mt-1 text-xs text-[#78716C]">Menunggu persetujuan HR</p>
+                        <p className="mt-1 text-xs text-slate-500">Menunggu persetujuan</p>
                       </div>
                       <button
                         onClick={() => setTab('overtime')}
-                        className="text-left text-xs font-bold text-[#1F1629] hover:text-[#E26D2A]"
+                        className="text-left text-xs font-bold text-blue-600 transition hover:text-blue-700"
                       >
                         Proses lemburan →
                       </button>
-                    </div>
+                    </motion.div>
 
-                    <div className="flex flex-col justify-between rounded-3xl border border-[#E6E1D6] bg-white p-5">
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.12 }}
+                      whileHover={{ y: -2 }}
+                      className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs"
+                    >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#78716C]">Cuti & Izin</span>
-                        <FileCheck2 className="h-4 w-4 text-[#E26D2A]" />
+                        <span className="text-xs font-semibold text-slate-500">Cuti & Izin</span>
+                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                          <FileCheck2 className="h-4 w-4" />
+                        </span>
                       </div>
                       <div className="my-3">
-                        <div className="font-mono-num text-3xl font-extrabold text-[#1C1917]">
+                        <div className="font-mono-num text-3xl font-extrabold text-slate-900">
                           {kpi?.pendingRequests ?? 0}
                         </div>
-                        <p className="mt-1 text-xs text-[#78716C]">Permohonan aktif</p>
+                        <p className="mt-1 text-xs text-slate-500">Permohonan aktif</p>
                       </div>
                       <button
                         onClick={() => setTab('approvals')}
-                        className="text-left text-xs font-bold text-[#1F1629] hover:text-[#E26D2A]"
+                        className="text-left text-xs font-bold text-blue-600 transition hover:text-blue-700"
                       >
                         Tinjau izin/cuti →
                       </button>
-                    </div>
+                    </motion.div>
                   </div>
                 </div>
 
-                {/* Bottom Bento: Trend + Live Check-ins */}
+                {/* Bottom Bento: Modern Spline Chart + Live Check-ins */}
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                  <div className="rounded-3xl border border-[#E6E1D6] bg-white p-6 lg:col-span-7">
-                    <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-7">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-bold text-[#1F1629]">
-                          Grafik Kehadiran 7 Hari Kerja
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Tren Kehadiran 7 Hari Kerja
                         </h3>
-                        <p className="text-xs text-[#78716C]">
-                          Proporsi tepat waktu vs terlambat harian
+                        <p className="text-xs text-slate-500">
+                          Kurva tepat waktu vs total hadir harian
                         </p>
                       </div>
-                      <div className="flex items-center gap-4 text-xs text-[#57534E]">
+                      <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
                         <span className="flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-xs bg-[#1F1629]" /> Tepat Waktu
+                          <span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Tepat Waktu
                         </span>
                         <span className="flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-xs bg-[#E26D2A]" /> Terlambat
+                          <span className="h-2.5 w-2.5 rounded-full bg-sky-500" /> Total Hadir
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex h-48 items-end justify-between gap-3 border-b border-[#EFECE4] pb-3">
-                      {(dashboard?.trend || []).map((day) => {
-                        const maxVal = Math.max(kpi?.totalEmployees || 8, 8);
-                        const onTimeH = Math.round((day.on_time / maxVal) * 145);
-                        const lateH = Math.round((day.late / maxVal) * 145);
-                        return (
-                          <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
-                            <span className="font-mono-num text-[11px] font-semibold text-[#57534E]">
-                              {day.total}
-                            </span>
-                            <div className="flex w-full max-w-[38px] flex-col-reverse overflow-hidden rounded-lg bg-[#F5F3EE]">
-                              <motion.div
-                                initial={{ height: 0 }}
-                                animate={{ height: onTimeH }}
-                                transition={{ duration: 0.4 }}
-                                className="w-full bg-[#1F1629]"
-                              />
-                              <motion.div
-                                initial={{ height: 0 }}
-                                animate={{ height: lateH }}
-                                transition={{ duration: 0.4, delay: 0.08 }}
-                                className="w-full bg-[#E26D2A]"
-                              />
-                            </div>
-                            <span className="font-mono-num text-[11px] text-[#78716C]">
-                              {day.date.slice(5)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <ModernTrendChart
+                      data={dashboard?.trend || []}
+                      maxRef={kpi?.totalEmployees || 8}
+                    />
 
                     <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {(dashboard?.departments || []).map((d) => {
@@ -1516,18 +1522,20 @@ export default function PortalPage({
                         return (
                           <div
                             key={d.department}
-                            className="rounded-2xl bg-[#FAF9F6] p-3.5 ring-1 ring-[#EFECE4]"
+                            className="rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70"
                           >
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-semibold text-[#1C1917]">{d.department}</span>
-                              <span className="font-mono-num text-[#78716C]">
+                              <span className="font-semibold text-slate-800">{d.department}</span>
+                              <span className="font-mono-num text-slate-500">
                                 {d.present}/{d.total}
                               </span>
                             </div>
-                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E1D6]">
-                              <div
-                                className="h-full rounded-full bg-[#E26D2A] transition-all duration-500"
-                                style={{ width: `${pct}%` }}
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                              <motion.div
+                                initial={{ width: 0 }}
+                                animate={{ width: `${pct}%` }}
+                                transition={{ duration: 0.6, ease: 'easeOut' }}
+                                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400"
                               />
                             </div>
                           </div>
@@ -1537,23 +1545,23 @@ export default function PortalPage({
                   </div>
 
                   {/* Live Activity Feed */}
-                  <div className="rounded-3xl border border-[#E6E1D6] bg-white p-6 lg:col-span-5">
+                  <div className="rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-5">
                     <div className="mb-4 flex items-center justify-between">
                       <div>
-                        <h3 className="text-sm font-bold text-[#1F1629]">Aktivitas Masuk & Pulang</h3>
+                        <h3 className="text-sm font-bold text-[#0F172A]">Aktivitas Masuk & Pulang</h3>
                         <p className="text-xs text-[#78716C]">
                           Otomatis tersinkron dengan Aplikasi Karyawan
                         </p>
                       </div>
                       <button
                         onClick={() => void refreshDash()}
-                        className="rounded-xl border border-[#E6E1D6] p-2 text-[#57534E] hover:bg-[#F5F3EE]"
+                        className="rounded-xl border border-[#E2E8F0] p-2 text-[#57534E] hover:bg-[#F8FAFC]"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
-                    <div className="max-h-[380px] divide-y divide-[#EFECE4] overflow-y-auto pr-1">
+                    <div className="max-h-[380px] divide-y divide-[#E2E8F0] overflow-y-auto pr-1">
                       {(dashboard?.recentFeed || []).map((rec) => (
                         <div
                           key={`${rec.id}-${rec.clock_out || rec.clock_in}`}
@@ -1564,12 +1572,12 @@ export default function PortalPage({
                               <img
                                 src={rec.selfie_in}
                                 alt={rec.name}
-                                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#E6E1D6]"
+                                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#E2E8F0]"
                               />
                             ) : (
                               <div
                                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                                style={{ backgroundColor: rec.avatar_color || '#1F1629' }}
+                                style={{ backgroundColor: rec.avatar_color || '#0F172A' }}
                               >
                                 {getInitials(rec.name || 'K')}
                               </div>
@@ -1591,7 +1599,7 @@ export default function PortalPage({
                           </div>
 
                           <div className="shrink-0 text-right">
-                            <div className="font-mono-num text-xs font-bold text-[#1F1629]">
+                            <div className="font-mono-num text-xs font-bold text-[#0F172A]">
                               {rec.clock_out ? `Pulang ${rec.clock_out}` : `Masuk ${rec.clock_in}`}
                             </div>
                             <span
@@ -1619,12 +1627,12 @@ export default function PortalPage({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="rounded-3xl border border-[#E6E1D6] bg-white"
+                className="rounded-3xl border border-[#E2E8F0] bg-white"
               >
                 {/* Masa Absen Preset + Custom Range */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE4] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] p-5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-[#1F1629]">Masa Absen:</span>
+                    <span className="text-xs font-bold text-[#0F172A]">Masa Absen:</span>
                     {(
                       [
                         { id: 'all', label: 'Semua' },
@@ -1636,59 +1644,60 @@ export default function PortalPage({
                       <button
                         key={p.id}
                         onClick={() => applyMasaPreset(p.id)}
-                        className="rounded-lg border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#57534E] hover:bg-[#EFECE4]"
+                        className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-semibold text-[#57534E] hover:bg-[#E2E8F0]"
                       >
                         {p.label}
                       </button>
                     ))}
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      onChange={setStartDate}
+                      placeholder="Dari tgl"
+                      allowClear
+                      className="w-34"
                     />
-                    <span className="text-xs text-[#A8A29E]">s/d</span>
-                    <input
-                      type="date"
+                    <span className="text-xs text-slate-400">s/d</span>
+                    <CustomDatePicker
                       value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      onChange={setEndDate}
+                      placeholder="Sampai tgl"
+                      allowClear
+                      className="w-34"
                     />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative">
-                      <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A29E]" />
+                      <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                       <input
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Cari nama/NIK..."
-                        className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] py-1.5 pl-8 pr-3 text-xs text-[#1C1917] outline-none focus:border-[#1F1629]"
+                        className="rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
                       />
                     </div>
-                    <select
+                    <CustomSelect
                       value={deptFilter}
-                      onChange={(e) => setDeptFilter(e.target.value)}
-                      className="rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs text-[#1C1917]"
-                    >
-                      {departments.map((d) => (
-                        <option key={d} value={d}>
-                          {d === 'ALL' ? 'Semua Dept' : d}
-                        </option>
-                      ))}
-                    </select>
-                    <select
+                      onChange={setDeptFilter}
+                      className="w-36"
+                      options={departments.map((d) => ({
+                        value: d,
+                        label: d === 'ALL' ? 'Semua Dept' : d,
+                      }))}
+                    />
+                    <CustomSelect
                       value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs text-[#1C1917]"
-                    >
-                      <option value="ALL">Semua Status</option>
-                      <option value="Hadir">Hadir</option>
-                      <option value="Terlambat">Terlambat</option>
-                    </select>
+                      onChange={setStatusFilter}
+                      className="w-32"
+                      options={[
+                        { value: 'ALL', label: 'Semua Status' },
+                        { value: 'Hadir', label: 'Hadir' },
+                        { value: 'Terlambat', label: 'Terlambat' },
+                      ]}
+                    />
                     <button
                       onClick={() => setShowManualModal(true)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F3EE]"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Input Manual
@@ -1696,9 +1705,9 @@ export default function PortalPage({
                     <button
                       type="button"
                       onClick={() => void handleExportAttendanceCsv()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#312340]"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E293B]"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#E26D2A]" />
+                      <Download className="h-3.5 w-3.5 text-[#2563EB]" />
                       Export CSV
                     </button>
                   </div>
@@ -1706,7 +1715,7 @@ export default function PortalPage({
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[#78716C]">
+                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#78716C]">
                       <tr>
                         <th className="px-5 py-3.5 font-semibold">Tanggal</th>
                         <th className="px-5 py-3.5 font-semibold">Karyawan</th>
@@ -1718,9 +1727,9 @@ export default function PortalPage({
                         <th className="px-5 py-3.5 text-right font-semibold">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EFECE4]">
+                    <tbody className="divide-y divide-[#E2E8F0]">
                       {attendanceList.map((row) => (
-                        <tr key={row.id} className="hover:bg-[#FAF9F6]">
+                        <tr key={row.id} className="hover:bg-[#F8FAFC]">
                           <td className="font-mono-num whitespace-nowrap px-5 py-3.5 text-[#57534E]">
                             {formatIndonesianDate(row.date)}
                           </td>
@@ -1730,12 +1739,12 @@ export default function PortalPage({
                                 <img
                                   src={row.selfie_in}
                                   alt={row.name}
-                                  className="h-8 w-8 rounded-full object-cover ring-1 ring-[#E6E1D6]"
+                                  className="h-8 w-8 rounded-full object-cover ring-1 ring-[#E2E8F0]"
                                 />
                               ) : (
                                 <div
                                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
-                                  style={{ backgroundColor: row.avatar_color || '#1F1629' }}
+                                  style={{ backgroundColor: row.avatar_color || '#0F172A' }}
                                 >
                                   {getInitials(row.name || 'K')}
                                 </div>
@@ -1750,7 +1759,7 @@ export default function PortalPage({
                           </td>
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-1.5">
-                              <span className="rounded-md bg-[#F5F3EE] px-2 py-0.5 font-semibold text-[#1F1629]">
+                              <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 font-semibold text-[#0F172A]">
                                 {row.work_mode}
                               </span>
                               {row.face_confidence ? (
@@ -1794,14 +1803,14 @@ export default function PortalPage({
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() => setFaceCheckAttId(row.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-semibold text-[#1F1629] hover:bg-[#EFECE4]"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#E2E8F0]"
                               >
-                                <ScanFace className="h-3 w-3 text-[#E26D2A]" />
+                                <ScanFace className="h-3 w-3 text-[#2563EB]" />
                                 Cek Wajah
                               </button>
                               <button
                                 onClick={() => setEditingAtt({ ...row })}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1C1917] hover:bg-[#F5F3EE]"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
                               >
                                 <Edit3 className="h-3 w-3" />
                                 Koreksi
@@ -1855,8 +1864,8 @@ export default function PortalPage({
                         onClick={() => setOtFilter(f.id)}
                         className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                           otFilter === f.id
-                            ? 'bg-[#1F1629] text-white'
-                            : 'border border-[#E6E1D6] bg-white text-[#57534E] hover:bg-[#FAF9F6]'
+                            ? 'bg-[#0F172A] text-white'
+                            : 'border border-[#E2E8F0] bg-white text-[#57534E] hover:bg-[#F8FAFC]'
                         }`}
                       >
                         {f.label}
@@ -1872,12 +1881,12 @@ export default function PortalPage({
                   {filteredOvertime.map((ot) => (
                     <div
                       key={ot.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E6E1D6] bg-white p-5"
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E2E8F0] bg-white p-5"
                     >
                       <div className="flex items-start gap-3.5">
                         <div
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                          style={{ backgroundColor: ot.avatar_color || '#1F1629' }}
+                          style={{ backgroundColor: ot.avatar_color || '#0F172A' }}
                         >
                           {getInitials(ot.name || 'K')}
                         </div>
@@ -1885,7 +1894,7 @@ export default function PortalPage({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-bold text-[#1C1917]">{ot.name}</span>
                             <span className="font-mono-num text-xs text-[#78716C]">({ot.nik})</span>
-                            <span className="rounded-md bg-[#F5F3EE] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#1F1629]">
+                            <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#0F172A]">
                               {ot.date} • {ot.start_time}–{ot.end_time || 'Berjalan'}
                             </span>
                             <span className="rounded-md bg-amber-50 px-2 py-0.5 font-mono-num text-[11px] font-bold text-amber-800">
@@ -1908,9 +1917,9 @@ export default function PortalPage({
                             </button>
                             <button
                               onClick={() => void handleReviewOvertime(ot.id, 'approved')}
-                              className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#312340]"
+                              className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
                             >
-                              <Check className="h-3.5 w-3.5 text-[#E26D2A]" />
+                              <Check className="h-3.5 w-3.5 text-[#2563EB]" />
                               Setujui Lembur
                             </button>
                           </>
@@ -1955,8 +1964,8 @@ export default function PortalPage({
                       onClick={() => setReqFilter(f.id)}
                       className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                         reqFilter === f.id
-                          ? 'bg-[#1F1629] text-white'
-                          : 'border border-[#E6E1D6] bg-white text-[#57534E]'
+                          ? 'bg-[#0F172A] text-white'
+                          : 'border border-[#E2E8F0] bg-white text-[#57534E]'
                       }`}
                     >
                       {f.label}
@@ -1968,12 +1977,12 @@ export default function PortalPage({
                   {filteredRequests.map((r) => (
                     <div
                       key={r.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E6E1D6] bg-white p-5"
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E2E8F0] bg-white p-5"
                     >
                       <div className="flex items-start gap-3.5">
                         <div
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                          style={{ backgroundColor: r.avatar_color || '#1F1629' }}
+                          style={{ backgroundColor: r.avatar_color || '#0F172A' }}
                         >
                           {getInitials(r.name || 'K')}
                         </div>
@@ -1981,7 +1990,7 @@ export default function PortalPage({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-bold text-[#1C1917]">{r.name}</span>
                             <span className="font-mono-num text-xs text-[#78716C]">({r.nik})</span>
-                            <span className="rounded-md bg-[#F5F3EE] px-2 py-0.5 text-[11px] font-bold text-[#1F1629]">
+                            <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
                               {r.type} • {r.days_count || 1} hari
                             </span>
                           </div>
@@ -2004,9 +2013,9 @@ export default function PortalPage({
                             </button>
                             <button
                               onClick={() => void handleReviewRequest(r.id, 'approved')}
-                              className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3.5 py-2 text-xs font-semibold text-white"
+                              className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white"
                             >
-                              <Check className="h-3.5 w-3.5 text-[#E26D2A]" />
+                              <Check className="h-3.5 w-3.5 text-[#2563EB]" />
                               Setujui
                             </button>
                           </>
@@ -2035,31 +2044,31 @@ export default function PortalPage({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="rounded-3xl border border-[#E6E1D6] bg-white"
+                className="rounded-3xl border border-[#E2E8F0] bg-white"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE4] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] p-5">
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A29E]" />
                     <input
                       value={empSearch}
                       onChange={(e) => setEmpSearch(e.target.value)}
                       placeholder="Cari nama, NIK, atau departemen..."
-                      className="w-64 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] py-2 pl-8 pr-3 text-xs text-[#1C1917] outline-none focus:border-[#1F1629]"
+                      className="w-64 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-8 pr-3 text-xs text-[#1C1917] outline-none focus:border-[#0F172A]"
                     />
                   </div>
 
                   <button
                     onClick={() => setShowAddEmp(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-4 py-2 text-xs font-semibold text-white hover:bg-[#312340]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
                   >
-                    <UserPlus className="h-3.5 w-3.5 text-[#E26D2A]" />
+                    <UserPlus className="h-3.5 w-3.5 text-[#2563EB]" />
                     Tambah Karyawan
                   </button>
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[#78716C]">
+                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#78716C]">
                       <tr>
                         <th className="px-4 py-3 font-semibold">Karyawan</th>
                         <th className="px-3 py-3 font-semibold">Departemen &amp; Jabatan</th>
@@ -2071,7 +2080,7 @@ export default function PortalPage({
                         <th className="px-4 py-3 text-right font-semibold">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EFECE4]">
+                    <tbody className="divide-y divide-[#E2E8F0]">
                       {employees
                         .filter((emp) => {
                           const q = empSearch.trim().toLowerCase();
@@ -2082,8 +2091,10 @@ export default function PortalPage({
                             emp.department.toLowerCase().includes(q)
                           );
                         })
-                        .map((emp) => (
-                          <tr key={emp.id} className="hover:bg-[#FAF9F6]">
+                        .map((emp) => {
+                          const canModifyEmp = isSuperAdmin || emp.system_role !== 'SUPER_ADMIN';
+                          return (
+                          <tr key={emp.id} className="hover:bg-slate-50/70">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2.5">
                                 <div className="relative shrink-0">
@@ -2091,7 +2102,7 @@ export default function PortalPage({
                                     <img
                                       src={emp.face_photo}
                                       alt={emp.name}
-                                      className="h-9 w-9 rounded-full object-cover ring-1 ring-[#E6E1D6]"
+                                      className="h-9 w-9 rounded-full object-cover ring-1 ring-[#E2E8F0]"
                                     />
                                   ) : (
                                     <div
@@ -2136,11 +2147,11 @@ export default function PortalPage({
                               <div className="flex flex-wrap items-center gap-1 font-medium text-[#1C1917]">
                                 <span>{emp.shift_name}</span>
                                 {emp.is_flexible && (
-                                  <span className="rounded bg-[#E26D2A]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#B85015]">
+                                  <span className="rounded bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
                                     Fleksibel
                                   </span>
                                 )}
-                                <span className="rounded bg-[#F5F3EE] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E]">
+                                <span className="rounded bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E]">
                                   {formatMaskSummary(emp.work_days_mask, emp.work_days)}
                                 </span>
                               </div>
@@ -2153,76 +2164,79 @@ export default function PortalPage({
                             </td>
 
                             <td className="px-3 py-3">
-                              <div className="w-[116px] space-y-1">
-                                <select
+                              <div className="w-[118px] space-y-1">
+                                <CustomSelect
                                   value={emp.attendance_mode || 'TERMINAL_FACE'}
-                                  onChange={(e) =>
+                                  disabled={!canModifyEmp}
+                                  onChange={(val) =>
                                     void handlePatchEmployeeAccess(emp, {
-                                      attendance_mode: e.target.value as AttendanceMode,
+                                      attendance_mode: val as AttendanceMode,
                                     })
                                   }
-                                  className={`w-full rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                                  buttonClassName={
                                     emp.attendance_mode === 'MOBILE_GPS'
-                                      ? 'border-sky-200 bg-sky-50 text-sky-900'
+                                      ? '!border-sky-200 !bg-sky-50 !text-sky-900 !py-1 !text-[11px]'
                                       : emp.attendance_mode === 'BOTH'
-                                        ? 'border-[#E26D2A]/40 bg-amber-50 text-[#9A3412]'
-                                        : 'border-[#E6E1D6] bg-white text-[#1F1629]'
-                                  }`}
-                                >
-                                  <option value="TERMINAL_FACE">Terminal</option>
-                                  <option value="MOBILE_GPS">GPS HP</option>
-                                  <option value="BOTH">Terminal + HP</option>
-                                </select>
+                                        ? '!border-blue-200 !bg-blue-50 !text-blue-900 !py-1 !text-[11px]'
+                                        : '!py-1 !text-[11px]'
+                                  }
+                                  options={[
+                                    { value: 'TERMINAL_FACE', label: 'Terminal' },
+                                    { value: 'MOBILE_GPS', label: 'GPS HP' },
+                                    { value: 'BOTH', label: 'Terminal + HP' },
+                                  ]}
+                                />
                                 {(emp.attendance_mode === 'MOBILE_GPS' ||
                                   emp.attendance_mode === 'BOTH') && (
-                                  <select
-                                    value={emp.location_id ?? 1}
-                                    onChange={(e) =>
+                                  <CustomSelect
+                                    value={String(emp.location_id ?? 1)}
+                                    disabled={!canModifyEmp}
+                                    onChange={(val) =>
                                       void handlePatchEmployeeAccess(emp, {
-                                        location_id: Number(e.target.value),
+                                        location_id: Number(val),
                                       })
                                     }
-                                    className="w-full rounded-lg border border-[#E6E1D6] bg-[#FAF9F6] px-2 py-0.5 text-[10px] font-semibold text-[#57534E]"
-                                  >
-                                    {locations.map((l) => (
-                                      <option key={l.id} value={l.id}>
-                                        {l.name} ({l.radius_meters}m)
-                                      </option>
-                                    ))}
-                                  </select>
+                                    buttonClassName="!py-0.5 !text-[10px] !bg-slate-50"
+                                    options={locations.map((l) => ({
+                                      value: String(l.id),
+                                      label: `${l.name} (${l.radius_meters}m)`,
+                                    }))}
+                                  />
                                 )}
                               </div>
                             </td>
 
                             <td className="px-3 py-3">
                               {isSuperAdmin && emp.nik !== 'A001' ? (
-                                <select
+                                <CustomSelect
                                   value={emp.system_role || 'USER'}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     void handlePatchEmployeeAccess(emp, {
-                                      system_role: e.target.value as SystemRole,
+                                      system_role: val as SystemRole,
                                     })
                                   }
-                                  className={`w-[104px] rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                                  className="w-[108px]"
+                                  buttonClassName={
                                     emp.system_role === 'SUPER_ADMIN'
-                                      ? 'border-[#1F1629] bg-[#1F1629] text-white'
+                                      ? '!border-slate-900 !bg-slate-900 !text-white !py-1 !text-[11px]'
                                       : emp.system_role === 'HR_ADMIN'
-                                        ? 'border-[#E26D2A]/40 bg-amber-50 text-[#9A3412]'
-                                        : 'border-[#E6E1D6] bg-white text-[#57534E]'
-                                  }`}
-                                >
-                                  <option value="USER">Karyawan</option>
-                                  <option value="HR_ADMIN">Admin HR</option>
-                                  <option value="SUPER_ADMIN">Super Admin</option>
-                                </select>
+                                        ? '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
+                                        : '!py-1 !text-[11px]'
+                                  }
+                                  options={[
+                                    { value: 'USER', label: 'Karyawan' },
+                                    { value: 'HR_ADMIN', label: 'Admin HR' },
+                                    { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                                  ]}
+                                />
                               ) : (
                                 <span
-                                  className={`inline-flex w-[104px] items-center justify-center whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-bold ${
+                                  className={`inline-flex w-[108px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${
                                     emp.system_role === 'SUPER_ADMIN'
-                                      ? 'bg-[#1F1629] text-white'
+                                      ? 'bg-slate-900 text-white'
                                       : emp.system_role === 'HR_ADMIN'
-                                        ? 'bg-amber-50 text-[#9A3412] ring-1 ring-[#E26D2A]/30'
-                                        : 'bg-[#F5F3EE] text-[#57534E]'
+                                        ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
+                                        : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
                                   {emp.system_role === 'SUPER_ADMIN'
@@ -2241,24 +2255,29 @@ export default function PortalPage({
                                   Terdaftar
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center rounded-full bg-[#F5F3EE] px-2 py-0.5 text-[10px] font-semibold text-[#78716C]">
+                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
                                   Belum Rekam
                                 </span>
                               )}
                             </td>
 
                             <td className="px-3 py-3 whitespace-nowrap">
-                              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                              <label
+                                className={`inline-flex items-center gap-1.5 ${
+                                  canModifyEmp ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                                }`}
+                              >
                                 <input
                                   type="checkbox"
+                                  disabled={!canModifyEmp}
                                   checked={Boolean(emp.is_terminal_admin)}
-                                  onChange={() => void handleToggleTerminalAdmin(emp)}
-                                  className="h-3.5 w-3.5 accent-[#1F1629]"
+                                  onChange={() => canModifyEmp && void handleToggleTerminalAdmin(emp)}
+                                  className="h-3.5 w-3.5 accent-blue-600"
                                 />
-                                <span className="flex items-center gap-1 text-[11px] font-semibold text-[#57534E]">
+                                <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
                                   <ShieldCheck
                                     className={`h-3.5 w-3.5 ${
-                                      emp.is_terminal_admin ? 'text-[#E26D2A]' : 'text-[#A8A29E]'
+                                      emp.is_terminal_admin ? 'text-blue-600' : 'text-slate-400'
                                     }`}
                                   />
                                   {emp.is_terminal_admin ? 'Aktif' : 'Tidak'}
@@ -2267,35 +2286,42 @@ export default function PortalPage({
                             </td>
 
                             <td className="px-4 py-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <button
-                                  onClick={() => setEnrollEmp(emp)}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#F5F3EE] px-2 py-1 text-[11px] font-bold text-[#1F1629] hover:bg-[#EAE5DB]"
-                                >
-                                  <ScanFace className="h-3.5 w-3.5 text-[#E26D2A]" />
-                                  {emp.face_enrolled ? 'Perbarui' : 'Daftar Wajah'}
-                                </button>
-                                <button
-                                  onClick={() => setEditingEmp({ ...emp })}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E1D6] bg-white px-2 py-1 text-[11px] font-semibold text-[#57534E] hover:bg-[#FAF9F6]"
-                                >
-                                  <Edit3 className="h-3 w-3" />
-                                  Edit
-                                </button>
-                                {emp.nik !== 'A001' && (
+                              {canModifyEmp ? (
+                                <div className="inline-flex items-center justify-end gap-1">
                                   <button
-                                    onClick={() => setDeletingEmp(emp)}
-                                    title="Hapus Karyawan"
-                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                    onClick={() => setEnrollEmp(emp)}
+                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
                                   >
-                                    <Trash2 className="h-3 w-3" />
-                                    Hapus
+                                    <ScanFace className="h-3.5 w-3.5 text-blue-600" />
+                                    {emp.face_enrolled ? 'Perbarui' : 'Daftar Wajah'}
                                   </button>
-                                )}
-                              </div>
+                                  <button
+                                    onClick={() => setEditingEmp({ ...emp })}
+                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                  >
+                                    <Edit3 className="h-3 w-3" />
+                                    Edit
+                                  </button>
+                                  {emp.nik !== 'A001' && (
+                                    <button
+                                      onClick={() => setDeletingEmp(emp)}
+                                      title="Hapus Karyawan"
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                      Hapus
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+                                  Dilindungi
+                                </span>
+                              )}
                             </td>
                           </tr>
-                        ))}
+                        );
+                        })}
                     </tbody>
                   </table>
                 </div>
@@ -2314,11 +2340,11 @@ export default function PortalPage({
                 <div className="space-y-6 lg:col-span-6">
                   <form
                     onSubmit={handleSaveSettings}
-                    className="space-y-4 rounded-3xl border border-[#E6E1D6] bg-white p-6"
+                    className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6"
                   >
-                  <div className="flex items-center gap-2 border-b border-[#EFECE4] pb-3">
-                    <MapPin className="h-4 w-4 text-[#E26D2A]" />
-                    <h2 className="text-sm font-bold text-[#1F1629]">
+                  <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
+                    <MapPin className="h-4 w-4 text-[#2563EB]" />
+                    <h2 className="text-sm font-bold text-[#0F172A]">
                       Kunci Jam Absen Terminal & Pengaturan Kantor
                     </h2>
                   </div>
@@ -2331,7 +2357,7 @@ export default function PortalPage({
                         onChange={(e) =>
                           setSettingsDraft((s) => ({ ...s, company_name: e.target.value }))
                         }
-                        className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-xs text-[#1C1917]"
+                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
                       />
                     </div>
                     <div>
@@ -2341,13 +2367,13 @@ export default function PortalPage({
                         onChange={(e) =>
                           setSettingsDraft((s) => ({ ...s, office_name: e.target.value }))
                         }
-                        className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-xs text-[#1C1917]"
+                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] px-4 py-3">
+                      <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
                         <div>
-                          <div className="text-xs font-bold text-[#1F1629]">
+                          <div className="text-xs font-bold text-[#0F172A]">
                             Kunci Jam Pulang Sesuai Shift Karyawan
                           </div>
                           <div className="text-[11px] text-[#78716C]">
@@ -2363,7 +2389,7 @@ export default function PortalPage({
                               lock_checkout_to_shift: e.target.checked ? 'true' : 'false',
                             }))
                           }
-                          className="h-4 w-4 accent-[#1F1629]"
+                          className="h-4 w-4 accent-[#0F172A]"
                         />
                       </label>
                     </div>
@@ -2377,7 +2403,7 @@ export default function PortalPage({
                         onChange={(e) =>
                           setSettingsDraft((s) => ({ ...s, min_scan_gap_minutes: e.target.value }))
                         }
-                        className="font-mono-num mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-xs text-[#1C1917]"
+                        className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -2405,8 +2431,8 @@ export default function PortalPage({
                               }
                               className={`rounded-xl border px-3 py-2 text-left transition ${
                                 active
-                                  ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                                  : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                               }`}
                             >
                               <div className="text-xs font-bold">{opt.title}</div>
@@ -2426,18 +2452,18 @@ export default function PortalPage({
 
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#1F1629] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#312340]"
+                    className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1E293B]"
                   >
                     Simpan Pengaturan
                   </button>
                 </form>
 
                   {/* Manajemen Tempat & Radius Lokasi GPS */}
-                  <div className="space-y-4 rounded-3xl border border-[#E6E1D6] bg-white p-6">
-                    <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3">
+                  <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                       <div className="flex items-center gap-2">
-                        <MapPin className="h-4 w-4 text-[#E26D2A]" />
-                        <h2 className="text-sm font-bold text-[#1F1629]">
+                        <MapPin className="h-4 w-4 text-[#2563EB]" />
+                        <h2 className="text-sm font-bold text-[#0F172A]">
                           Tempat & Radius Absensi GPS
                         </h2>
                       </div>
@@ -2454,7 +2480,7 @@ export default function PortalPage({
                           setMapsQuery('');
                           setShowLocModal(true);
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D6] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F3EE]"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Tambah Lokasi
@@ -2465,13 +2491,13 @@ export default function PortalPage({
                       {locations.map((loc) => (
                         <div
                           key={loc.id}
-                          className="flex items-center justify-between gap-2 rounded-2xl bg-[#FAF9F6] px-3.5 py-2.5 text-xs ring-1 ring-[#EFECE4]"
+                          className="flex items-center justify-between gap-2 rounded-2xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs ring-1 ring-[#E2E8F0]"
                         >
                           <div className="min-w-0">
                             <div className="font-bold text-[#1C1917]">{loc.name}</div>
                             <div className="font-mono-num text-[10px] text-[#78716C]">
                               {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} • Radius{' '}
-                              <b className="text-[#E26D2A]">{loc.radius_meters}m</b>
+                              <b className="text-[#2563EB]">{loc.radius_meters}m</b>
                               {loc.address ? ` • ${loc.address}` : ''}
                             </div>
                           </div>
@@ -2490,7 +2516,7 @@ export default function PortalPage({
                                 setMapsQuery('');
                                 setShowLocModal(true);
                               }}
-                              className="rounded-lg border border-[#E6E1D6] bg-white p-1.5 text-[#57534E] hover:bg-[#F5F3EE]"
+                              className="rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#57534E] hover:bg-[#F8FAFC]"
                               title="Edit Lokasi"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -2517,15 +2543,15 @@ export default function PortalPage({
                   </div>
                 </div>
 
-                <div className="space-y-4 rounded-3xl border border-[#E6E1D6] bg-white p-6 lg:col-span-6">
-                  <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3">
+                <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-6">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                     <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-[#E26D2A]" />
-                      <h2 className="text-sm font-bold text-[#1F1629]">Jadwal Shift Kerja</h2>
+                      <Clock className="h-4 w-4 text-[#2563EB]" />
+                      <h2 className="text-sm font-bold text-[#0F172A]">Jadwal Shift Kerja</h2>
                     </div>
                     <button
                       onClick={() => setShowAddShift(true)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D6] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F3EE]"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Tambah Shift
@@ -2536,18 +2562,18 @@ export default function PortalPage({
                     {shifts.map((s) => (
                       <div
                         key={s.id}
-                        className="flex items-center justify-between gap-2 rounded-2xl bg-[#FAF9F6] px-4 py-3 text-xs ring-1 ring-[#EFECE4]"
+                        className="flex items-center justify-between gap-2 rounded-2xl bg-[#F8FAFC] px-4 py-3 text-xs ring-1 ring-[#E2E8F0]"
                       >
                         <div>
                           <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#1C1917]">
                             <span>{s.name}</span>
                             <span className="font-mono-num text-[#78716C]">({s.code})</span>
                             {s.is_flexible && (
-                              <span className="rounded-md bg-[#E26D2A]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#B85015]">
+                              <span className="rounded-md bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
                                 Fleksibel
                               </span>
                             )}
-                            <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E] ring-1 ring-[#E6E1D6]">
+                            <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E] ring-1 ring-[#E2E8F0]">
                               {formatMaskSummary(s.work_days_mask, s.work_days)}
                             </span>
                             <span
@@ -2564,7 +2590,7 @@ export default function PortalPage({
                             {s.rules && s.rules.length > 0 ? (
                               s.rules.map((r, rIdx) => (
                                 <div key={rIdx} className="font-mono-num">
-                                  <span className="font-semibold text-[#1F1629]">
+                                  <span className="font-semibold text-[#0F172A]">
                                     {formatDaysBadge(r.days)}:
                                   </span>{' '}
                                   {r.is_flexible
@@ -2580,7 +2606,7 @@ export default function PortalPage({
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <div className="font-mono-num rounded-lg bg-white px-2.5 py-1 font-bold text-[#1F1629] ring-1 ring-[#E6E1D6]">
+                          <div className="font-mono-num rounded-lg bg-white px-2.5 py-1 font-bold text-[#0F172A] ring-1 ring-[#E2E8F0]">
                             {s.rules && s.rules.length > 1
                               ? `${s.rules.length} aturan`
                               : s.is_flexible
@@ -2602,7 +2628,7 @@ export default function PortalPage({
                                 rules: s.rules && s.rules.length > 0 ? s.rules : undefined,
                               })
                             }
-                            className="rounded-lg border border-[#E6E1D6] bg-white p-1.5 text-[#57534E] hover:bg-[#F5F3EE]"
+                            className="rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#57534E] hover:bg-[#F8FAFC]"
                             title="Edit Shift"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
@@ -2613,10 +2639,10 @@ export default function PortalPage({
                   </div>
 
                   {/* Daftar Tanggal Merah */}
-                  <div className="border-t border-[#EFECE4] pt-4">
+                  <div className="border-t border-[#E2E8F0] pt-4">
                     <div className="mb-2 flex items-center gap-2">
                       <CalendarOff className="h-4 w-4 text-rose-600" />
-                      <h3 className="text-xs font-bold text-[#1F1629]">
+                      <h3 className="text-xs font-bold text-[#0F172A]">
                         Daftar Tanggal Merah & Hari Libur
                       </h3>
                     </div>
@@ -2643,18 +2669,18 @@ export default function PortalPage({
                         </span>
                       ))}
                     </div>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      <input
-                        type="date"
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <CustomDatePicker
                         value={newHoliday.date}
-                        onChange={(e) => setNewHoliday({ ...newHoliday, date: e.target.value })}
-                        className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                        onChange={(val) => setNewHoliday({ ...newHoliday, date: val })}
+                        placeholder="Pilih tanggal"
+                        className="w-36"
                       />
                       <input
                         placeholder="Nama hari libur (mis. Libur Nasional)"
                         value={newHoliday.name}
                         onChange={(e) => setNewHoliday({ ...newHoliday, name: e.target.value })}
-                        className="min-w-[180px] flex-1 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#1C1917]"
+                        className="min-w-[180px] flex-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#1C1917]"
                       />
                       <button
                         type="button"
@@ -2669,7 +2695,7 @@ export default function PortalPage({
                           showToast('Tanggal merah ditambahkan');
                           void refreshHolidays();
                         }}
-                        className="rounded-xl bg-[#1F1629] px-3 py-1.5 text-xs font-semibold text-white"
+                        className="rounded-xl bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-white"
                       >
                         + Tambah Libur
                       </button>
@@ -2681,12 +2707,12 @@ export default function PortalPage({
                   {/* Khusus Super Admin: Backup Database, Toggle Testing, & Pembaruan Sistem */}
                   {isSuperAdmin && (
                     <>
-                      <div className="border-t border-[#EFECE4] pt-4">
+                      <div className="border-t border-[#E2E8F0] pt-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <Database className="h-4 w-4 text-[#E26D2A]" />
+                            <Database className="h-4 w-4 text-[#2563EB]" />
                             <div>
-                              <h3 className="text-xs font-bold text-[#1F1629]">
+                              <h3 className="text-xs font-bold text-[#0F172A]">
                                 Backup Database &amp; Alat Pengembang
                               </h3>
                               <p className="text-[10px] text-[#78716C]">
@@ -2698,9 +2724,9 @@ export default function PortalPage({
                             <button
                               type="button"
                               onClick={() => void handleDownloadBackup()}
-                              className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#312340]"
+                              className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B]"
                             >
-                              <Download className="h-3.5 w-3.5 text-[#E26D2A]" />
+                              <Download className="h-3.5 w-3.5 text-[#2563EB]" />
                               Backup Database (.db)
                             </button>
                             <button
@@ -2708,8 +2734,8 @@ export default function PortalPage({
                               onClick={() => setShowTestingTab((v) => !v)}
                               className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
                                 showTestingTab
-                                  ? 'border-[#E26D2A] bg-amber-50 text-[#9A3412]'
-                                  : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                                  ? 'border-[#2563EB] bg-amber-50 text-[#1E40AF]'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                               }`}
                             >
                               <Wrench className="h-3 w-3" />
@@ -2720,12 +2746,12 @@ export default function PortalPage({
                       </div>
 
                       {/* Pembaruan Sistem via GitHub */}
-                  <div className="border-t border-[#EFECE4] pt-4">
+                  <div className="border-t border-[#E2E8F0] pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <GitBranch className="h-4 w-4 text-[#E26D2A]" />
+                        <GitBranch className="h-4 w-4 text-[#2563EB]" />
                         <div>
-                          <h3 className="text-xs font-bold text-[#1F1629]">
+                          <h3 className="text-xs font-bold text-[#0F172A]">
                             Pembaruan Sistem &amp; Auto-Sync GitHub
                           </h3>
                           <p className="text-[10px] text-[#78716C]">
@@ -2734,7 +2760,7 @@ export default function PortalPage({
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#1F1629]">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A]">
                           <input
                             type="checkbox"
                             checked={(settingsDraft.auto_update_enabled ?? settings?.auto_update_enabled ?? 'true') === 'true'}
@@ -2753,7 +2779,7 @@ export default function PortalPage({
                               );
                               void refreshSettings();
                             }}
-                            className="h-3.5 w-3.5 accent-[#E26D2A]"
+                            className="h-3.5 w-3.5 accent-[#2563EB]"
                           />
                           Auto-Sync (2m)
                         </label>
@@ -2761,7 +2787,7 @@ export default function PortalPage({
                           type="button"
                           disabled={checkingUpdate || runningUpdate}
                           onClick={() => void fetchSystemUpdateStatus(true)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#1F1629] hover:bg-[#EFECE4] disabled:opacity-60"
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
                         >
                           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
                           Cek Update
@@ -2770,12 +2796,12 @@ export default function PortalPage({
                           type="button"
                           disabled={runningUpdate}
                           onClick={() => void handleRunSystemUpdate()}
-                          className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#312340] disabled:opacity-60"
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
                         >
                           {runningUpdate ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E26D2A]" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563EB]" />
                           ) : (
-                            <CloudDownload className="h-3.5 w-3.5 text-[#E26D2A]" />
+                            <CloudDownload className="h-3.5 w-3.5 text-[#2563EB]" />
                           )}
                           {runningUpdate ? 'Mengupdate...' : 'Update Sistem'}
                         </button>
@@ -2783,16 +2809,16 @@ export default function PortalPage({
                     </div>
 
                     {updateStatus && (
-                      <div className="mt-2.5 rounded-2xl bg-[#FAF9F6] p-3 text-[11px] ring-1 ring-[#EFECE4]">
+                      <div className="mt-2.5 rounded-2xl bg-[#F8FAFC] p-3 text-[11px] ring-1 ring-[#E2E8F0]">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-[#1C1917]">
                             Versi Saat Ini:{' '}
-                            <code className="font-mono-num rounded bg-white px-1.5 py-0.5 font-bold text-[#E26D2A] ring-1 ring-[#E6E1D6]">
+                            <code className="font-mono-num rounded bg-white px-1.5 py-0.5 font-bold text-[#2563EB] ring-1 ring-[#E2E8F0]">
                               {updateStatus.branch || 'main'} @ {updateStatus.commit || '-'}
                             </code>
                           </span>
                           {updateStatus.updatesAvailableCount ? (
-                            <span className="rounded-full bg-[#E26D2A] px-2 py-0.5 text-[10px] font-bold text-white">
+                            <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-white">
                               {updateStatus.updatesAvailableCount} update tersedia
                             </span>
                           ) : null}
@@ -2803,9 +2829,9 @@ export default function PortalPage({
                           </div>
                         )}
                         {updateStatus.pendingCommits && updateStatus.pendingCommits.length > 0 && (
-                          <div className="mt-2 space-y-1 border-t border-[#E6E1D6] pt-2">
+                          <div className="mt-2 space-y-1 border-t border-[#E2E8F0] pt-2">
                             {updateStatus.pendingCommits.map((c) => (
-                              <div key={c.hash} className="font-mono-num text-[10px] text-[#1F1629]">
+                              <div key={c.hash} className="font-mono-num text-[10px] text-[#0F172A]">
                                 • <b>{c.hash}</b>: {c.message}
                               </div>
                             ))}
@@ -2892,15 +2918,15 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="w-full max-w-md rounded-3xl border border-[#E6E1D6] bg-white p-6 shadow-2xl"
+              className="w-full max-w-md rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Koreksi Data Kehadiran</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Koreksi Data Kehadiran</h3>
               <p className="text-xs text-[#78716C]">
                 {editingAtt.name} ({editingAtt.nik}) • {editingAtt.date}
               </p>
@@ -2912,7 +2938,7 @@ export default function PortalPage({
                     <input
                       value={editingAtt.clock_in || ''}
                       onChange={(e) => setEditingAtt({ ...editingAtt, clock_in: e.target.value })}
-                      className="font-mono-num mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                      className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                     />
                   </div>
                   <div>
@@ -2920,45 +2946,47 @@ export default function PortalPage({
                     <input
                       value={editingAtt.clock_out || ''}
                       onChange={(e) => setEditingAtt({ ...editingAtt, clock_out: e.target.value })}
-                      className="font-mono-num mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                      className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                     />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold text-[#57534E]">Status</label>
-                    <select
+                    <label className="font-semibold text-slate-600">Status</label>
+                    <CustomSelect
                       value={editingAtt.status}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setEditingAtt({
                           ...editingAtt,
-                          status: e.target.value as AttendanceRecord['status'],
+                          status: val as AttendanceRecord['status'],
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
-                    >
-                      <option value="Hadir">Hadir</option>
-                      <option value="Terlambat">Terlambat</option>
-                      <option value="Izin">Izin</option>
-                      <option value="Cuti">Cuti</option>
-                    </select>
+                      className="mt-1 w-full"
+                      options={[
+                        { value: 'Hadir', label: 'Hadir' },
+                        { value: 'Terlambat', label: 'Terlambat' },
+                        { value: 'Izin', label: 'Izin' },
+                        { value: 'Cuti', label: 'Cuti' },
+                      ]}
+                    />
                   </div>
                   <div>
-                    <label className="font-semibold text-[#57534E]">Mode Kerja</label>
-                    <select
+                    <label className="font-semibold text-slate-600">Mode Kerja</label>
+                    <CustomSelect
                       value={editingAtt.work_mode}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setEditingAtt({
                           ...editingAtt,
-                          work_mode: e.target.value as AttendanceRecord['work_mode'],
+                          work_mode: val as AttendanceRecord['work_mode'],
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
-                    >
-                      <option value="WFO">WFO</option>
-                      <option value="WFH">WFH</option>
-                      <option value="DINAS">DINAS</option>
-                    </select>
+                      className="mt-1 w-full"
+                      options={[
+                        { value: 'WFO', label: 'WFO' },
+                        { value: 'WFH', label: 'WFH' },
+                        { value: 'DINAS', label: 'DINAS' },
+                      ]}
+                    />
                   </div>
                 </div>
                 <div>
@@ -2966,7 +2994,7 @@ export default function PortalPage({
                   <input
                     value={editingAtt.notes || ''}
                     onChange={(e) => setEditingAtt({ ...editingAtt, notes: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                    className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                   />
                 </div>
               </div>
@@ -2974,13 +3002,13 @@ export default function PortalPage({
               <div className="mt-6 flex justify-end gap-2">
                 <button
                   onClick={() => setEditingAtt(null)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 text-xs font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 text-xs font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   onClick={() => void handleSaveAttendance()}
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 text-xs font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white"
                 >
                   Simpan
                 </button>
@@ -2997,62 +3025,62 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.form
               onSubmit={handleManualEntry}
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Input Kehadiran Manual</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Input Kehadiran Manual</h3>
               <EmployeeSelect
                 employees={employees}
                 value={manualForm.employee_id}
                 onChange={(id) => setManualForm({ ...manualForm, employee_id: id })}
               />
               <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="date"
+                <CustomDatePicker
                   value={manualForm.date}
-                  onChange={(e) => setManualForm({ ...manualForm, date: e.target.value })}
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  onChange={(val) => setManualForm({ ...manualForm, date: val })}
+                  className="w-full"
                 />
-                <select
+                <CustomSelect
                   value={manualForm.status}
-                  onChange={(e) => setManualForm({ ...manualForm, status: e.target.value })}
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
-                >
-                  <option value="Hadir">Hadir</option>
-                  <option value="Terlambat">Terlambat</option>
-                  <option value="Izin">Izin</option>
-                  <option value="Cuti">Cuti</option>
-                </select>
+                  onChange={(val) => setManualForm({ ...manualForm, status: val })}
+                  className="w-full"
+                  options={[
+                    { value: 'Hadir', label: 'Hadir' },
+                    { value: 'Terlambat', label: 'Terlambat' },
+                    { value: 'Izin', label: 'Izin' },
+                    { value: 'Cuti', label: 'Cuti' },
+                  ]}
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <input
                   value={manualForm.clock_in}
                   onChange={(e) => setManualForm({ ...manualForm, clock_in: e.target.value })}
-                  className="font-mono-num rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
                   value={manualForm.clock_out}
                   onChange={(e) => setManualForm({ ...manualForm, clock_out: e.target.value })}
-                  className="font-mono-num rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => setShowManualModal(false)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   Simpan
                 </button>
@@ -3069,30 +3097,30 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.form
               onSubmit={handleCreateEmployee}
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Tambah Karyawan Baru</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Tambah Karyawan Baru</h3>
               <div className="grid grid-cols-2 gap-3">
                 <input
                   required
                   placeholder="NIK (mis. PKG-009)"
                   value={newEmp.nik}
                   onChange={(e) => setNewEmp({ ...newEmp, nik: e.target.value })}
-                  className="font-mono-num rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
                   required
                   placeholder="PIN (4 digit)"
                   value={newEmp.pin}
                   onChange={(e) => setNewEmp({ ...newEmp, pin: e.target.value })}
-                  className="font-mono-num rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
               <input
@@ -3100,14 +3128,14 @@ export default function PortalPage({
                 placeholder="Nama Lengkap"
                 value={newEmp.name}
                 onChange={(e) => setNewEmp({ ...newEmp, name: e.target.value })}
-                className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               <input
                 type="email"
                 placeholder="Email Perusahaan (opsional)"
                 value={newEmp.email}
                 onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })}
-                className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
@@ -3115,14 +3143,14 @@ export default function PortalPage({
                   placeholder="Departemen"
                   value={newEmp.department}
                   onChange={(e) => setNewEmp({ ...newEmp, department: e.target.value })}
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
                   required
                   placeholder="Jabatan"
                   value={newEmp.role}
                   onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value })}
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -3131,8 +3159,8 @@ export default function PortalPage({
                   onClick={() => setNewEmp({ ...newEmp, gender: 'L' })}
                   className={`rounded-xl border py-2 text-xs font-bold ${
                     newEmp.gender === 'L'
-                      ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                      : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                   }`}
                 >
                   Laki-laki (Mas • Jempol)
@@ -3142,8 +3170,8 @@ export default function PortalPage({
                   onClick={() => setNewEmp({ ...newEmp, gender: 'P' })}
                   className={`rounded-xl border py-2 text-xs font-bold ${
                     newEmp.gender === 'P'
-                      ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                      : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                   }`}
                 >
                   Perempuan (Mbak • 2 Jari)
@@ -3151,59 +3179,59 @@ export default function PortalPage({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-semibold text-[#57534E]">Metode Absen</label>
-                  <select
+                  <label className="text-[10px] font-semibold text-slate-500">Metode Absen</label>
+                  <CustomSelect
                     value={newEmp.attendance_mode}
-                    onChange={(e) =>
-                      setNewEmp({ ...newEmp, attendance_mode: e.target.value as AttendanceMode })
+                    onChange={(val) =>
+                      setNewEmp({ ...newEmp, attendance_mode: val as AttendanceMode })
                     }
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
-                  >
-                    <option value="TERMINAL_FACE">Terminal Wajah</option>
-                    <option value="MOBILE_GPS">GPS & Foto (HP)</option>
-                    <option value="BOTH">Terminal + GPS HP</option>
-                  </select>
+                    className="mt-1 w-full"
+                    options={[
+                      { value: 'TERMINAL_FACE', label: 'Terminal Wajah' },
+                      { value: 'MOBILE_GPS', label: 'GPS & Foto (HP)' },
+                      { value: 'BOTH', label: 'Terminal + GPS HP' },
+                    ]}
+                  />
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-[#57534E]">Tempat / Lokasi</label>
-                  <select
-                    value={newEmp.location_id}
-                    onChange={(e) => setNewEmp({ ...newEmp, location_id: Number(e.target.value) })}
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
-                  >
-                    {locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name} ({l.radius_meters}m)
-                      </option>
-                    ))}
-                  </select>
+                  <label className="text-[10px] font-semibold text-slate-500">Tempat / Lokasi</label>
+                  <CustomSelect
+                    value={String(newEmp.location_id)}
+                    onChange={(val) => setNewEmp({ ...newEmp, location_id: Number(val) })}
+                    className="mt-1 w-full"
+                    options={locations.map((l) => ({
+                      value: String(l.id),
+                      label: `${l.name} (${l.radius_meters}m)`,
+                    }))}
+                  />
                 </div>
               </div>
               {isSuperAdmin && (
                 <div>
-                  <label className="text-[10px] font-semibold text-[#57534E]">Role Akses Sistem</label>
-                  <select
+                  <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
+                  <CustomSelect
                     value={newEmp.system_role}
-                    onChange={(e) => setNewEmp({ ...newEmp, system_role: e.target.value as SystemRole })}
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
-                  >
-                    <option value="USER">Karyawan (Hanya Mobile &amp; Absen)</option>
-                    <option value="HR_ADMIN">Admin HR (Bisa buka Portal HR &amp; Mobile)</option>
-                    <option value="SUPER_ADMIN">Super Admin (Akses Penuh)</option>
-                  </select>
+                    onChange={(val) => setNewEmp({ ...newEmp, system_role: val as SystemRole })}
+                    className="mt-1 w-full"
+                    options={[
+                      { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                      { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
+                      { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
+                    ]}
+                  />
                 </div>
               )}
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => setShowAddEmp(false)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   Simpan
                 </button>
@@ -3220,60 +3248,58 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.form
               onSubmit={handleUpdateEmployee}
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Edit Karyawan</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Edit Karyawan</h3>
               <p className="font-mono-num text-[#78716C]">{editingEmp.nik}</p>
               <input
                 required
                 value={editingEmp.name}
                 onChange={(e) => setEditingEmp({ ...editingEmp, name: e.target.value })}
-                className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               <input
                 type="email"
                 placeholder="Email Perusahaan (opsional)"
                 value={editingEmp.email || ''}
                 onChange={(e) => setEditingEmp({ ...editingEmp, email: e.target.value })}
-                className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
                   required
                   value={editingEmp.department}
                   onChange={(e) => setEditingEmp({ ...editingEmp, department: e.target.value })}
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
                   required
                   value={editingEmp.role}
                   onChange={(e) => setEditingEmp({ ...editingEmp, role: e.target.value })}
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={editingEmp.shift_id}
-                  onChange={(e) =>
-                    setEditingEmp({ ...editingEmp, shift_id: Number(e.target.value) })
+                <CustomSelect
+                  value={String(editingEmp.shift_id)}
+                  onChange={(val) =>
+                    setEditingEmp({ ...editingEmp, shift_id: Number(val) })
                   }
-                  className="rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
-                >
-                  {shifts.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.is_flexible
-                        ? `${s.name} (Fleksibel ${formatShiftDur(s.required_work_minutes)})`
-                        : `${s.name} (${s.start_time}–${s.end_time})`}
-                    </option>
-                  ))}
-                </select>
+                  className="w-full"
+                  options={shifts.map((s) => ({
+                    value: String(s.id),
+                    label: s.is_flexible
+                      ? `${s.name} (Fleksibel ${formatShiftDur(s.required_work_minutes)})`
+                      : `${s.name} (${s.start_time}–${s.end_time})`,
+                  }))}
+                />
                 <input
                   type="number"
                   value={editingEmp.leave_quota ?? 12}
@@ -3281,7 +3307,7 @@ export default function PortalPage({
                     setEditingEmp({ ...editingEmp, leave_quota: Number(e.target.value) })
                   }
                   placeholder="Kuota Cuti"
-                  className="font-mono-num rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num rounded-xl border border-slate-200 px-3 py-2 text-slate-900"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -3290,8 +3316,8 @@ export default function PortalPage({
                   onClick={() => setEditingEmp({ ...editingEmp, gender: 'L' })}
                   className={`rounded-xl border py-2 text-xs font-bold ${
                     (editingEmp.gender || 'L') === 'L'
-                      ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                      : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                   }`}
                 >
                   Laki-laki (Mas • Jempol)
@@ -3301,8 +3327,8 @@ export default function PortalPage({
                   onClick={() => setEditingEmp({ ...editingEmp, gender: 'P' })}
                   className={`rounded-xl border py-2 text-xs font-bold ${
                     editingEmp.gender === 'P'
-                      ? 'border-[#1F1629] bg-[#1F1629] text-white'
-                      : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
                   }`}
                 >
                   Perempuan (Mbak • 2 Jari)
@@ -3310,53 +3336,53 @@ export default function PortalPage({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-semibold text-[#57534E]">Metode Absen</label>
-                  <select
+                  <label className="text-[10px] font-semibold text-slate-500">Metode Absen</label>
+                  <CustomSelect
                     value={editingEmp.attendance_mode || 'TERMINAL_FACE'}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setEditingEmp({
                         ...editingEmp,
-                        attendance_mode: e.target.value as AttendanceMode,
+                        attendance_mode: val as AttendanceMode,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
-                  >
-                    <option value="TERMINAL_FACE">Terminal Wajah</option>
-                    <option value="MOBILE_GPS">GPS & Foto (HP)</option>
-                    <option value="BOTH">Terminal + GPS HP</option>
-                  </select>
+                    className="mt-1 w-full"
+                    options={[
+                      { value: 'TERMINAL_FACE', label: 'Terminal Wajah' },
+                      { value: 'MOBILE_GPS', label: 'GPS & Foto (HP)' },
+                      { value: 'BOTH', label: 'Terminal + GPS HP' },
+                    ]}
+                  />
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-[#57534E]">Tempat / Lokasi</label>
-                  <select
-                    value={editingEmp.location_id ?? 1}
-                    onChange={(e) =>
-                      setEditingEmp({ ...editingEmp, location_id: Number(e.target.value) })
+                  <label className="text-[10px] font-semibold text-slate-500">Tempat / Lokasi</label>
+                  <CustomSelect
+                    value={String(editingEmp.location_id ?? 1)}
+                    onChange={(val) =>
+                      setEditingEmp({ ...editingEmp, location_id: Number(val) })
                     }
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
-                  >
-                    {locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name} ({l.radius_meters}m)
-                      </option>
-                    ))}
-                  </select>
+                    className="mt-1 w-full"
+                    options={locations.map((l) => ({
+                      value: String(l.id),
+                      label: `${l.name} (${l.radius_meters}m)`,
+                    }))}
+                  />
                 </div>
               </div>
               {isSuperAdmin && editingEmp.nik !== 'A001' && (
                 <div>
-                  <label className="text-[10px] font-semibold text-[#57534E]">Role Akses Sistem</label>
-                  <select
+                  <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
+                  <CustomSelect
                     value={editingEmp.system_role || 'USER'}
-                    onChange={(e) =>
-                      setEditingEmp({ ...editingEmp, system_role: e.target.value as SystemRole })
+                    onChange={(val) =>
+                      setEditingEmp({ ...editingEmp, system_role: val as SystemRole })
                     }
-                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
-                  >
-                    <option value="USER">Karyawan (Hanya Mobile &amp; Absen)</option>
-                    <option value="HR_ADMIN">Admin HR (Bisa buka Portal HR &amp; Mobile)</option>
-                    <option value="SUPER_ADMIN">Super Admin (Akses Penuh)</option>
-                  </select>
+                    className="mt-1 w-full"
+                    options={[
+                      { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                      { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
+                      { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
+                    ]}
+                  />
                 </div>
               )}
               <div>
@@ -3365,20 +3391,20 @@ export default function PortalPage({
                   value={editingEmp.pin || ''}
                   onChange={(e) => setEditingEmp({ ...editingEmp, pin: e.target.value })}
                   placeholder="Biarkan atau ubah PIN (4-12 digit)"
-                  className="font-mono-num mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => setEditingEmp(null)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   Simpan Perubahan
                 </button>
@@ -3395,15 +3421,15 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="w-full max-w-sm space-y-3 rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="w-full max-w-sm space-y-3 rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Hapus Karyawan?</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Hapus Karyawan?</h3>
               <p className="leading-relaxed text-[#57534E]">
                 Anda akan menghapus <b className="text-[#1C1917]">{deletingEmp.name}</b> ({deletingEmp.nik}).
                 Seluruh data absensi, lemburan, cuti/izin, serta wajah terdaftar miliknya juga akan dihapus permanen.
@@ -3413,7 +3439,7 @@ export default function PortalPage({
                   type="button"
                   disabled={deletingBusy}
                   onClick={() => setDeletingEmp(null)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
@@ -3438,35 +3464,35 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.form
               onSubmit={handleUpdateShift}
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Edit Mode & Jadwal Kerja</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Edit Mode & Jadwal Kerja</h3>
               <input
                 required
                 placeholder="Nama Shift / Mode"
                 value={editingShift.name}
                 onChange={(e) => setEditingShift({ ...editingShift, name: e.target.value })}
-                className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               {renderShiftConfigControls(editingShift, (next) => setEditingShift(next))}
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => setEditingShift(null)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   Simpan
                 </button>
@@ -3483,30 +3509,30 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/45 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
           >
             <motion.form
               onSubmit={handleCreateShift}
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
-              <h3 className="text-base font-bold text-[#1F1629]">Tambah Mode / Jadwal Kerja</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Tambah Mode / Jadwal Kerja</h3>
               <div className="grid grid-cols-3 gap-2">
                 <input
                   required
                   placeholder="Nama Shift"
                   value={newShift.name}
                   onChange={(e) => setNewShift({ ...newShift, name: e.target.value })}
-                  className="col-span-2 rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="col-span-2 rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
                   required
                   placeholder="Kode (SHIFT)"
                   value={newShift.code}
                   onChange={(e) => setNewShift({ ...newShift, code: e.target.value })}
-                  className="font-mono-num rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
               {renderShiftConfigControls(newShift, (next) => setNewShift(next))}
@@ -3514,13 +3540,13 @@ export default function PortalPage({
                 <button
                   type="button"
                   onClick={() => setShowAddShift(false)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   Simpan
                 </button>
@@ -3537,7 +3563,7 @@ export default function PortalPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/50 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-xs"
           >
             <motion.form
               onSubmit={async (e) => {
@@ -3570,11 +3596,11 @@ export default function PortalPage({
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              className="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-3xl border border-[#E6E1D6] bg-white p-6 text-xs shadow-2xl"
+              className="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-bold text-[#1F1629]">
+                  <h3 className="text-base font-bold text-[#0F172A]">
                     {locForm.id ? 'Edit Lokasi GPS' : 'Tambah Lokasi GPS Baru'}
                   </h3>
                   <p className="text-[11px] text-[#78716C]">
@@ -3584,7 +3610,7 @@ export default function PortalPage({
                 <button
                   type="button"
                   onClick={() => setShowLocModal(false)}
-                  className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F3EE]"
+                  className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F8FAFC]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -3606,13 +3632,13 @@ export default function PortalPage({
                 onStatus={showToast}
               />
 
-              <div className="rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] p-2.5">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
                 <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-bold text-[#57534E]">
                   <span>Paste Link Google Maps / Koordinat (opsional):</span>
                   <button
                     type="button"
                     onClick={handleCaptureBrowserGps}
-                    className="text-[#E26D2A] hover:underline"
+                    className="text-[#2563EB] hover:underline"
                   >
                     Ambil GPS Perangkat
                   </button>
@@ -3628,13 +3654,13 @@ export default function PortalPage({
                         setTimeout(() => void handleResolveMaps(pasted), 20);
                       }
                     }}
-                    className="font-mono-num min-w-0 flex-1 rounded-xl border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-[11px] text-[#1C1917] outline-none"
+                    className="font-mono-num min-w-0 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] text-[#1C1917] outline-none"
                   />
                   <button
                     type="button"
                     disabled={mapsResolving}
                     onClick={() => void handleResolveMaps()}
-                    className="shrink-0 rounded-xl bg-[#E26D2A] px-3 py-1.5 text-[11px] font-bold text-white"
+                    className="shrink-0 rounded-xl bg-[#2563EB] px-3 py-1.5 text-[11px] font-bold text-white"
                   >
                     {mapsResolving ? 'Mengambil...' : 'Ambil Titik'}
                   </button>
@@ -3651,7 +3677,7 @@ export default function PortalPage({
                     placeholder="mis. Kantor Pusat / Gudang Bekasi"
                     value={locForm.name}
                     onChange={(e) => setLocForm({ ...locForm, name: e.target.value })}
-                    className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                    className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                   />
                 </div>
                 <div>
@@ -3662,7 +3688,7 @@ export default function PortalPage({
                     placeholder="Otomatis dari peta / ketik manual"
                     value={locForm.address}
                     onChange={(e) => setLocForm({ ...locForm, address: e.target.value })}
-                    className="w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                    className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                   />
                 </div>
               </div>
@@ -3674,7 +3700,7 @@ export default function PortalPage({
                     required
                     value={locForm.lat}
                     onChange={(e) => setLocForm({ ...locForm, lat: e.target.value })}
-                    className="font-mono-num w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
+                    className="font-mono-num w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
                   />
                 </div>
                 <div>
@@ -3683,7 +3709,7 @@ export default function PortalPage({
                     required
                     value={locForm.lng}
                     onChange={(e) => setLocForm({ ...locForm, lng: e.target.value })}
-                    className="font-mono-num w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
+                    className="font-mono-num w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
                   />
                 </div>
                 <div>
@@ -3697,7 +3723,7 @@ export default function PortalPage({
                     onChange={(e) =>
                       setLocForm({ ...locForm, radius_meters: Number(e.target.value) })
                     }
-                    className="font-mono-num w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
+                    className="font-mono-num w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
                   />
                 </div>
               </div>
@@ -3706,13 +3732,13 @@ export default function PortalPage({
                 <button
                   type="button"
                   onClick={() => setShowLocModal(false)}
-                  className="rounded-xl border border-[#E6E1D6] px-4 py-2 font-semibold text-[#57534E]"
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1F1629] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   {locForm.id ? 'Simpan Perubahan' : 'Simpan Lokasi'}
                 </button>

@@ -127,13 +127,13 @@ export function FaceEnrollModal({ employee, onClose, onSaved }: FaceEnrollModalP
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-xs"
     >
       <motion.div
         initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
-        className="w-full max-w-md rounded-3xl border border-[#E6E1D6] bg-white p-6 shadow-2xl"
+        className="w-full max-w-md rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between">
           <div>
@@ -144,13 +144,13 @@ export function FaceEnrollModal({ employee, onClose, onSaved }: FaceEnrollModalP
           </div>
           <button
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F3EE] hover:text-[#1C1917]"
+            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F8FAFC] hover:text-[#1C1917]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="relative mt-4 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl border border-[#E6E1D6] bg-[#1F1629]">
+        <div className="relative mt-4 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#0F172A]">
           <video
             ref={videoRef}
             playsInline
@@ -159,19 +159,19 @@ export function FaceEnrollModal({ employee, onClose, onSaved }: FaceEnrollModalP
           />
           {camReady ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="h-44 w-36 rounded-[44%] border-2 border-dashed border-[#E26D2A]" />
+              <div className="h-44 w-36 rounded-[44%] border-2 border-dashed border-[#2563EB]" />
             </div>
           ) : (
             <div className="p-6 text-center text-white/80">
-              <ScanFace className="mx-auto h-10 w-10 text-[#E26D2A]" />
+              <ScanFace className="mx-auto h-10 w-10 text-[#2563EB]" />
               <p className="mt-2 text-xs">{camErr || 'Menyiapkan kamera...'}</p>
             </div>
           )}
         </div>
 
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#F5F3EE] px-3 py-2 text-xs text-[#57534E]">
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs text-[#57534E]">
           {!modelsReady || busy ? (
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#E26D2A]" />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />
           ) : (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
           )}
@@ -183,14 +183,14 @@ export function FaceEnrollModal({ employee, onClose, onSaved }: FaceEnrollModalP
             type="button"
             disabled={!camReady || !modelsReady || busy}
             onClick={() => void handleCaptureFromCam()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1F1629] py-2.5 text-xs font-semibold text-white transition hover:bg-[#312340] disabled:opacity-40"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] py-2.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] disabled:opacity-40"
           >
             <Camera className="h-4 w-4" />
             Rekam dari Kamera
           </button>
 
-          <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-white py-2.5 text-xs font-semibold text-[#1C1917] transition hover:bg-[#F5F3EE]">
-            <Upload className="h-4 w-4 text-[#E26D2A]" />
+          <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white py-2.5 text-xs font-semibold text-[#1C1917] transition hover:bg-[#F8FAFC]">
+            <Upload className="h-4 w-4 text-[#2563EB]" />
             Unggah Foto Wajah
             <input
               type="file"

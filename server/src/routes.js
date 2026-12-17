@@ -454,6 +454,11 @@ export function createApiRouter() {
 
   router.delete('/employees/:id/face', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
+    const target = db.prepare('SELECT id, system_role FROM employees WHERE id = ?').get(id);
+    if (!target) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+    if (target.system_role === 'SUPER_ADMIN' && req.authUser.system_role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Admin HR tidak diizinkan mengubah wajah Super Admin.' });
+    }
     db.prepare(`
       UPDATE employees SET face_descriptor = NULL, face_photo = NULL, face_enrolled_at = NULL WHERE id = ?
     `).run(id);
@@ -535,6 +540,71 @@ export function createApiRouter() {
         attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
         is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
         face_enrolled: Boolean(fd),
+      },
+    });
+  });
+
+  router.post('/auth/login-face', (req, res) => {
+    const { descriptor, requirePortalRole = false } = req.body || {};
+    if (!Array.isArray(descriptor) || descriptor.length < 64) {
+      return res.status(400).json({ error: 'Data biometrik wajah tidak valid.' });
+    }
+
+    const candidates = db
+      .prepare(`
+        SELECT e.*, s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,
+               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json,
+               l.name as location_name, l.lat as location_lat, l.lng as location_lng, l.radius_meters as location_radius
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        LEFT JOIN locations l ON l.id = e.location_id
+        WHERE e.status = 'active' AND e.face_descriptor IS NOT NULL
+      `)
+      .all();
+
+    let bestMatch = null;
+    let bestDist = Infinity;
+    for (const row of candidates) {
+      try {
+        const desc = JSON.parse(row.face_descriptor);
+        const dist = euclideanDistance(descriptor, desc);
+        if (dist <= 0.52 && dist < bestDist) {
+          bestDist = dist;
+          bestMatch = row;
+        }
+      } catch {
+        // ignore invalid json descriptor
+      }
+    }
+
+    if (!bestMatch) {
+      return res.status(401).json({ error: 'Wajah tidak dikenali atau belum terdaftar.' });
+    }
+
+    const sysRole = bestMatch.system_role || 'USER';
+    if (requirePortalRole && sysRole !== 'SUPER_ADMIN' && sysRole !== 'HR_ADMIN') {
+      return res.status(403).json({
+        error: `${bestMatch.name} (${bestMatch.nik}) tidak memiliki akses Portal HR.`,
+      });
+    }
+
+    const token = signAuthToken(
+      { id: bestMatch.id, nik: bestMatch.nik, system_role: sysRole },
+      getRawSetting('auth_secret', 'pkg-fallback-secret')
+    );
+
+    const confidencePct = Number(Math.max(60, Math.min(99.8, (1 - bestDist) * 125)).toFixed(1));
+    const { pin: _hidden, face_descriptor: _fd, ...safeEmp } = bestMatch;
+    return res.json({
+      token,
+      confidencePct,
+      employee: {
+        ...safeEmp,
+        ...hydrateShiftFields(safeEmp),
+        system_role: sysRole,
+        attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
+        is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
+        face_enrolled: true,
       },
     });
   });

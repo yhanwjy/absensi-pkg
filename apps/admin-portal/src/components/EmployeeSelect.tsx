@@ -51,7 +51,7 @@ export function EmployeeSelect({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] px-3.5 py-2.5 text-left transition hover:border-[#1F1629]/40 focus:border-[#1F1629]"
+        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-left transition hover:border-[#0F172A]/40 focus:border-[#0F172A]"
       >
         {selected ? (
           <div className="flex min-w-0 items-center gap-2.5">
@@ -59,7 +59,7 @@ export function EmployeeSelect({
               <img
                 src={selected.face_photo}
                 alt={selected.name}
-                className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-[#E6E1D6]"
+                className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-[#E2E8F0]"
               />
             ) : (
               <div
@@ -86,7 +86,7 @@ export function EmployeeSelect({
               className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 selected.face_enrolled
                   ? 'bg-emerald-50 text-emerald-800'
-                  : 'bg-[#EDE9E0] text-[#78716C]'
+                  : 'bg-[#E2E8F0] text-[#78716C]'
               }`}
             >
               {selected.face_enrolled ? 'Terdaftar' : 'Belum'}
@@ -105,9 +105,9 @@ export function EmployeeSelect({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.14 }}
-            className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-2xl border border-[#E6E1D6] bg-white shadow-xl"
+            className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
           >
-            <div className="border-b border-[#EFECE4] p-2.5">
+            <div className="border-b border-[#E2E8F0] p-2.5">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A29E]" />
                 <input
@@ -115,7 +115,7 @@ export function EmployeeSelect({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Cari nama, NIK, atau departemen..."
-                  className="w-full rounded-xl bg-[#FAF9F6] py-2 pl-8 pr-3 text-xs text-[#1C1917] outline-none"
+                  className="w-full rounded-xl bg-[#F8FAFC] py-2 pl-8 pr-3 text-xs text-[#1C1917] outline-none"
                 />
               </div>
             </div>
@@ -133,7 +133,7 @@ export function EmployeeSelect({
                       setQuery('');
                     }}
                     className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition ${
-                      isSel ? 'bg-[#F5F3EE]' : 'hover:bg-[#FAF9F6]'
+                      isSel ? 'bg-[#F8FAFC]' : 'hover:bg-[#F8FAFC]'
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -164,12 +164,12 @@ export function EmployeeSelect({
                         className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
                           emp.face_enrolled
                             ? 'bg-emerald-50 text-emerald-800'
-                            : 'bg-[#EDE9E0] text-[#78716C]'
+                            : 'bg-[#E2E8F0] text-[#78716C]'
                         }`}
                       >
                         {emp.face_enrolled ? 'Wajah OK' : 'Belum'}
                       </span>
-                      {isSel && <Check className="h-3.5 w-3.5 text-[#1F1629]" />}
+                      {isSel && <Check className="h-3.5 w-3.5 text-[#0F172A]" />}
                     </div>
                   </button>
                 );

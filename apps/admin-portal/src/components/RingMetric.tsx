@@ -14,8 +14,8 @@ export function RingMetric({
   value,
   size = 86,
   strokeWidth = 7,
-  color = '#E26D2A',
-  trackColor = '#EDE9E0',
+  color = '#2563EB',
+  trackColor = '#E2E8F0',
   label,
   sublabel,
 }: RingMetricProps) {

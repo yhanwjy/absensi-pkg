@@ -103,7 +103,7 @@ export default function App() {
 
   if (verifyingSession && !portalUser) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F3EE] text-xs font-semibold text-[#78716C]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-xs font-semibold text-[#78716C]">
         Memverifikasi sesi Portal HR...
       </div>
     );

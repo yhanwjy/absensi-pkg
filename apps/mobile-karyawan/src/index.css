@@ -3,7 +3,7 @@
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #e9e5dc;
+    background-color: #F1F5F9;
     color: #1c1917;
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;

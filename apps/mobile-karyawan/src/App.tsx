@@ -37,6 +37,7 @@ import MobileShell from './components/MobileShell';
 import LoginView from './pages/LoginView';
 import { TwoMonthCalendar } from './components/TwoMonthCalendar';
 import { MobileGpsClockModal } from './components/MobileGpsClockModal';
+import { MobileDatePicker, MobileSelect } from './components/MobileControls';
 
 type MobileTab = 'home' | 'history' | 'overtime' | 'leave' | 'profile';
 type MasaFilter = '30d' | '60d' | 'all';
@@ -270,7 +271,7 @@ export default function App() {
                 exit={{ opacity: 0, y: -12 }}
                 className={`absolute inset-x-4 top-2 z-40 flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-semibold shadow-lg ${
                   banner.ok
-                    ? 'border-[#E6E1D6] bg-white text-[#1F1629]'
+                    ? 'border-[#E2E8F0] bg-white text-[#0F172A]'
                     : 'border-rose-200 bg-rose-50 text-rose-800'
                 }`}
               >
@@ -297,7 +298,7 @@ export default function App() {
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
                         {employee.department}
                       </p>
-                      <h2 className="font-serif-display text-2xl text-[#1F1629]">
+                      <h2 className="font-serif-display text-2xl text-[#0F172A]">
                         Halo, {employee.name.split(' ')[0]}
                       </h2>
                     </div>
@@ -306,7 +307,7 @@ export default function App() {
                         <img
                           src={employee.face_photo}
                           alt={employee.name}
-                          className="h-11 w-11 rounded-2xl object-cover ring-2 ring-[#E26D2A]/40"
+                          className="h-11 w-11 rounded-2xl object-cover ring-2 ring-[#2563EB]/40"
                         />
                       ) : (
                         <div
@@ -320,10 +321,10 @@ export default function App() {
                   </div>
 
                   {/* Read-Only Today's Terminal Attendance Card */}
-                  <div className="rounded-3xl bg-[#1F1629] p-5 text-[#F5F3EE]">
+                  <div className="rounded-3xl bg-[#0F172A] p-5 text-[#F8FAFC]">
                     <div className="flex items-start justify-between">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-[#E26D2A]">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-[#2563EB]">
                           {todayRule?.is_flexible
                             ? `Mode Fleksibel • Wajib ${Math.floor((todayRule.duration_minutes || 480) / 60)}j${(todayRule.duration_minutes || 480) % 60 ? ` ${(todayRule.duration_minutes || 480) % 60}m` : ''}`
                             : `Shift ${todayRule?.start_time || employee.start_time || '08:30'}–${todayRule?.end_time || employee.end_time || '17:30'}`}
@@ -356,7 +357,7 @@ export default function App() {
                             cy="32"
                             r="26"
                             fill="none"
-                            stroke="#E26D2A"
+                            stroke="#2563EB"
                             strokeWidth="5"
                             strokeLinecap="round"
                             strokeDasharray={163.36}
@@ -388,12 +389,12 @@ export default function App() {
                       <div className="mt-3 space-y-2">
                         <div className="flex items-center justify-between rounded-xl bg-white/[0.06] px-3 py-2 text-[10px] text-white/80">
                           <span className="flex items-center gap-1.5 truncate">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#E26D2A]" />
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
                             <span className="truncate">
                               {bundle.workLocation.name} (Radius {bundle.workLocation.radius_meters}m)
                             </span>
                           </span>
-                          <span className="font-mono-num shrink-0 text-[#FDBA74]">
+                          <span className="font-mono-num shrink-0 text-[#93C5FD]">
                             {flexCheckoutLabel}
                           </span>
                         </div>
@@ -401,7 +402,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowGpsClockModal(true)}
-                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#E26D2A] py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98]"
+                            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98]"
                           >
                             <Camera className="h-4 w-4" />
                             {!rec?.clock_in ? 'Absen Masuk (GPS & Foto)' : 'Absen Pulang (GPS & Foto)'}
@@ -411,10 +412,10 @@ export default function App() {
                     ) : (
                       <div className="mt-3 flex items-center justify-between rounded-xl bg-white/[0.06] px-3 py-2 text-[10px] text-white/75">
                         <span className="flex items-center gap-1.5">
-                          <ScanFace className="h-3.5 w-3.5 text-[#E26D2A]" />
+                          <ScanFace className="h-3.5 w-3.5 text-[#2563EB]" />
                           Absensi wajah dilakukan di Terminal kantor
                         </span>
-                        <span className="font-mono-num text-[#FDBA74]">{flexCheckoutLabel}</span>
+                        <span className="font-mono-num text-[#93C5FD]">{flexCheckoutLabel}</span>
                       </div>
                     )}
                   </div>
@@ -423,10 +424,10 @@ export default function App() {
                   <div className="grid grid-cols-3 gap-2.5">
                     <button
                       onClick={() => setTab('history')}
-                      className="rounded-2xl border border-[#E6E1D6] bg-white p-3.5 text-left"
+                      className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 text-left"
                     >
                       <div className="text-[10px] font-semibold text-[#78716C]">Jam Kerja</div>
-                      <div className="font-mono-num mt-1 text-lg font-extrabold text-[#1F1629]">
+                      <div className="font-mono-num mt-1 text-lg font-extrabold text-[#0F172A]">
                         {summary?.totalWorkHours ?? 0}j
                       </div>
                       <div className="text-[10px] text-emerald-700">
@@ -436,10 +437,10 @@ export default function App() {
 
                     <button
                       onClick={() => setTab('overtime')}
-                      className="rounded-2xl border border-[#E6E1D6] bg-white p-3.5 text-left"
+                      className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 text-left"
                     >
                       <div className="text-[10px] font-semibold text-[#78716C]">Lemburan</div>
-                      <div className="font-mono-num mt-1 text-lg font-extrabold text-[#E26D2A]">
+                      <div className="font-mono-num mt-1 text-lg font-extrabold text-[#2563EB]">
                         {summary?.totalOvertimeHours ?? 0}j
                       </div>
                       <div className="text-[10px] text-[#78716C]">
@@ -449,10 +450,10 @@ export default function App() {
 
                     <button
                       onClick={() => setTab('leave')}
-                      className="rounded-2xl border border-[#E6E1D6] bg-white p-3.5 text-left"
+                      className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 text-left"
                     >
                       <div className="text-[10px] font-semibold text-[#78716C]">Sisa Cuti</div>
-                      <div className="font-mono-num mt-1 text-lg font-extrabold text-[#1F1629]">
+                      <div className="font-mono-num mt-1 text-lg font-extrabold text-[#0F172A]">
                         {summary?.leaveRemaining ?? 12}
                         <span className="text-xs font-normal text-[#A8A29E]">
                           /{summary?.leaveQuota ?? 12}
@@ -484,12 +485,12 @@ export default function App() {
                   className="space-y-3.5"
                 >
                   <div className="flex items-center justify-between">
-                    <h2 className="font-serif-display text-2xl text-[#1F1629]">
+                    <h2 className="font-serif-display text-2xl text-[#0F172A]">
                       Riwayat Absensi
                     </h2>
                     <button
                       onClick={() => void refreshBundle()}
-                      className="rounded-xl border border-[#E6E1D6] bg-white p-2 text-[#57534E]"
+                      className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E]"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                     </button>
@@ -509,8 +510,8 @@ export default function App() {
                         onClick={() => setMasaFilter(m.id)}
                         className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                           masaFilter === m.id
-                            ? 'bg-[#1F1629] text-white'
-                            : 'bg-white text-[#57534E] ring-1 ring-[#E6E1D6]'
+                            ? 'bg-[#0F172A] text-white'
+                            : 'bg-white text-[#57534E] ring-1 ring-[#E2E8F0]'
                         }`}
                       >
                         {m.label}
@@ -522,7 +523,7 @@ export default function App() {
                     {filteredHistory.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between rounded-2xl border border-[#E6E1D6] bg-white p-3.5"
+                        className="flex items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white p-3.5"
                       >
                         <div className="flex items-center gap-3">
                           {item.selfie_in ? (
@@ -532,7 +533,7 @@ export default function App() {
                               className="h-9 w-9 rounded-xl object-cover"
                             />
                           ) : (
-                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1F1629]">
+                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F8FAFC] text-[#0F172A]">
                               <Calendar className="h-4 w-4" />
                             </div>
                           )}
@@ -561,7 +562,7 @@ export default function App() {
                           </div>
                         </div>
                         <div className="font-mono-num text-right">
-                          <div className="text-xs font-bold text-[#1F1629]">
+                          <div className="text-xs font-bold text-[#0F172A]">
                             {item.clock_in || '-'}
                           </div>
                           <div className="text-[11px] text-[#78716C]">
@@ -584,17 +585,17 @@ export default function App() {
                   className="space-y-3.5"
                 >
                   <div className="flex items-center justify-between">
-                    <h2 className="font-serif-display text-2xl text-[#1F1629]">Data Lemburan</h2>
+                    <h2 className="font-serif-display text-2xl text-[#0F172A]">Data Lemburan</h2>
                     <button
                       onClick={() => setShowOtSheet(true)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3 py-2 text-xs font-bold text-white"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-2 text-xs font-bold text-white"
                     >
-                      <Plus className="h-3.5 w-3.5 text-[#E26D2A]" />
+                      <Plus className="h-3.5 w-3.5 text-[#2563EB]" />
                       Ajukan Lembur
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#1F1629] p-4 text-white">
+                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#0F172A] p-4 text-white">
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-white/60">
                         Total Lembur
@@ -607,7 +608,7 @@ export default function App() {
                       <div className="text-[10px] uppercase tracking-wider text-white/60">
                         Disetujui HR
                       </div>
-                      <div className="font-mono-num text-xl font-bold text-[#E26D2A]">
+                      <div className="font-mono-num text-xl font-bold text-[#2563EB]">
                         {summary?.approvedOvertimeHours ?? 0} Jam
                       </div>
                     </div>
@@ -617,10 +618,10 @@ export default function App() {
                     {(bundle?.overtimeLogs || []).map((ot) => (
                       <div
                         key={ot.id}
-                        className="rounded-2xl border border-[#E6E1D6] bg-white p-4"
+                        className="rounded-2xl border border-[#E2E8F0] bg-white p-4"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="font-mono-num text-xs font-bold text-[#1F1629]">
+                          <span className="font-mono-num text-xs font-bold text-[#0F172A]">
                             {formatIndonesianDate(ot.date)} • {ot.start_time}–
                             {ot.end_time || 'Aktif'}
                           </span>
@@ -660,23 +661,23 @@ export default function App() {
                   className="space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <h2 className="font-serif-display text-2xl text-[#1F1629]">Cuti & Izin</h2>
+                    <h2 className="font-serif-display text-2xl text-[#0F172A]">Cuti & Izin</h2>
                     <button
                       onClick={() => setShowLeaveSheet(true)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3.5 py-2 text-xs font-bold text-white"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white"
                     >
-                      <CalendarPlus className="h-3.5 w-3.5 text-[#E26D2A]" />
+                      <CalendarPlus className="h-3.5 w-3.5 text-[#2563EB]" />
                       Ajukan Baru
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#1F1629] p-4 text-center text-white">
+                  <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0F172A] p-4 text-center text-white">
                     <div>
                       <div className="font-mono-num text-xl font-bold">{summary?.leaveQuota ?? 12}</div>
                       <div className="text-[10px] text-white/60">Kuota Tahunan</div>
                     </div>
                     <div>
-                      <div className="font-mono-num text-xl font-bold text-[#E26D2A]">
+                      <div className="font-mono-num text-xl font-bold text-[#2563EB]">
                         {summary?.leaveUsed ?? 0}
                       </div>
                       <div className="text-[10px] text-white/60">Terpakai</div>
@@ -693,10 +694,10 @@ export default function App() {
                     {(bundle?.requests || []).map((r) => (
                       <div
                         key={r.id}
-                        className="rounded-2xl border border-[#E6E1D6] bg-white p-4"
+                        className="rounded-2xl border border-[#E2E8F0] bg-white p-4"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="rounded-lg bg-[#F5F3EE] px-2.5 py-0.5 text-[11px] font-bold text-[#1F1629]">
+                          <span className="rounded-lg bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
                             {r.type} • {r.days_count || 1} hr
                           </span>
                           <span
@@ -734,8 +735,8 @@ export default function App() {
                   exit={{ opacity: 0 }}
                   className="space-y-4"
                 >
-                  <div className="rounded-3xl bg-[#1F1629] p-5 text-white">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-[#E26D2A]">
+                  <div className="rounded-3xl bg-[#0F172A] p-5 text-white">
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-[#2563EB]">
                       <span>PKG</span>
                       <span>Profil Karyawan</span>
                     </div>
@@ -745,7 +746,7 @@ export default function App() {
                         <img
                           src={employee.face_photo}
                           alt={employee.name}
-                          className="h-14 w-14 rounded-2xl object-cover ring-2 ring-[#E26D2A]"
+                          className="h-14 w-14 rounded-2xl object-cover ring-2 ring-[#2563EB]"
                         />
                       ) : (
                         <div
@@ -758,7 +759,7 @@ export default function App() {
                       <div>
                         <h3 className="text-base font-bold">{employee.name}</h3>
                         <p className="text-xs text-white/70">{employee.role}</p>
-                        <p className="font-mono-num text-[11px] text-[#E26D2A]">
+                        <p className="font-mono-num text-[11px] text-[#2563EB]">
                           {employee.nik} • {employee.department}
                         </p>
                       </div>
@@ -794,7 +795,7 @@ export default function App() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-white/60">Metode Absen</span>
-                        <span className="font-semibold text-[#FDBA74]">
+                        <span className="font-semibold text-[#93C5FD]">
                           {activeEmp?.attendance_mode === 'MOBILE_GPS'
                             ? 'GPS & Foto (HP)'
                             : activeEmp?.attendance_mode === 'BOTH'
@@ -813,7 +814,7 @@ export default function App() {
                       {(employee.system_role === 'SUPER_ADMIN' ||
                         employee.system_role === 'HR_ADMIN' ||
                         employee.is_terminal_admin) && (
-                        <div className="flex items-center justify-between text-[#FDBA74]">
+                        <div className="flex items-center justify-between text-[#93C5FD]">
                           <span className="flex items-center gap-1">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             Hak Akses
@@ -833,23 +834,23 @@ export default function App() {
                   {(employee.system_role === 'SUPER_ADMIN' || employee.system_role === 'HR_ADMIN') && (
                     <a
                       href="/#/portal"
-                      className="flex w-full items-center justify-between rounded-2xl bg-[#1F1629] px-4 py-3 text-xs font-bold text-white shadow-sm"
+                      className="flex w-full items-center justify-between rounded-2xl bg-[#0F172A] px-4 py-3 text-xs font-bold text-white shadow-sm"
                     >
                       <span className="flex items-center gap-2">
-                        <ShieldCheck className="h-4 w-4 text-[#E26D2A]" />
+                        <ShieldCheck className="h-4 w-4 text-[#2563EB]" />
                         Buka Portal Pengelola (HR)
                       </span>
-                      <span className="text-[#E26D2A]">→</span>
+                      <span className="text-[#2563EB]">→</span>
                     </a>
                   )}
 
                   {/* Ubah PIN Pribadi */}
                   <form
                     onSubmit={handleChangePin}
-                    className="space-y-2.5 rounded-3xl border border-[#E6E1D6] bg-white p-4"
+                    className="space-y-2.5 rounded-3xl border border-[#E2E8F0] bg-white p-4"
                   >
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#1F1629]">
-                      <KeyRound className="h-4 w-4 text-[#E26D2A]" />
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
+                      <KeyRound className="h-4 w-4 text-[#2563EB]" />
                       Ubah PIN Pribadi
                     </div>
                     <input
@@ -859,7 +860,7 @@ export default function App() {
                       placeholder="PIN Saat Ini"
                       value={pinForm.currentPin}
                       onChange={(e) => setPinForm({ ...pinForm, currentPin: e.target.value })}
-                      className="font-mono-num w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs outline-none focus:border-[#E26D2A]"
+                      className="font-mono-num w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <input
@@ -869,7 +870,7 @@ export default function App() {
                         placeholder="PIN Baru (4+ digit)"
                         value={pinForm.newPin}
                         onChange={(e) => setPinForm({ ...pinForm, newPin: e.target.value })}
-                        className="font-mono-num rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs outline-none focus:border-[#E26D2A]"
+                        className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
                       />
                       <input
                         required
@@ -878,13 +879,13 @@ export default function App() {
                         placeholder="Ulangi PIN Baru"
                         value={pinForm.confirmPin}
                         onChange={(e) => setPinForm({ ...pinForm, confirmPin: e.target.value })}
-                        className="font-mono-num rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs outline-none focus:border-[#E26D2A]"
+                        className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
                       />
                     </div>
                     <button
                       type="submit"
                       disabled={pinBusy}
-                      className="w-full rounded-xl bg-[#E26D2A] py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                      className="w-full rounded-xl bg-[#2563EB] py-2.5 text-xs font-bold text-white disabled:opacity-60"
                     >
                       {pinBusy ? 'Menyimpan PIN...' : 'Simpan PIN Baru'}
                     </button>
@@ -903,7 +904,7 @@ export default function App() {
           </div>
 
           {/* Bottom Nav */}
-          <nav className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E6E1D6] bg-white px-2 pb-2.5 pt-2">
+          <nav className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E2E8F0] bg-white px-2 pb-2.5 pt-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -912,11 +913,11 @@ export default function App() {
                   key={item.id}
                   onClick={() => setTab(item.id)}
                   className={`relative flex flex-1 flex-col items-center gap-1 py-1 transition ${
-                    active ? 'text-[#1F1629]' : 'text-[#A8A29E]'
+                    active ? 'text-[#0F172A]' : 'text-[#A8A29E]'
                   }`}
                 >
                   <Icon
-                    className={`h-4 w-4 ${active ? 'text-[#E26D2A] stroke-[2.4]' : 'stroke-[1.9]'}`}
+                    className={`h-4 w-4 ${active ? 'text-[#2563EB] stroke-[2.4]' : 'stroke-[1.9]'}`}
                   />
                   <span className={`text-[10px] ${active ? 'font-bold' : 'font-medium'}`}>
                     {item.label}
@@ -933,7 +934,7 @@ export default function App() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="absolute inset-0 z-50 flex items-end bg-[#1F1629]/45 backdrop-blur-xs"
+                className="absolute inset-0 z-50 flex items-end bg-[#0F172A]/45 backdrop-blur-xs"
               >
                 <motion.form
                   onSubmit={handleSubmitLeave}
@@ -944,7 +945,7 @@ export default function App() {
                   className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-[#1F1629]">
+                    <h3 className="text-sm font-bold text-[#0F172A]">
                       Ajukan Cuti / Izin / Koreksi
                     </h3>
                     <button
@@ -955,29 +956,25 @@ export default function App() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <select
+                  <MobileSelect
                     value={leaveForm.type}
-                    onChange={(e) => setLeaveForm({ ...leaveForm, type: e.target.value })}
-                    className="w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2.5 text-xs text-[#1C1917]"
-                  >
-                    <option value="Cuti Tahunan">Cuti Tahunan</option>
-                    <option value="Izin">Izin Pribadi</option>
-                    <option value="Sakit">Sakit</option>
-                    <option value="WFH">Permohonan WFH</option>
-                    <option value="Koreksi Absen">Koreksi Absen / Komplain</option>
-                  </select>
+                    onChange={(val) => setLeaveForm({ ...leaveForm, type: val })}
+                    options={[
+                      { value: 'Cuti Tahunan', label: 'Cuti Tahunan' },
+                      { value: 'Izin', label: 'Izin Pribadi' },
+                      { value: 'Sakit', label: 'Sakit' },
+                      { value: 'WFH', label: 'Permohonan WFH' },
+                      { value: 'Koreksi Absen', label: 'Koreksi Absen / Komplain' },
+                    ]}
+                  />
                   <div className="grid grid-cols-2 gap-2.5">
-                    <input
-                      type="date"
+                    <MobileDatePicker
                       value={leaveForm.start_date}
-                      onChange={(e) => setLeaveForm({ ...leaveForm, start_date: e.target.value })}
-                      className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-2 text-xs"
+                      onChange={(val) => setLeaveForm({ ...leaveForm, start_date: val })}
                     />
-                    <input
-                      type="date"
+                    <MobileDatePicker
                       value={leaveForm.end_date}
-                      onChange={(e) => setLeaveForm({ ...leaveForm, end_date: e.target.value })}
-                      className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-2 text-xs"
+                      onChange={(val) => setLeaveForm({ ...leaveForm, end_date: val })}
                     />
                   </div>
                   <textarea
@@ -986,13 +983,13 @@ export default function App() {
                     placeholder="Keterangan / alasan..."
                     value={leaveForm.reason}
                     onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
-                    className="w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] p-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs outline-none"
                   />
                   <button
                     type="submit"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1F1629] py-3 text-xs font-bold text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
                   >
-                    <Send className="h-3.5 w-3.5 text-[#E26D2A]" />
+                    <Send className="h-3.5 w-3.5 text-[#2563EB]" />
                     Kirim Pengajuan
                   </button>
                 </motion.form>
@@ -1007,7 +1004,7 @@ export default function App() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="absolute inset-0 z-50 flex items-end bg-[#1F1629]/45 backdrop-blur-xs"
+                className="absolute inset-0 z-50 flex items-end bg-[#0F172A]/45 backdrop-blur-xs"
               >
                 <motion.form
                   onSubmit={handleSubmitOvertime}
@@ -1018,7 +1015,7 @@ export default function App() {
                   className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-[#1F1629]">Ajukan Lemburan</h3>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Ajukan Lemburan</h3>
                     <button
                       type="button"
                       onClick={() => setShowOtSheet(false)}
@@ -1027,11 +1024,10 @@ export default function App() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <input
-                    type="date"
+                  <MobileDatePicker
                     value={otForm.date}
-                    onChange={(e) => setOtForm({ ...otForm, date: e.target.value })}
-                    className="w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs"
+                    onChange={(val) => setOtForm({ ...otForm, date: val })}
+                    className="w-full"
                   />
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
@@ -1040,7 +1036,7 @@ export default function App() {
                         type="time"
                         value={otForm.start_time}
                         onChange={(e) => setOtForm({ ...otForm, start_time: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-2 text-xs"
+                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs"
                       />
                     </div>
                     <div>
@@ -1049,7 +1045,7 @@ export default function App() {
                         type="time"
                         value={otForm.end_time}
                         onChange={(e) => setOtForm({ ...otForm, end_time: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-2 text-xs"
+                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs"
                       />
                     </div>
                   </div>
@@ -1059,13 +1055,13 @@ export default function App() {
                     placeholder="Uraian pekerjaan lembur..."
                     value={otForm.task_description}
                     onChange={(e) => setOtForm({ ...otForm, task_description: e.target.value })}
-                    className="w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] p-3 text-xs outline-none"
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs outline-none"
                   />
                   <button
                     type="submit"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1F1629] py-3 text-xs font-bold text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
                   >
-                    <Clock className="h-3.5 w-3.5 text-[#E26D2A]" />
+                    <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
                     Kirim Pengajuan Lembur
                   </button>
                 </motion.form>

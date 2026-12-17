@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+interface CustomSelectProps {
+  value: string;
+  onChange: (value: string) => void;
+  options: SelectOption[];
+  placeholder?: string;
+  className?: string;
+  buttonClassName?: string;
+  disabled?: boolean;
+}
+
+export function CustomSelect({
+  value,
+  onChange,
+  options,
+  placeholder = 'Pilih...',
+  className = '',
+  buttonClassName = '',
+  disabled = false,
+}: CustomSelectProps) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 160, flipUp: false });
+
+  const selected = options.find((o) => o.value === value);
+
+  const updatePos = () => {
+    if (!btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < 220 && rect.top > spaceBelow;
+    setPos({
+      top: flipUp ? rect.top - 6 : rect.bottom + 6,
+      left: Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - 12),
+      width: Math.max(rect.width, 148),
+      flipUp,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onScrollOrResize = () => updatePos();
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', onScrollOrResize);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [open]);
+
+  return (
+    <div className={`relative inline-block ${className}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setOpen((o) => !o)}
+        className={`flex w-full items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 transition hover:border-blue-300 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${buttonClassName}`}
+      >
+        <span className="truncate">{selected ? selected.label : placeholder}</span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 ${
+            open ? 'rotate-180 text-blue-600' : ''
+          }`}
+        />
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={menuRef}
+                initial={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
+                transition={{ duration: 0.14 }}
+                style={{
+                  position: 'fixed',
+                  top: pos.flipUp ? undefined : pos.top,
+                  bottom: pos.flipUp ? window.innerHeight - pos.top : undefined,
+                  left: Math.max(8, pos.left),
+                  minWidth: pos.width,
+                }}
+                className="z-[9999] max-h-60 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md"
+              >
+                {options.map((opt) => {
+                  const active = opt.value === value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        onChange(opt.value);
+                        setOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                        active
+                          ? 'bg-blue-600 font-bold text-white'
+                          : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                      }`}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+const MONTH_NAMES_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+const MONTH_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const DAY_SHORT_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Mng'];
+
+function formatDisplayDate(iso: string) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTH_SHORT_ID[m - 1]} ${y}`;
+}
+
+interface CustomDatePickerProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  allowClear?: boolean;
+  className?: string;
+}
+
+export function CustomDatePicker({
+  value,
+  onChange,
+  placeholder = 'Pilih tanggal',
+  allowClear = false,
+  className = '',
+}: CustomDatePickerProps) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, flipUp: false });
+
+  const todayIso = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const [viewYrMo, setViewYrMo] = useState(() => {
+    if (value && /^\d{4}-\d{2}/.test(value)) {
+      return { year: Number(value.slice(0, 4)), month: Number(value.slice(5, 7)) - 1 };
+    }
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+
+  useEffect(() => {
+    if (value && /^\d{4}-\d{2}/.test(value)) {
+      setViewYrMo({ year: Number(value.slice(0, 4)), month: Number(value.slice(5, 7)) - 1 });
+    }
+  }, [value]);
+
+  const updatePos = () => {
+    if (!btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < 310 && rect.top > spaceBelow;
+    setPos({
+      top: flipUp ? rect.top - 6 : rect.bottom + 6,
+      left: Math.min(rect.left, window.innerWidth - 276),
+      flipUp,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onScroll = () => updatePos();
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [open]);
+
+  const calendarCells = useMemo(() => {
+    const firstDay = new Date(viewYrMo.year, viewYrMo.month, 1).getDay(); // 0=Sun..6=Sat
+    const mondayOffset = firstDay === 0 ? 6 : firstDay - 1;
+    const daysInMonth = new Date(viewYrMo.year, viewYrMo.month + 1, 0).getDate();
+    const cells: Array<{ day: number | null; iso?: string }> = [];
+    for (let i = 0; i < mondayOffset; i++) cells.push({ day: null });
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${viewYrMo.year}-${String(viewYrMo.month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({ day: d, iso });
+    }
+    return cells;
+  }, [viewYrMo]);
+
+  const shiftMonth = (delta: number) => {
+    setViewYrMo((prev) => {
+      const dt = new Date(prev.year, prev.month + delta, 1);
+      return { year: dt.getFullYear(), month: dt.getMonth() };
+    });
+  };
+
+  return (
+    <div className={`relative inline-flex items-center ${className}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:border-blue-300 focus:border-blue-500 focus:outline-none"
+      >
+        <span className="flex items-center gap-1.5 truncate">
+          <Calendar className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+          <span className={value ? 'font-mono-num text-slate-900' : 'text-slate-400'}>
+            {value ? formatDisplayDate(value) : placeholder}
+          </span>
+        </span>
+        {allowClear && value ? (
+          <span
+            role="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange('');
+            }}
+            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-3 w-3" />
+          </span>
+        ) : null}
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={popRef}
+                initial={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.96 }}
+                transition={{ duration: 0.14 }}
+                style={{
+                  position: 'fixed',
+                  top: pos.flipUp ? undefined : pos.top,
+                  bottom: pos.flipUp ? window.innerHeight - pos.top : undefined,
+                  left: Math.max(8, pos.left),
+                  width: 264,
+                }}
+                className="z-[9999] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl ring-1 ring-slate-900/5"
+              >
+                <div className="mb-2.5 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <div className="text-xs font-bold text-slate-900">
+                    {MONTH_NAMES_ID[viewYrMo.month]} {viewYrMo.year}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+                  {DAY_SHORT_ID.map((d) => (
+                    <div key={d} className="py-1">
+                      {d}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-1 grid grid-cols-7 gap-1 text-center">
+                  {calendarCells.map((cell, idx) => {
+                    if (!cell.day || !cell.iso) return <div key={`e-${idx}`} />;
+                    const selected = cell.iso === value;
+                    const isToday = cell.iso === todayIso;
+                    return (
+                      <button
+                        key={cell.iso}
+                        type="button"
+                        onClick={() => {
+                          onChange(cell.iso!);
+                          setOpen(false);
+                        }}
+                        className={`font-mono-num flex h-8 items-center justify-center rounded-xl text-[11px] font-semibold transition ${
+                          selected
+                            ? 'bg-blue-600 font-bold text-white shadow-sm'
+                            : isToday
+                              ? 'bg-blue-50 font-bold text-blue-700 ring-1 ring-blue-200'
+                              : 'text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {cell.day}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(todayIso);
+                      setOpen(false);
+                    }}
+                    className="rounded-lg px-2 py-1 text-[11px] font-bold text-blue-600 hover:bg-blue-50"
+                  >
+                    Hari Ini
+                  </button>
+                  {allowClear && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChange('');
+                        setOpen(false);
+                      }}
+                      className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+interface CustomMonthPickerProps {
+  value: string; // YYYY-MM
+  onChange: (value: string) => void;
+  className?: string;
+}
+
+export function CustomMonthPicker({ value, onChange, className = '' }: CustomMonthPickerProps) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const [year, setYear] = useState(() =>
+    value && /^\d{4}/.test(value) ? Number(value.slice(0, 4)) : new Date().getFullYear()
+  );
+
+  useEffect(() => {
+    if (value && /^\d{4}/.test(value)) setYear(Number(value.slice(0, 4)));
+  }, [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect();
+      setPos({ top: r.bottom + 6, left: Math.min(r.left, window.innerWidth - 236) });
+    }
+    const onDocClick = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || popRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [open]);
+
+  const activeMo = value && value.length >= 7 ? Number(value.slice(5, 7)) - 1 : -1;
+  const activeYr = value && value.length >= 4 ? Number(value.slice(0, 4)) : -1;
+  const display =
+    activeMo >= 0 && activeYr > 0 ? `${MONTH_NAMES_ID[activeMo]} ${activeYr}` : value;
+
+  return (
+    <div className={`relative inline-block ${className}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:border-blue-300"
+      >
+        <Calendar className="h-3.5 w-3.5 text-blue-600" />
+        <span>{display}</span>
+        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={popRef}
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.14 }}
+                style={{ position: 'fixed', top: pos.top, left: Math.max(8, pos.left), width: 224 }}
+                className="z-[9999] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl ring-1 ring-slate-900/5"
+              >
+                <div className="mb-2.5 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setYear((y) => y - 1)}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="font-mono-num text-xs font-bold text-slate-900">{year}</span>
+                  <button
+                    type="button"
+                    onClick={() => setYear((y) => y + 1)}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {MONTH_SHORT_ID.map((m, idx) => {
+                    const iso = `${year}-${String(idx + 1).padStart(2, '0')}`;
+                    const selected = iso === value;
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => {
+                          onChange(iso);
+                          setOpen(false);
+                        }}
+                        className={`rounded-xl py-2 text-xs font-semibold transition ${
+                          selected
+                            ? 'bg-blue-600 font-bold text-white shadow-sm'
+                            : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}

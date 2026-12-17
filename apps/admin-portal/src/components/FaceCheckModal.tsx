@@ -76,7 +76,7 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
         name: rec.name || '',
         department: rec.department || '',
         role: rec.role || '',
-        avatar_color: rec.avatar_color || '#1F1629',
+        avatar_color: rec.avatar_color || '#0F172A',
       };
 
       let inRes: { ok: boolean; text: string } | null = null;
@@ -112,17 +112,17 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1629]/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-xs"
     >
       <motion.div
         initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
-        className="w-full max-w-2xl rounded-3xl border border-[#E6E1D6] bg-white p-6 shadow-2xl"
+        className="w-full max-w-2xl rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-[#1F1629]">
+            <h3 className="text-base font-bold text-[#0F172A]">
               Cek Kesesuaian Data Absen & Wajah
             </h3>
             {rec && (
@@ -133,7 +133,7 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
           </div>
           <button
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F3EE]"
+            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F8FAFC]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -141,43 +141,43 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
 
         {loading || !rec ? (
           <div className="flex items-center justify-center py-16 text-xs text-[#78716C]">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#E26D2A]" />
+            <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#2563EB]" />
             Memuat data biometrik...
           </div>
         ) : (
           <div className="mt-5 space-y-5">
             {/* Side-by-side Face Comparison */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] p-3 text-center">
-                <div className="mb-2 text-[11px] font-bold text-[#1F1629]">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
+                <div className="mb-2 text-[11px] font-bold text-[#0F172A]">
                   Wajah Terdaftar (Profil)
                 </div>
                 {rec.registered_face_photo ? (
                   <img
                     src={rec.registered_face_photo}
                     alt="Terdaftar"
-                    className="mx-auto aspect-square w-32 rounded-2xl object-cover ring-2 ring-[#1F1629]"
+                    className="mx-auto aspect-square w-32 rounded-2xl object-cover ring-2 ring-[#0F172A]"
                   />
                 ) : (
-                  <div className="mx-auto flex aspect-square w-32 items-center justify-center rounded-2xl bg-[#EDE9E0] text-xs text-[#78716C]">
+                  <div className="mx-auto flex aspect-square w-32 items-center justify-center rounded-2xl bg-[#E2E8F0] text-xs text-[#78716C]">
                     Belum Daftar
                   </div>
                 )}
                 <div className="mt-2 text-[10px] text-[#78716C]">Referensi Biometrik</div>
               </div>
 
-              <div className="rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] p-3 text-center">
-                <div className="mb-2 text-[11px] font-bold text-[#1F1629]">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
+                <div className="mb-2 text-[11px] font-bold text-[#0F172A]">
                   Bukti Scan Masuk
                 </div>
                 {rec.selfie_in ? (
                   <img
                     src={rec.selfie_in}
                     alt="Masuk"
-                    className="mx-auto aspect-square w-32 rounded-2xl object-cover ring-1 ring-[#E6E1D6]"
+                    className="mx-auto aspect-square w-32 rounded-2xl object-cover ring-1 ring-[#E2E8F0]"
                   />
                 ) : (
-                  <div className="mx-auto flex aspect-square w-32 items-center justify-center rounded-2xl bg-[#EDE9E0] text-xs text-[#78716C]">
+                  <div className="mx-auto flex aspect-square w-32 items-center justify-center rounded-2xl bg-[#E2E8F0] text-xs text-[#78716C]">
                     Tidak Ada Foto
                   </div>
                 )}
@@ -191,18 +191,18 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
                 )}
               </div>
 
-              <div className="rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] p-3 text-center">
-                <div className="mb-2 text-[11px] font-bold text-[#1F1629]">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center">
+                <div className="mb-2 text-[11px] font-bold text-[#0F172A]">
                   Bukti Scan Pulang
                 </div>
                 {rec.selfie_out ? (
                   <img
                     src={rec.selfie_out}
                     alt="Pulang"
-                    className="mx-auto aspect-square w-32 rounded-2xl object-cover ring-1 ring-[#E6E1D6]"
+                    className="mx-auto aspect-square w-32 rounded-2xl object-cover ring-1 ring-[#E2E8F0]"
                   />
                 ) : (
-                  <div className="mx-auto flex aspect-square w-32 items-center justify-center rounded-2xl bg-[#EDE9E0] text-xs text-[#78716C]">
+                  <div className="mx-auto flex aspect-square w-32 items-center justify-center rounded-2xl bg-[#E2E8F0] text-xs text-[#78716C]">
                     Tidak Ada Foto
                   </div>
                 )}
@@ -218,11 +218,11 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
             </div>
 
             {/* Recorded Match Confidence & Live Verification */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E1D6] bg-[#F5F3EE] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
               <div className="flex items-center gap-2.5 text-xs">
-                <ShieldCheck className="h-5 w-5 text-[#E26D2A]" />
+                <ShieldCheck className="h-5 w-5 text-[#2563EB]" />
                 <div>
-                  <div className="font-bold text-[#1F1629]">
+                  <div className="font-bold text-[#0F172A]">
                     Skor Terminal Tercatat:{' '}
                     <span className="font-mono-num text-emerald-700">
                       {rec.face_confidence ? `${rec.face_confidence}% Cocok` : 'Tidak tercatat'}
@@ -237,12 +237,12 @@ export function FaceCheckModal({ attendanceId, onClose }: FaceCheckModalProps) {
               <button
                 disabled={auditing || !data.registeredDescriptor || (!rec.selfie_in && !rec.selfie_out)}
                 onClick={() => void runLiveAudit()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#312340] disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1E293B] disabled:opacity-40"
               >
                 {auditing ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E26D2A]" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563EB]" />
                 ) : (
-                  <ScanFace className="h-3.5 w-3.5 text-[#E26D2A]" />
+                  <ScanFace className="h-3.5 w-3.5 text-[#2563EB]" />
                 )}
                 Uji Kecocokan Wajah Sekarang
               </button>

@@ -82,7 +82,7 @@ export function InteractiveMapPicker({
       className: '',
       iconSize: [26, 26],
       iconAnchor: [13, 13],
-      html: `<div style="width:26px;height:26px;border-radius:9999px;background:#1F1629;border:3px solid #E26D2A;box-shadow:0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;"><div style="width:7px;height:7px;border-radius:9999px;background:#ffffff;"></div></div>`,
+      html: `<div style="width:26px;height:26px;border-radius:9999px;background:#0F172A;border:3px solid #2563EB;box-shadow:0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;"><div style="width:7px;height:7px;border-radius:9999px;background:#ffffff;"></div></div>`,
     });
 
     const marker = L.marker([lat, lng], {
@@ -93,9 +93,9 @@ export function InteractiveMapPicker({
 
     const circle = L.circle([lat, lng], {
       radius: Math.max(20, radiusMeters),
-      color: '#E26D2A',
+      color: '#2563EB',
       weight: 2,
-      fillColor: '#E26D2A',
+      fillColor: '#2563EB',
       fillOpacity: 0.16,
     }).addTo(map);
 
@@ -203,20 +203,20 @@ export function InteractiveMapPicker({
   };
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6]">
+    <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]">
       <div ref={containerRef} className="z-0 h-56 w-full" />
 
       {/* Top Overlay: Hint + Street/Satellite Toggle */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
-        <span className="rounded-lg bg-[#1F1629]/85 px-2.5 py-1 text-[10px] font-semibold text-white shadow backdrop-blur-md">
+        <span className="rounded-lg bg-[#0F172A]/85 px-2.5 py-1 text-[10px] font-semibold text-white shadow backdrop-blur-md">
           Klik peta / geser pin • {myCoords ? 'Titik biru = Lokasi Anda' : 'Pilih titik lokasi'}
         </span>
-        <div className="pointer-events-auto inline-flex rounded-lg border border-white/20 bg-[#1F1629]/85 p-0.5 text-[10px] font-bold text-white shadow backdrop-blur-md">
+        <div className="pointer-events-auto inline-flex rounded-lg border border-white/20 bg-[#0F172A]/85 p-0.5 text-[10px] font-bold text-white shadow backdrop-blur-md">
           <button
             type="button"
             onClick={() => setLayerMode('street')}
             className={`rounded-md px-2 py-0.5 ${
-              layerMode === 'street' ? 'bg-[#E26D2A] text-white' : 'text-white/75'
+              layerMode === 'street' ? 'bg-[#2563EB] text-white' : 'text-white/75'
             }`}
           >
             Jalan
@@ -225,7 +225,7 @@ export function InteractiveMapPicker({
             type="button"
             onClick={() => setLayerMode('satellite')}
             className={`rounded-md px-2 py-0.5 ${
-              layerMode === 'satellite' ? 'bg-[#E26D2A] text-white' : 'text-white/75'
+              layerMode === 'satellite' ? 'bg-[#2563EB] text-white' : 'text-white/75'
             }`}
           >
             Satelit
@@ -239,13 +239,13 @@ export function InteractiveMapPicker({
           type="button"
           onClick={handleLocateMe}
           title="Gunakan Lokasi Saat Ini"
-          className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/15 bg-[#1F1629]/90 px-2 text-[10px] font-bold text-white shadow-md backdrop-blur-md transition hover:bg-[#312340]"
+          className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/15 bg-[#0F172A]/90 px-2 text-[10px] font-bold text-white shadow-md backdrop-blur-md transition hover:bg-[#1E293B]"
         >
           <LocateFixed className={`h-3 w-3 text-[#60A5FA] ${locating ? 'animate-spin' : ''}`} />
           <span>{locating ? 'Mencari...' : 'Lokasi Saya'}</span>
         </button>
 
-        <div className="inline-flex overflow-hidden rounded-lg border border-white/15 bg-[#1F1629]/90 shadow-md backdrop-blur-md">
+        <div className="inline-flex overflow-hidden rounded-lg border border-white/15 bg-[#0F172A]/90 shadow-md backdrop-blur-md">
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn()}

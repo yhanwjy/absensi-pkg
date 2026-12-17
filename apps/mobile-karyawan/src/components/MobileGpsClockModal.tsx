@@ -183,7 +183,7 @@ export function MobileGpsClockModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-end bg-[#1F1629]/55 backdrop-blur-xs"
+      className="absolute inset-0 z-50 flex items-end bg-[#0F172A]/55 backdrop-blur-xs"
     >
       <motion.div
         initial={{ y: '100%' }}
@@ -194,7 +194,7 @@ export function MobileGpsClockModal({
       >
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-[#1F1629]">
+            <h3 className="text-sm font-bold text-[#0F172A]">
               {actionType === 'IN' ? 'Absen Masuk — GPS & Foto' : 'Absen Pulang — GPS & Foto'}
             </h3>
             <p className="text-[11px] text-[#78716C]">
@@ -204,14 +204,14 @@ export function MobileGpsClockModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F3EE]"
+            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F8FAFC]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Live Camera Feed */}
-        <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#1F1629]">
+        <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#0F172A]">
           <video
             ref={videoRef}
             playsInline
@@ -220,7 +220,7 @@ export function MobileGpsClockModal({
           />
           {!camReady && (
             <div className="p-4 text-center text-xs text-white/80">
-              <Camera className="mx-auto mb-1.5 h-7 w-7 text-[#E26D2A]" />
+              <Camera className="mx-auto mb-1.5 h-7 w-7 text-[#2563EB]" />
               {camError || 'Mengaktifkan kamera selfie langsung...'}
             </div>
           )}
@@ -238,15 +238,15 @@ export function MobileGpsClockModal({
         </div>
 
         {/* Distance & GPS Info Bar */}
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E6E1D6] bg-[#FAF9F6] px-3.5 py-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
           <div className="flex min-w-0 items-center gap-2">
             <MapPin
               className={`h-4 w-4 shrink-0 ${
-                withinRadius ? 'text-emerald-600' : 'text-[#E26D2A]'
+                withinRadius ? 'text-emerald-600' : 'text-[#2563EB]'
               }`}
             />
             <div className="min-w-0">
-              <div className="truncate font-bold text-[#1F1629]">
+              <div className="truncate font-bold text-[#0F172A]">
                 {gpsError
                   ? 'Sinyal GPS Bermasalah'
                   : latest
@@ -269,7 +269,7 @@ export function MobileGpsClockModal({
               setSamples([]);
               startGpsWatch();
             }}
-            className="shrink-0 rounded-xl border border-[#E6E1D6] bg-white p-1.5 text-[#57534E]"
+            className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-[#57534E]"
             title="Refresh GPS"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -277,9 +277,9 @@ export function MobileGpsClockModal({
         </div>
 
         {/* Anti-Fake-GPS Guard Matrix */}
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-3">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-3">
           <div className="mb-2 flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-1.5 font-bold text-[#1F1629]">
+            <span className="flex items-center gap-1.5 font-bold text-[#0F172A]">
               {guardReport.isSuspect && latest ? (
                 <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
               ) : (
@@ -290,7 +290,7 @@ export function MobileGpsClockModal({
             <span
               className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                 !latest
-                  ? 'bg-[#F5F3EE] text-[#78716C]'
+                  ? 'bg-[#F8FAFC] text-[#78716C]'
                   : guardReport.isSuspect
                     ? 'bg-rose-50 text-rose-700'
                     : 'bg-emerald-50 text-emerald-700'
@@ -335,14 +335,14 @@ export function MobileGpsClockModal({
           onClick={() => void handleSubmit()}
           className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-bold transition ${
             canSubmit
-              ? 'bg-[#1F1629] text-white hover:bg-[#312340]'
-              : 'cursor-not-allowed bg-[#E6E1D6] text-[#78716C]'
+              ? 'bg-[#0F172A] text-white hover:bg-[#1E293B]'
+              : 'cursor-not-allowed bg-[#E2E8F0] text-[#78716C]'
           }`}
         >
           {submitting ? (
-            <Loader2 className="h-4 w-4 animate-spin text-[#E26D2A]" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#2563EB]" />
           ) : (
-            <Camera className="h-4 w-4 text-[#E26D2A]" />
+            <Camera className="h-4 w-4 text-[#2563EB]" />
           )}
           {submitting
             ? 'Memverifikasi GPS & Foto...'

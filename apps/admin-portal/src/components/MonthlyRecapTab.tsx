@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Download, Loader2, RefreshCw } from 'lucide-react';
 import { type MonthlySummaryRow, formatDurationMinutes } from '@absensi/shared';
+import { CustomMonthPicker, CustomSelect } from './CustomControls';
 
 interface MonthlyRecapTabProps {
   departments: string[];
@@ -63,7 +65,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      onToast(`Rekap bulanan ${month} berhasil diunduh`);
+      onToast(`Rekap bulanan ${month} diunduh`);
     } catch {
       onToast('Gagal mengunduh CSV');
     }
@@ -71,140 +73,121 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#E6E1D6] bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="font-mono-num rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 font-semibold text-[#1C1917]"
-          />
-          <select
+          <CustomMonthPicker value={month} onChange={setMonth} />
+          <CustomSelect
             value={department}
-            onChange={(e) => setDepartment(e.target.value)}
-            className="rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 font-semibold text-[#1C1917]"
-          >
-            <option value="ALL">Semua Departemen</option>
-            {departments.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+            onChange={setDepartment}
+            className="w-44"
+            options={[
+              { value: 'ALL', label: 'Semua Departemen' },
+              ...departments.map((d) => ({ value: d, label: d })),
+            ]}
+          />
           <button
             type="button"
             onClick={() => void loadSummary()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 font-bold text-[#1F1629] hover:bg-[#EFECE4]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-bold text-slate-800 transition hover:bg-slate-100"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
             Muat Ulang
           </button>
         </div>
 
-        <button
+        <motion.button
+          whileTap={{ scale: 0.97 }}
           type="button"
           onClick={() => void handleExportCsv()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#312340]"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700"
         >
-          <Download className="h-3.5 w-3.5 text-[#E26D2A]" />
-          Export Rekap Payroll (.CSV)
-        </button>
+          <Download className="h-3.5 w-3.5" />
+          Export CSV
+        </motion.button>
       </div>
 
-      {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-4">
-          <div className="text-[11px] font-semibold text-[#78716C]">Total Kehadiran</div>
-          <div className="font-mono-num mt-1 text-xl font-extrabold text-[#1F1629]">
-            {totals.present} <span className="text-xs font-medium text-[#78716C]">hari</span>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-4">
-          <div className="text-[11px] font-semibold text-[#78716C]">Terlambat</div>
-          <div className="font-mono-num mt-1 text-xl font-extrabold text-[#E26D2A]">
-            {totals.late} <span className="text-xs font-medium text-[#78716C]">kali</span>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-4">
-          <div className="text-[11px] font-semibold text-[#78716C]">Total Jam Kerja</div>
-          <div className="font-mono-num mt-1 text-xl font-extrabold text-[#1F1629]">
-            {formatDurationMinutes(totals.workMins)}
-          </div>
-        </div>
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-4">
-          <div className="text-[11px] font-semibold text-[#78716C]">Lembur Disetujui</div>
-          <div className="font-mono-num mt-1 text-xl font-extrabold text-emerald-700">
-            {formatDurationMinutes(totals.otMins)}
-          </div>
-        </div>
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-4">
-          <div className="text-[11px] font-semibold text-[#78716C]">Total Alpa</div>
-          <div className="font-mono-num mt-1 text-xl font-extrabold text-rose-700">
-            {totals.alpha} <span className="text-xs font-medium text-[#78716C]">hari</span>
-          </div>
-        </div>
+        {[
+          { label: 'Kehadiran', val: `${totals.present} hr`, color: 'text-slate-900' },
+          { label: 'Terlambat', val: `${totals.late}x`, color: 'text-amber-600' },
+          { label: 'Jam Kerja', val: formatDurationMinutes(totals.workMins), color: 'text-blue-600' },
+          { label: 'Lembur', val: formatDurationMinutes(totals.otMins), color: 'text-emerald-600' },
+          { label: 'Alpa', val: `${totals.alpha} hr`, color: 'text-rose-600' },
+        ].map((item, i) => (
+          <motion.div
+            key={item.label}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.04 }}
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+          >
+            <div className="text-[11px] font-semibold text-slate-400">{item.label}</div>
+            <div className={`font-mono-num mt-1 text-xl font-extrabold ${item.color}`}>
+              {item.val}
+            </div>
+          </motion.div>
+        ))}
       </div>
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-3xl border border-[#E6E1D6] bg-white">
+      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[10px] font-bold uppercase tracking-wider text-[#78716C]">
+              <tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="px-5 py-3.5">Karyawan</th>
                 <th className="px-5 py-3.5">Shift</th>
                 <th className="px-4 py-3.5 text-center">Hadir</th>
                 <th className="px-4 py-3.5 text-center">Tepat Waktu</th>
                 <th className="px-4 py-3.5 text-center">Terlambat</th>
                 <th className="px-4 py-3.5">Total Kerja</th>
-                <th className="px-4 py-3.5">Lembur Disetujui</th>
+                <th className="px-4 py-3.5">Lembur</th>
                 <th className="px-4 py-3.5 text-center">Cuti/Izin</th>
                 <th className="px-4 py-3.5 text-center">Alpa</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F5F3EE]">
+            <tbody className="divide-y divide-slate-100">
               {loading && rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-[#78716C]">
-                    <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-[#E26D2A]" />
-                    Menghitung rekap bulanan...
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                    <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-blue-600" />
+                    Memuat rekap...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-[#78716C]">
-                    Belum ada data karyawan aktif pada filter ini.
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                    Belum ada data karyawan aktif.
                   </td>
                 </tr>
               ) : (
                 rows.map((r) => (
-                  <tr key={r.employee_id} className="hover:bg-[#FAF9F6]">
+                  <tr key={r.employee_id} className="transition hover:bg-slate-50/80">
                     <td className="px-5 py-3.5">
-                      <div className="font-bold text-[#1C1917]">{r.name}</div>
-                      <div className="font-mono-num text-[11px] text-[#78716C]">
+                      <div className="font-bold text-slate-900">{r.name}</div>
+                      <div className="font-mono-num text-[11px] text-slate-500">
                         {r.nik} • {r.department}
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 font-medium text-[#57534E]">{r.shift_name}</td>
-                    <td className="font-mono-num px-4 py-3.5 text-center font-bold text-[#1F1629]">
+                    <td className="px-5 py-3.5 font-medium text-slate-600">{r.shift_name}</td>
+                    <td className="font-mono-num px-4 py-3.5 text-center font-bold text-slate-900">
                       {r.present_days}
                     </td>
-                    <td className="font-mono-num px-4 py-3.5 text-center font-semibold text-emerald-700">
+                    <td className="font-mono-num px-4 py-3.5 text-center font-semibold text-blue-600">
                       {r.on_time_days}
                     </td>
-                    <td className="font-mono-num px-4 py-3.5 text-center font-semibold text-[#E26D2A]">
+                    <td className="font-mono-num px-4 py-3.5 text-center font-semibold text-amber-600">
                       {r.late_days} ({r.total_late_minutes}m)
                     </td>
-                    <td className="font-mono-num px-4 py-3.5 font-semibold text-[#1C1917]">
+                    <td className="font-mono-num px-4 py-3.5 font-semibold text-slate-900">
                       {formatDurationMinutes(r.total_work_minutes)}
                     </td>
-                    <td className="font-mono-num px-4 py-3.5 font-semibold text-emerald-700">
+                    <td className="font-mono-num px-4 py-3.5 font-semibold text-emerald-600">
                       {formatDurationMinutes(r.approved_overtime_minutes)}
                     </td>
-                    <td className="font-mono-num px-4 py-3.5 text-center font-semibold text-sky-700">
+                    <td className="font-mono-num px-4 py-3.5 text-center font-semibold text-sky-600">
                       {r.leave_days}
                     </td>
-                    <td className="font-mono-num px-4 py-3.5 text-center font-bold text-rose-700">
+                    <td className="font-mono-num px-4 py-3.5 text-center font-bold text-rose-600">
                       {r.alpha_days}
                     </td>
                   </tr>
