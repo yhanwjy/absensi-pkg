@@ -63,8 +63,12 @@ export const SUNDA_PHRASES = {
     text: 'Hatur nuhun, absen lebet parantos kacatet! Sumanget damelna nya.',
     charForCross: 'iteung',
   },
-  ack_in_late: {
-    text: 'Aduh kasep sakedik yeuh, enjing mah ulah telat deui nya! Hayu sumanget.',
+  ack_in_late_kang: {
+    text: 'Aduh Kang telat sakedik yeuh, enjing mah ulah telat deui nya! Hayu sumanget.',
+    charForCross: 'iteung',
+  },
+  ack_in_late_teh: {
+    text: 'Aduh Teh telat sakedik yeuh, enjing mah ulah telat deui nya! Hayu sumanget.',
     charForCross: 'kabayan',
   },
   ack_out: {
@@ -686,10 +690,16 @@ export class VoiceBatchManager {
       return { mode: 'browser_tts', charId, text: fallbackText };
     }
 
-    const phraseCfg = SUNDA_PHRASES[actionType];
+    const resolvedActionKey =
+      actionType === 'ack_in_late'
+        ? resolvedGender === 'P'
+          ? 'ack_in_late_teh'
+          : 'ack_in_late_kang'
+        : actionType;
+    const phraseCfg = SUNDA_PHRASES[resolvedActionKey];
     if (phraseCfg) {
       const phraseChar = characterMode === 'cross' ? phraseCfg.charForCross : characterMode;
-      const phraseClipId = `phrase_${actionType}_${phraseChar}`;
+      const phraseClipId = `phrase_${resolvedActionKey}_${phraseChar}`;
       if (hasCachedClip(phraseClipId)) {
         return { mode: 'clip', charId: phraseChar, clipUrls: [`/api/voice/clip/${phraseClipId}`] };
       }
