@@ -274,6 +274,7 @@ function ensurePostSeedDefaults() {
   const upsertDefault = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   upsertDefault.run('voice_engine_mode', 'gemini_sunda');
   upsertDefault.run('voice_character_mode', 'cross');
+  upsertDefault.run('auto_update_enabled', 'true');
   upsertDefault.run('auth_secret', crypto.randomBytes(32).toString('hex'));
 
   // Ensure unified Super User account A001 exists & retains SUPER_ADMIN privileges

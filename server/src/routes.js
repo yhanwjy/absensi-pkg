@@ -2375,6 +2375,8 @@ export function createApiRouter() {
         }
       }
 
+      const autoUpdateEnabled = getRawSetting('auto_update_enabled', 'true') === 'true';
+
       res.json({
         ok: true,
         commit: hashOut.trim(),
@@ -2386,6 +2388,8 @@ export function createApiRouter() {
         pendingCommits,
         remoteError,
         updating: updateInProgress,
+        autoUpdateEnabled,
+        isProduction: process.env.NODE_ENV === 'production',
       });
     } catch (err) {
       res.status(500).json({
@@ -2394,9 +2398,9 @@ export function createApiRouter() {
     }
   });
 
-  router.post('/system/update', requireSuperAdmin, async (_req, res) => {
+  async function executeSystemUpdate() {
     if (updateInProgress) {
-      return res.status(409).json({ error: 'Proses update sedang berjalan, tunggu sebentar.' });
+      return { ok: false, status: 409, error: 'Proses update sedang berjalan, tunggu sebentar.' };
     }
     updateInProgress = true;
     const steps = [];
@@ -2406,28 +2410,44 @@ export function createApiRouter() {
       const { stdout: oldHashOut } = await runCmd('git', ['rev-parse', 'HEAD']);
       const oldHash = oldHashOut.trim();
 
-      const { stdout: pullOut } = await runCmd('git', ['pull', '--ff-only', 'origin', branch], 30000);
-      steps.push(`git pull: ${pullOut.trim() || 'OK'}`);
-
-      const { stdout: newHashOut } = await runCmd('git', ['rev-parse', 'HEAD']);
-      const newHash = newHashOut.trim();
-      const updated = oldHash !== newHash;
+      await runCmd('git', ['fetch', 'origin', branch], 30000);
+      const { stdout: remoteHashOut } = await runCmd('git', ['rev-parse', `origin/${branch}`]);
+      const remoteHash = remoteHashOut.trim();
+      const updated = oldHash !== remoteHash;
 
       let backendChanged = false;
+      let frontendChanged = false;
       if (updated) {
-        const { stdout: diffOut } = await runCmd('git', ['diff', '--name-only', oldHash, newHash]);
+        const { stdout: diffOut } = await runCmd('git', ['diff', '--name-only', oldHash, remoteHash]);
         const changedFiles = diffOut.trim().split('\n').filter(Boolean);
         backendChanged = changedFiles.some((f) => f.startsWith('server/'));
+        frontendChanged = changedFiles.some(
+          (f) => f.startsWith('apps/') || f.startsWith('packages/')
+        );
         const depsChanged = changedFiles.some(
           (f) => f.endsWith('package.json') || f === 'package-lock.json'
         );
+        const dockerChanged = changedFiles.some(
+          (f) => f === 'Dockerfile' || f === 'docker-compose.yml'
+        );
+
+        await runCmd('git', ['reset', '--hard', `origin/${branch}`], 20000);
+        steps.push(`git sync: diperbarui ke origin/${branch} (${remoteHash.slice(0, 7)})`);
 
         if (depsChanged) {
           await runCmd('npm', ['install', '--include=dev'], 180000);
           steps.push('npm install: dependensi diperbarui');
         }
-        await runCmd('npm', ['run', 'build'], 180000);
-        steps.push('npm run build: Portal HR & Mobile Karyawan selesai di-build');
+        if (frontendChanged || depsChanged) {
+          await runCmd('npm', ['run', 'build'], 180000);
+          steps.push('npm run build: Portal HR & Mobile Karyawan selesai di-build');
+        }
+        if (dockerChanged) {
+          steps.push('Catatan: Dockerfile/docker-compose.yml ikut berubah (rebuild container disarankan jika ada paket OS baru).');
+        }
+        if (backendChanged) {
+          steps.push('Backend diperbarui — server akan restart otomatis untuk memuat perubahan.');
+        }
       } else {
         steps.push('Tidak ada commit baru di GitHub (sudah versi terbaru)');
       }
@@ -2435,28 +2455,72 @@ export function createApiRouter() {
       const { stdout: shortNew } = await runCmd('git', ['rev-parse', '--short', 'HEAD']);
       const { stdout: newMsg } = await runCmd('git', ['log', '-1', '--pretty=%s']);
       hotCache.invalidateTags(['settings']);
-      broadcastEvent('system_updated', { commit: shortNew.trim(), updated });
-
-      return res.json({
-        ok: true,
+      broadcastEvent('system_updated', {
+        commit: shortNew.trim(),
         updated,
         backendChanged,
+      });
+
+      if (updated && backendChanged) {
+        setTimeout(() => {
+          console.log('♻️ Auto-restarting server after backend update...');
+          process.exit(0);
+        }, 900);
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        updated,
+        backendChanged,
+        restarting: updated && backendChanged,
         commit: shortNew.trim(),
         message: newMsg.trim(),
         steps,
-      });
+      };
     } catch (err) {
-      return res.status(500).json({
+      return {
+        ok: false,
+        status: 500,
         error:
           err?.stderr?.trim() ||
           err?.message ||
           'Gagal melakukan update dari GitHub.',
         steps,
-      });
+      };
     } finally {
       updateInProgress = false;
     }
+  }
+
+  router.post('/system/update', requireSuperAdmin, async (_req, res) => {
+    const result = await executeSystemUpdate();
+    return res.status(result.status || 200).json(result);
   });
+
+  // Background auto-update check every 2 minutes in production Docker
+  if (process.env.NODE_ENV === 'production') {
+    const autoCheckTimer = setInterval(async () => {
+      try {
+        if (updateInProgress) return;
+        if (getRawSetting('auto_update_enabled', 'true') !== 'true') return;
+        const { stdout: branchOut } = await runCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+        const branch = branchOut.trim() || 'main';
+        await runCmd('git', ['fetch', 'origin', branch], 20000);
+        const [{ stdout: localOut }, { stdout: remoteOut }] = await Promise.all([
+          runCmd('git', ['rev-parse', 'HEAD']),
+          runCmd('git', ['rev-parse', `origin/${branch}`]),
+        ]);
+        if (localOut.trim() !== remoteOut.trim()) {
+          console.log(`🔄 Auto-update mendeteksi commit baru (${remoteOut.trim().slice(0, 7)}), memulai update...`);
+          await executeSystemUpdate();
+        }
+      } catch {
+        // ignore transient network check errors in background
+      }
+    }, 120000);
+    autoCheckTimer.unref?.();
+  }
 
   // --- Sundanese Voice Engine (Gemini TTS Multi-Key Failover + Local WAV Cache) ---
   router.get('/voice/status', requireHrAdmin, (_req, res) => {

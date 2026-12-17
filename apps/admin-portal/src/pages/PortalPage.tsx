@@ -362,12 +362,34 @@ export default function PortalPage({
         return;
       }
       if (Array.isArray(data.steps)) setUpdateLogs(data.steps);
-      showToast(
-        data.updated
-          ? `Sistem diperbarui ke versi ${data.commit}`
-          : 'Sistem sudah versi terbaru'
-      );
-      void fetchSystemUpdateStatus(false);
+      if (data.restarting) {
+        showToast('Backend diperbarui — server restart otomatis (±3 detik)...');
+        setTimeout(() => {
+          const waitHealth = async () => {
+            for (let i = 0; i < 15; i++) {
+              try {
+                const h = await fetch('/health');
+                if (h.ok) {
+                  window.location.reload();
+                  return;
+                }
+              } catch {
+                // still restarting
+              }
+              await new Promise((r) => setTimeout(r, 1000));
+            }
+            window.location.reload();
+          };
+          void waitHealth();
+        }, 1200);
+      } else {
+        showToast(
+          data.updated
+            ? `Sistem diperbarui ke versi ${data.commit}`
+            : 'Sistem sudah versi terbaru'
+        );
+        void fetchSystemUpdateStatus(false);
+      }
     } catch {
       setUpdateError('Koneksi terputus saat menjalankan update');
     } finally {
@@ -2704,14 +2726,37 @@ export default function PortalPage({
                         <GitBranch className="h-4 w-4 text-[#E26D2A]" />
                         <div>
                           <h3 className="text-xs font-bold text-[#1F1629]">
-                            Pembaruan Sistem (GitHub)
+                            Pembaruan Sistem &amp; Auto-Sync GitHub
                           </h3>
                           <p className="text-[10px] text-[#78716C]">
-                            Tarik commit terbaru &amp; rebuild otomatis saat aplikasi sudah online
+                            Tarik commit, rebuild, &amp; restart otomatis Docker saat ada perubahan
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#1F1629]">
+                          <input
+                            type="checkbox"
+                            checked={(settingsDraft.auto_update_enabled ?? settings?.auto_update_enabled ?? 'true') === 'true'}
+                            onChange={async (e) => {
+                              const val = e.target.checked ? 'true' : 'false';
+                              setSettingsDraft((s) => ({ ...s, auto_update_enabled: val }));
+                              await fetch('/api/settings', {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ auto_update_enabled: val }),
+                              });
+                              showToast(
+                                e.target.checked
+                                  ? 'Auto-update otomatis GitHub (tiap 2 mnt) aktif'
+                                  : 'Auto-update otomatis dimatikan'
+                              );
+                              void refreshSettings();
+                            }}
+                            className="h-3.5 w-3.5 accent-[#E26D2A]"
+                          />
+                          Auto-Sync (2m)
+                        </label>
                         <button
                           type="button"
                           disabled={checkingUpdate || runningUpdate}

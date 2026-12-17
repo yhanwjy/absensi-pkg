@@ -269,4 +269,5 @@ export interface AppSettings {
   min_scan_gap_minutes: string;
   work_days_per_week?: string;
   google_maps_api_key?: string;
+  auto_update_enabled?: string;
 }
