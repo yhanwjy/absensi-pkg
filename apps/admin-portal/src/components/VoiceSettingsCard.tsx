@@ -154,7 +154,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
     }
   };
 
-  const handleGeneratePack = async (pack: 'core' | 'syllables' | 'all') => {
+  const handleGeneratePack = async (pack: 'employees' | 'phrases' | 'syllables') => {
     setStartingPack(pack);
     setErrorMsg(null);
     try {
@@ -352,19 +352,27 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
           <button
             type="button"
             disabled={Boolean(job?.running) || startingPack !== null}
-            onClick={() => void handleGeneratePack('core')}
+            onClick={() => void handleGeneratePack('employees')}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Generate Sapaan &amp; Kalimat
+            Generate Sapaan Karyawan
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(job?.running) || startingPack !== null}
+            onClick={() => void handleGeneratePack('phrases')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
+          >
+            Generate Kalimat Sunda
           </button>
           <button
             type="button"
             disabled={Boolean(job?.running) || startingPack !== null}
             onClick={() => void handleGeneratePack('syllables')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
           >
-            Generate Bank a-i-u-e-o &amp; Suku Kata
+            Generate Bank a-i-u-e-o
           </button>
           {status && status.totalWavFiles > 0 && !job?.running && (
             <button

@@ -459,8 +459,8 @@ export class VoiceBatchManager {
 
     const tasks = [];
 
-    if (pack === 'core' || pack === 'all') {
-      // 1. Active employees
+    if (pack === 'employees' || pack === 'core' || pack === 'all') {
+      // 1. Active employees only
       for (const emp of employees) {
         const charId = resolveCharacterForGender(characterMode, emp.gender);
         const charCfg = VOICE_CHARACTERS[charId];
@@ -474,20 +474,20 @@ export class VoiceBatchManager {
           trimSilence: false,
         });
       }
+    }
 
-      // 2. Sundanese common phrases for BOTH characters so cross/kabayan/iteung always works
-      const charsToGen = characterMode === 'cross' ? ['kabayan', 'iteung'] : [characterMode];
+    if (pack === 'phrases' || pack === 'core' || pack === 'all') {
+      // 2. Sundanese common phrases matching active characterMode (avoids redundant 2x API calls)
       for (const [phraseKey, cfg] of Object.entries(SUNDA_PHRASES)) {
-        for (const charId of charsToGen) {
-          const charCfg = VOICE_CHARACTERS[charId];
-          tasks.push({
-            clipId: `phrase_${phraseKey}_${charId}`,
-            label: `Frasa ${phraseKey} (${charId})`,
-            voiceName: charCfg.voiceName,
-            promptText: `${charCfg.stylePrefix} "${cfg.text}"`,
-            trimSilence: false,
-          });
-        }
+        const charId = characterMode === 'cross' ? cfg.charForCross : characterMode;
+        const charCfg = VOICE_CHARACTERS[charId];
+        tasks.push({
+          clipId: `phrase_${phraseKey}_${charId}`,
+          label: `Frasa ${phraseKey} (${charId})`,
+          voiceName: charCfg.voiceName,
+          promptText: `${charCfg.stylePrefix} "${cfg.text}"`,
+          trimSilence: false,
+        });
       }
     }
 
