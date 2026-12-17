@@ -2,18 +2,21 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
+  BarChart3,
   Calendar,
   CalendarOff,
   Check,
   CheckCircle2,
   Clock,
   CloudDownload,
+  Database,
   Download,
   Edit3,
   FileCheck2,
   GitBranch,
   LayoutGrid,
   Loader2,
+  LogOut,
   MapPin,
   Menu,
   Monitor,
@@ -42,6 +45,7 @@ import {
   type OvertimeLog,
   type Shift,
   type ShiftRule,
+  type SystemRole,
   type WorkLocation,
   formatDurationMinutes,
   formatIndonesianDate,
@@ -54,6 +58,7 @@ import { RingMetric } from '../components/RingMetric';
 import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
+import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
 import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
@@ -61,6 +66,7 @@ import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
 type PortalTab =
   | 'overview'
   | 'attendance'
+  | 'monthly'
   | 'overtime'
   | 'employees'
   | 'approvals'
@@ -71,14 +77,24 @@ interface PortalPageProps {
   sseConnected: boolean;
   onSwitchToTerminal: () => void;
   initialTab?: PortalTab;
+  currentUser: Employee;
+  onLogout: () => void;
 }
 
 export default function PortalPage({
   sseConnected,
   onSwitchToTerminal,
   initialTab = 'overview',
+  currentUser,
+  onLogout,
 }: PortalPageProps) {
-  const [tab, setTab] = useState<PortalTab>(initialTab);
+  const isSuperAdmin = currentUser.system_role === 'SUPER_ADMIN';
+  const [showTestingTab, setShowTestingTab] = useState(
+    () => initialTab === 'testing' && currentUser.system_role === 'SUPER_ADMIN'
+  );
+  const [tab, setTab] = useState<PortalTab>(
+    initialTab === 'testing' && currentUser.system_role !== 'SUPER_ADMIN' ? 'overview' : initialTab
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Masa Absen & Filters
@@ -121,6 +137,7 @@ export default function PortalPage({
     shift_id: 1,
     attendance_mode: 'TERMINAL_FACE' as AttendanceMode,
     location_id: 1,
+    system_role: 'USER' as SystemRole,
     phone: '',
     leave_quota: 12,
   });
@@ -359,10 +376,54 @@ export default function PortalPage({
   };
 
   useEffect(() => {
-    if (tab === 'settings' && !updateStatus) {
+    if (tab === 'settings' && isSuperAdmin && !updateStatus) {
       void fetchSystemUpdateStatus(false);
     }
-  }, [tab]);
+  }, [tab, isSuperAdmin]);
+
+  const handleDownloadBackup = async () => {
+    try {
+      const res = await fetch('/api/system/backup');
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || 'Gagal mengunduh backup database');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `absensi-pkg-backup-${new Date().toISOString().slice(0, 10)}.db`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('File backup database (.db) diunduh');
+    } catch {
+      showToast('Gagal mengunduh backup database');
+    }
+  };
+
+  const handleExportAttendanceCsv = async () => {
+    try {
+      const res = await fetch(`/api/attendance/export?start_date=${startDate}&end_date=${endDate}`);
+      if (!res.ok) {
+        showToast('Gagal mengekspor data absensi');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-absensi-${startDate || 'semua'}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast('Gagal mengekspor CSV');
+    }
+  };
 
   const applyMasaPreset = (preset: 'today' | '7d' | '30d' | 'all') => {
     const today = new Date();
@@ -461,6 +522,7 @@ export default function PortalPage({
       shift_id: 1,
       attendance_mode: 'TERMINAL_FACE',
       location_id: 1,
+      system_role: 'USER',
       phone: '',
       leave_quota: 12,
     });
@@ -480,10 +542,12 @@ export default function PortalPage({
         email: editingEmp.email || '',
         department: editingEmp.department,
         role: editingEmp.role,
+        pin: editingEmp.pin,
         gender: editingEmp.gender,
         shift_id: editingEmp.shift_id,
         attendance_mode: editingEmp.attendance_mode || 'TERMINAL_FACE',
         location_id: editingEmp.location_id ?? 1,
+        system_role: isSuperAdmin ? (editingEmp.system_role || 'USER') : undefined,
         phone: editingEmp.phone,
         leave_quota: editingEmp.leave_quota,
         status: editingEmp.status,
@@ -524,17 +588,23 @@ export default function PortalPage({
 
   const handlePatchEmployeeAccess = async (
     emp: Employee,
-    patch: { attendance_mode?: AttendanceMode; location_id?: number }
+    patch: { attendance_mode?: AttendanceMode; location_id?: number; system_role?: SystemRole }
   ) => {
     setOptimisticData<Employee[]>('emp:all', (prev = []) =>
       prev.map((item) => (item.id === emp.id ? { ...item, ...patch } : item))
     );
-    await fetch(`/api/employees/${emp.id}`, {
+    const res = await fetch(`/api/employees/${emp.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
-    showToast(`Pengaturan absen ${emp.name} diperbarui`);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showToast(data.error || 'Gagal memperbarui akses karyawan');
+      void refreshEmps();
+      return;
+    }
+    showToast(`Pengaturan akun ${emp.name} diperbarui`);
     void refreshEmps();
   };
 
@@ -1054,11 +1124,14 @@ export default function PortalPage({
   const navItems: Array<{ id: PortalTab; label: string; icon: typeof LayoutGrid; badge?: number }> = [
     { id: 'overview', label: 'Ringkasan', icon: LayoutGrid },
     { id: 'attendance', label: 'Masa & Data Absen', icon: Calendar },
+    { id: 'monthly', label: 'Rekap Bulanan', icon: BarChart3 },
     { id: 'overtime', label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 },
     { id: 'approvals', label: 'Cuti & Izin', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 },
     { id: 'employees', label: 'Karyawan & Wajah', icon: Users },
     { id: 'settings', label: 'Shift & Pengaturan', icon: Settings },
-    { id: 'testing', label: 'Testing (Sementara)', icon: Wrench },
+    ...(isSuperAdmin && showTestingTab
+      ? [{ id: 'testing' as PortalTab, label: 'Testing (Sementara)', icon: Wrench }]
+      : []),
   ];
 
   const kpi = dashboard?.kpi;
@@ -1176,6 +1249,23 @@ export default function PortalPage({
             </span>
             <ArrowUpRight className="h-3.5 w-3.5 text-[#A8A29E]" />
           </a>
+
+          <div className="flex items-center justify-between rounded-xl bg-[#FAF9F6] px-3 py-2 ring-1 ring-[#EFECE4]">
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-bold text-[#1F1629]">{currentUser.name}</div>
+              <div className="font-mono-num truncate text-[10px] text-[#78716C]">
+                {currentUser.nik} • {currentUser.system_role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin HR'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Keluar / Kunci Portal"
+              className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -1581,13 +1671,14 @@ export default function PortalPage({
                       <Plus className="h-3.5 w-3.5" />
                       Input Manual
                     </button>
-                    <a
-                      href={`/api/attendance/export?start_date=${startDate}&end_date=${endDate}`}
+                    <button
+                      type="button"
+                      onClick={() => void handleExportAttendanceCsv()}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F1629] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#312340]"
                     >
                       <Download className="h-3.5 w-3.5 text-[#E26D2A]" />
                       Export CSV
-                    </a>
+                    </button>
                   </div>
                 </div>
 
@@ -1700,6 +1791,21 @@ export default function PortalPage({
                     </tbody>
                   </table>
                 </div>
+              </motion.div>
+            )}
+
+            {/* REKAP BULANAN SIAP PAYROLL */}
+            {tab === 'monthly' && (
+              <motion.div
+                key="monthly"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <MonthlyRecapTab
+                  departments={departments.filter((d) => d !== 'ALL')}
+                  onToast={showToast}
+                />
               </motion.div>
             )}
 
@@ -1936,7 +2042,8 @@ export default function PortalPage({
                         <th className="px-5 py-3.5 font-semibold">Karyawan</th>
                         <th className="px-5 py-3.5 font-semibold">Departemen & Jabatan</th>
                         <th className="px-5 py-3.5 font-semibold">Shift & Cuti</th>
-                        <th className="px-5 py-3.5 font-semibold">Metode & Tempat Absen</th>
+                        <th className="px-5 py-3.5 font-semibold">Metode &amp; Tempat Absen</th>
+                        <th className="px-5 py-3.5 font-semibold">Role Akses</th>
                         <th className="px-5 py-3.5 font-semibold">Wajah</th>
                         <th className="px-5 py-3.5 font-semibold">Admin Terminal</th>
                         <th className="px-5 py-3.5 text-right font-semibold">Aksi</th>
@@ -2066,6 +2173,46 @@ export default function PortalPage({
                             </td>
 
                             <td className="px-5 py-3.5">
+                              {isSuperAdmin && emp.nik !== 'A001' ? (
+                                <select
+                                  value={emp.system_role || 'USER'}
+                                  onChange={(e) =>
+                                    void handlePatchEmployeeAccess(emp, {
+                                      system_role: e.target.value as SystemRole,
+                                    })
+                                  }
+                                  className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                                    emp.system_role === 'SUPER_ADMIN'
+                                      ? 'border-[#1F1629] bg-[#1F1629] text-white'
+                                      : emp.system_role === 'HR_ADMIN'
+                                        ? 'border-[#E26D2A]/40 bg-amber-50 text-[#9A3412]'
+                                        : 'border-[#E6E1D6] bg-white text-[#57534E]'
+                                  }`}
+                                >
+                                  <option value="USER">Karyawan</option>
+                                  <option value="HR_ADMIN">Admin HR</option>
+                                  <option value="SUPER_ADMIN">Super Admin</option>
+                                </select>
+                              ) : (
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                    emp.system_role === 'SUPER_ADMIN'
+                                      ? 'bg-[#1F1629] text-white'
+                                      : emp.system_role === 'HR_ADMIN'
+                                        ? 'bg-amber-50 text-[#9A3412] ring-1 ring-[#E26D2A]/30'
+                                        : 'bg-[#F5F3EE] text-[#57534E]'
+                                  }`}
+                                >
+                                  {emp.system_role === 'SUPER_ADMIN'
+                                    ? 'Super Admin'
+                                    : emp.system_role === 'HR_ADMIN'
+                                      ? 'Admin HR'
+                                      : 'Karyawan'}
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="px-5 py-3.5">
                               {emp.face_enrolled ? (
                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
                                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
@@ -2113,14 +2260,16 @@ export default function PortalPage({
                                   <Edit3 className="h-3 w-3" />
                                   Edit
                                 </button>
-                                <button
-                                  onClick={() => setDeletingEmp(emp)}
-                                  title="Hapus Karyawan"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  Hapus
-                                </button>
+                                {emp.nik !== 'A001' && (
+                                  <button
+                                    onClick={() => setDeletingEmp(emp)}
+                                    title="Hapus Karyawan"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    Hapus
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -2507,7 +2656,48 @@ export default function PortalPage({
 
                   <VoiceSettingsCard onToast={showToast} />
 
-                  {/* Pembaruan Sistem via GitHub */}
+                  {/* Khusus Super Admin: Backup Database, Toggle Testing, & Pembaruan Sistem */}
+                  {isSuperAdmin && (
+                    <>
+                      <div className="border-t border-[#EFECE4] pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Database className="h-4 w-4 text-[#E26D2A]" />
+                            <div>
+                              <h3 className="text-xs font-bold text-[#1F1629]">
+                                Backup Database &amp; Alat Pengembang
+                              </h3>
+                              <p className="text-[10px] text-[#78716C]">
+                                Unduh snapshot SQLite (.db) atau tampilkan menu Testing sementara
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadBackup()}
+                              className="inline-flex items-center gap-1 rounded-xl bg-[#1F1629] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#312340]"
+                            >
+                              <Download className="h-3.5 w-3.5 text-[#E26D2A]" />
+                              Backup Database (.db)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowTestingTab((v) => !v)}
+                              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
+                                showTestingTab
+                                  ? 'border-[#E26D2A] bg-amber-50 text-[#9A3412]'
+                                  : 'border-[#E6E1D6] bg-[#FAF9F6] text-[#57534E]'
+                              }`}
+                            >
+                              <Wrench className="h-3 w-3" />
+                              {showTestingTab ? 'Sembunyikan Testing' : 'Tampilkan Menu Testing'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Pembaruan Sistem via GitHub */}
                   <div className="border-t border-[#EFECE4] pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -2595,12 +2785,14 @@ export default function PortalPage({
                       </div>
                     )}
                   </div>
+                    </>
+                  )}
                 </div>
               </motion.div>
             )}
 
             {/* TESTING (SEMENTARA) */}
-            {tab === 'testing' && (
+            {tab === 'testing' && isSuperAdmin && (
               <motion.div
                 key="testing"
                 initial={{ opacity: 0, y: 8 }}
@@ -2942,6 +3134,20 @@ export default function PortalPage({
                   </select>
                 </div>
               </div>
+              {isSuperAdmin && (
+                <div>
+                  <label className="text-[10px] font-semibold text-[#57534E]">Role Akses Sistem</label>
+                  <select
+                    value={newEmp.system_role}
+                    onChange={(e) => setNewEmp({ ...newEmp, system_role: e.target.value as SystemRole })}
+                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
+                  >
+                    <option value="USER">Karyawan (Hanya Mobile &amp; Absen)</option>
+                    <option value="HR_ADMIN">Admin HR (Bisa buka Portal HR &amp; Mobile)</option>
+                    <option value="SUPER_ADMIN">Super Admin (Akses Penuh)</option>
+                  </select>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
@@ -3091,6 +3297,31 @@ export default function PortalPage({
                     ))}
                   </select>
                 </div>
+              </div>
+              {isSuperAdmin && editingEmp.nik !== 'A001' && (
+                <div>
+                  <label className="text-[10px] font-semibold text-[#57534E]">Role Akses Sistem</label>
+                  <select
+                    value={editingEmp.system_role || 'USER'}
+                    onChange={(e) =>
+                      setEditingEmp({ ...editingEmp, system_role: e.target.value as SystemRole })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#E6E1D6] px-2.5 py-2 text-[#1C1917]"
+                  >
+                    <option value="USER">Karyawan (Hanya Mobile &amp; Absen)</option>
+                    <option value="HR_ADMIN">Admin HR (Bisa buka Portal HR &amp; Mobile)</option>
+                    <option value="SUPER_ADMIN">Super Admin (Akses Penuh)</option>
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="text-[10px] font-semibold text-[#57534E]">Reset PIN (opsional)</label>
+                <input
+                  value={editingEmp.pin || ''}
+                  onChange={(e) => setEditingEmp({ ...editingEmp, pin: e.target.value })}
+                  placeholder="Biarkan atau ubah PIN (4-12 digit)"
+                  className="font-mono-num mt-1 w-full rounded-xl border border-[#E6E1D6] px-3 py-2 text-[#1C1917]"
+                />
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button

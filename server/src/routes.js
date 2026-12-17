@@ -1,11 +1,13 @@
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import { hotCache, cachedJson } from './cache.js';
+import { signAuthToken, createAuthMiddleware } from './auth.js';
 import {
   voiceManager,
   parseGeminiKeys,
@@ -284,6 +286,7 @@ function getSettingsMap() {
   for (const r of rows) map[r.key] = r.value;
   map.gemini_tts_keys_count = String(parseGeminiKeys(map.gemini_tts_keys).length);
   delete map.gemini_tts_keys;
+  delete map.auth_secret;
   hotCache.set('settings:map', map, { ttlMs: 60000, tags: ['settings'] });
   return map;
 }
@@ -327,6 +330,11 @@ function pickMotivation(category, requiredWorkMinutes = 480) {
 
 export function createApiRouter() {
   const router = express.Router();
+  const { requireAuth, requireHrAdmin, requireSuperAdmin, requireTerminalOrHrAdmin } =
+    createAuthMiddleware({
+      db,
+      getAuthSecret: () => getRawSetting('auth_secret', 'pkg-fallback-secret'),
+    });
 
   // --- SSE Stream ---
   router.get('/events', (req, res) => {
@@ -391,7 +399,7 @@ export function createApiRouter() {
     return Math.sqrt(sum);
   }
 
-  router.post('/employees/:id/face', (req, res) => {
+  router.post('/employees/:id/face', requireTerminalOrHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const { descriptor, photo } = req.body || {};
     if (!Array.isArray(descriptor) || descriptor.length < 64) {
@@ -444,7 +452,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/employees/:id/face', (req, res) => {
+  router.delete('/employees/:id/face', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     db.prepare(`
       UPDATE employees SET face_descriptor = NULL, face_photo = NULL, face_enrolled_at = NULL WHERE id = ?
@@ -484,7 +492,7 @@ export function createApiRouter() {
   });
 
   router.post('/auth/login', (req, res) => {
-    const { identifier, pin } = req.body || {};
+    const { identifier, pin, requirePortalRole = false } = req.body || {};
     if (!identifier || !pin) {
       return res.status(400).json({ error: 'NIK/Email dan PIN wajib diisi' });
     }
@@ -505,16 +513,71 @@ export function createApiRouter() {
       return res.status(401).json({ error: 'NIK/Email atau PIN tidak sesuai' });
     }
 
+    const sysRole = emp.system_role || 'USER';
+    if (requirePortalRole && sysRole !== 'SUPER_ADMIN' && sysRole !== 'HR_ADMIN') {
+      return res.status(403).json({
+        error: 'Akun Anda berstatus Karyawan biasa. Hanya Admin HR / Super Admin yang dapat membuka Portal HR.',
+      });
+    }
+
+    const token = signAuthToken(
+      { id: emp.id, nik: emp.nik, system_role: sysRole },
+      getRawSetting('auth_secret', 'pkg-fallback-secret')
+    );
+
     const { pin: _hidden, face_descriptor: fd, ...safeEmp } = emp;
     res.json({
+      token,
       employee: {
         ...safeEmp,
         ...hydrateShiftFields(safeEmp),
+        system_role: sysRole,
         attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
         is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
         face_enrolled: Boolean(fd),
       },
     });
+  });
+
+  router.get('/auth/me', requireAuth, (req, res) => {
+    const emp = db
+      .prepare(`
+        SELECT e.*, s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,
+               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json,
+               l.name as location_name, l.lat as location_lat, l.lng as location_lng, l.radius_meters as location_radius
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        LEFT JOIN locations l ON l.id = e.location_id
+        WHERE e.id = ? AND e.status = 'active'
+      `)
+      .get(req.authUser.id);
+    if (!emp) return res.status(401).json({ error: 'Akun tidak ditemukan' });
+    const { pin: _hidden, face_descriptor: fd, ...safeEmp } = emp;
+    res.json({
+      employee: {
+        ...safeEmp,
+        ...hydrateShiftFields(safeEmp),
+        system_role: safeEmp.system_role || 'USER',
+        attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
+        is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
+        face_enrolled: Boolean(fd),
+      },
+    });
+  });
+
+  router.post('/auth/change-pin', requireAuth, (req, res) => {
+    const { currentPin, newPin } = req.body || {};
+    const cleanNew = String(newPin || '').trim();
+    if (!currentPin || cleanNew.length < 4 || cleanNew.length > 12) {
+      return res.status(400).json({ error: 'PIN baru wajib 4–12 karakter.' });
+    }
+    const row = db.prepare('SELECT id, pin FROM employees WHERE id = ?').get(req.authUser.id);
+    if (!row || row.pin !== String(currentPin).trim()) {
+      return res.status(400).json({ error: 'PIN saat ini tidak sesuai.' });
+    }
+    db.prepare('UPDATE employees SET pin = ? WHERE id = ?').run(cleanNew, req.authUser.id);
+    hotCache.invalidateTags(['employees', 'bundle']);
+    res.json({ ok: true, message: 'PIN pribadi berhasil diperbarui.' });
   });
 
   function findActiveEmployee(employee_id, nik) {
@@ -804,7 +867,7 @@ export function createApiRouter() {
   });
 
   // --- Mobile GPS + Photo Clock with Geofence & Anti-Fake-GPS Guard ---
-  router.post('/attendance/mobile-gps', (req, res) => {
+  router.post('/attendance/mobile-gps', requireAuth, (req, res) => {
     const {
       employee_id,
       nik,
@@ -821,6 +884,10 @@ export function createApiRouter() {
     const emp = findActiveEmployee(employee_id, nik);
     if (!emp) {
       return res.status(404).json({ error: 'Karyawan tidak ditemukan atau non-aktif' });
+    }
+    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
+    if (req.authUser.id !== emp.id && !isHr) {
+      return res.status(403).json({ error: 'Tidak dapat mengirim absen GPS atas nama karyawan lain.' });
     }
     const mode = emp.attendance_mode || 'TERMINAL_FACE';
     if (mode !== 'MOBILE_GPS' && mode !== 'BOTH') {
@@ -891,8 +958,16 @@ export function createApiRouter() {
   });
 
   // --- Complete Employee Bundle (Bulan Ini + Bulan Lalu + Lemburan + Cuti/Izin) ---
-  router.get('/employee/bundle/:employeeId', (req, res) => {
+  router.get('/employee/bundle/:employeeId', requireAuth, (req, res) => {
     const empId = Number(req.params.employeeId);
+    const requester = req.authUser;
+    if (
+      requester.id !== empId &&
+      requester.system_role !== 'HR_ADMIN' &&
+      requester.system_role !== 'SUPER_ADMIN'
+    ) {
+      return res.status(403).json({ error: 'Tidak diizinkan melihat data karyawan lain.' });
+    }
     const today = getTodayStr();
     cachedJson(
       req,
@@ -902,7 +977,7 @@ export function createApiRouter() {
         const emp = db
           .prepare(`
             SELECT e.id, e.nik, e.name, e.email, e.department, e.role, e.shift_id, e.avatar_color,
-                   e.phone, e.leave_quota, e.is_terminal_admin, e.attendance_mode, e.location_id,
+                   e.phone, e.leave_quota, e.is_terminal_admin, e.system_role, e.attendance_mode, e.location_id,
                    e.face_photo, e.face_enrolled_at, e.status,
                    CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
                    s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,
@@ -1069,7 +1144,7 @@ export function createApiRouter() {
   });
 
   // Face Verification Audit for an attendance record
-  router.get('/attendance/:id/face-check', (req, res) => {
+  router.get('/attendance/:id/face-check', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const row = db
       .prepare(`
@@ -1141,7 +1216,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/attendance/manual', (req, res) => {
+  router.post('/attendance/manual', requireHrAdmin, (req, res) => {
     const { employee_id, date, clock_in, clock_out = null, status = 'Hadir', work_mode = 'WFO', notes = 'Input manual HR' } = req.body || {};
     if (!employee_id || !date) return res.status(400).json({ error: 'Karyawan dan tanggal wajib diisi' });
     let workMinutes = 0;
@@ -1166,7 +1241,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true });
   });
 
-  router.patch('/attendance/:id', (req, res) => {
+  router.patch('/attendance/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const { clock_in, clock_out, status, work_mode, notes } = req.body || {};
     const existing = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
@@ -1190,7 +1265,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/attendance/:id', (req, res) => {
+  router.delete('/attendance/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Data absensi tidak ditemukan' });
@@ -1201,7 +1276,172 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.get('/attendance/export', (req, res) => {
+  router.get('/attendance/monthly-summary', requireHrAdmin, (req, res) => {
+    const monthParam = String(req.query.month || '').slice(0, 7);
+    const today = getTodayStr();
+    const targetMonth = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    const [yr, mo] = targetMonth.split('-').map(Number);
+    const lastDayNum = new Date(yr, mo, 0).getDate();
+    const monthStart = `${targetMonth}-01`;
+    const monthLast = `${targetMonth}-${String(lastDayNum).padStart(2, '0')}`;
+    const effectiveEnd = targetMonth === today.slice(0, 7) && today < monthLast ? today : monthLast;
+    const deptFilter = req.query.department && req.query.department !== 'ALL' ? String(req.query.department) : null;
+
+    const emps = db
+      .prepare(`
+        SELECT e.id, e.nik, e.name, e.department, e.role,
+               s.name as shift_name, s.work_days, s.work_days_mask, s.holiday_work
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        WHERE e.status = 'active' ${deptFilter ? 'AND e.department = ?' : ''}
+        ORDER BY e.nik ASC
+      `)
+      .all(...(deptFilter ? [deptFilter] : []));
+
+    const attRows = db
+      .prepare(`
+        SELECT employee_id, date, status, late_minutes, work_minutes
+        FROM attendance
+        WHERE date >= ? AND date <= ?
+      `)
+      .all(monthStart, monthLast);
+
+    const otRows = db
+      .prepare(`
+        SELECT employee_id, SUM(duration_minutes) as total_ot
+        FROM overtime_logs
+        WHERE date >= ? AND date <= ? AND status = 'approved'
+        GROUP BY employee_id
+      `)
+      .all(monthStart, monthLast);
+
+    const reqRows = db
+      .prepare(`
+        SELECT employee_id, start_date, end_date
+        FROM requests
+        WHERE status = 'approved' AND start_date <= ? AND end_date >= ?
+      `)
+      .all(monthLast, monthStart);
+
+    const attByEmp = new Map();
+    for (const r of attRows) {
+      if (!attByEmp.has(r.employee_id)) attByEmp.set(r.employee_id, []);
+      attByEmp.get(r.employee_id).push(r);
+    }
+    const otMap = new Map(otRows.map((o) => [o.employee_id, Number(o.total_ot || 0)]));
+    const reqByEmp = new Map();
+    for (const r of reqRows) {
+      if (!reqByEmp.has(r.employee_id)) reqByEmp.set(r.employee_id, []);
+      reqByEmp.get(r.employee_id).push(r);
+    }
+
+    const summary = emps.map((emp) => {
+      const list = attByEmp.get(emp.id) || [];
+      let presentDays = 0;
+      let onTimeDays = 0;
+      let lateDays = 0;
+      let totalLateMins = 0;
+      let totalWorkMins = 0;
+      const presentDates = new Set();
+
+      for (const a of list) {
+        if (a.status === 'Hadir' || a.status === 'Terlambat') {
+          presentDays++;
+          presentDates.add(a.date);
+          if (a.status === 'Terlambat') {
+            lateDays++;
+            totalLateMins += Number(a.late_minutes || 0);
+          } else {
+            onTimeDays++;
+          }
+          totalWorkMins += Number(a.work_minutes || 0);
+        }
+      }
+
+      const mask = normalizeWorkDaysMask(emp.work_days_mask, emp.work_days || 5);
+      const expectedDays =
+        effectiveEnd >= monthStart
+          ? calcDaysInclusive(monthStart, effectiveEnd, mask, Boolean(emp.holiday_work))
+          : 0;
+
+      let leaveDays = 0;
+      for (const rq of reqByEmp.get(emp.id) || []) {
+        const s = rq.start_date > monthStart ? rq.start_date : monthStart;
+        const e = rq.end_date < effectiveEnd ? rq.end_date : effectiveEnd;
+        if (e >= s) {
+          leaveDays += calcDaysInclusive(s, e, mask, Boolean(emp.holiday_work));
+        }
+      }
+
+      const alphaDays = Math.max(0, expectedDays - presentDays - leaveDays);
+      return {
+        employee_id: emp.id,
+        nik: emp.nik,
+        name: emp.name,
+        department: emp.department,
+        role: emp.role,
+        shift_name: emp.shift_name,
+        present_days: presentDays,
+        on_time_days: onTimeDays,
+        late_days: lateDays,
+        total_late_minutes: totalLateMins,
+        total_work_minutes: totalWorkMins,
+        approved_overtime_minutes: otMap.get(emp.id) || 0,
+        leave_days: leaveDays,
+        alpha_days: alphaDays,
+      };
+    });
+
+    if (req.query.export === 'csv') {
+      const headers = [
+        'Bulan',
+        'NIK',
+        'Nama',
+        'Departemen',
+        'Jabatan',
+        'Shift',
+        'Hadir (hari)',
+        'Tepat Waktu (hari)',
+        'Terlambat (hari)',
+        'Total Terlambat (mnt)',
+        'Total Kerja (jam)',
+        'Lembur Disetujui (jam)',
+        'Cuti/Izin (hari)',
+        'Alpa (hari)',
+      ];
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csvLines = [
+        headers.join(','),
+        ...summary.map((r) =>
+          [
+            targetMonth,
+            r.nik,
+            r.name,
+            r.department,
+            r.role,
+            r.shift_name,
+            r.present_days,
+            r.on_time_days,
+            r.late_days,
+            r.total_late_minutes,
+            (r.total_work_minutes / 60).toFixed(1),
+            (r.approved_overtime_minutes / 60).toFixed(1),
+            r.leave_days,
+            r.alpha_days,
+          ]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="rekap-bulanan-${targetMonth}.csv"`);
+      return res.send('\uFEFF' + csvLines.join('\r\n'));
+    }
+
+    return res.json({ month: targetMonth, rows: summary });
+  });
+
+  router.get('/attendance/export', requireHrAdmin, (req, res) => {
     const { start_date, end_date } = req.query;
     const conds = ['1=1'];
     const params = [];
@@ -1239,15 +1479,17 @@ export function createApiRouter() {
   });
 
   // --- Overtime Logs ---
-  router.get('/overtime', (req, res) => {
+  router.get('/overtime', requireAuth, (req, res) => {
+    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
     const { employee_id, status } = req.query;
-    const key = `ot:${employee_id || 'all'}:${status || 'all'}`;
+    const scopedEmpId = isHr ? employee_id : req.authUser.id;
+    const key = `ot:${scopedEmpId || 'all'}:${status || 'all'}`;
     cachedJson(req, res, { key, ttlMs: 15000, tags: ['overtime'] }, () => {
       const conds = ['1=1'];
       const params = [];
-      if (employee_id) {
+      if (scopedEmpId) {
         conds.push('o.employee_id = ?');
-        params.push(Number(employee_id));
+        params.push(Number(scopedEmpId));
       }
       if (status && status !== 'ALL') {
         conds.push('o.status = ?');
@@ -1265,10 +1507,14 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/overtime', (req, res) => {
+  router.post('/overtime', requireAuth, (req, res) => {
     const { employee_id, date, start_time, end_time, task_description } = req.body || {};
     if (!employee_id || !date || !start_time || !end_time || !task_description) {
       return res.status(400).json({ error: 'Semua field lembur wajib diisi' });
+    }
+    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
+    if (req.authUser.id !== Number(employee_id) && !isHr) {
+      return res.status(403).json({ error: 'Tidak dapat mengajukan lembur atas nama karyawan lain.' });
     }
     const duration = Math.max(1, parseHHMMToMinutes(end_time.slice(0, 5)) - parseHHMMToMinutes(start_time.slice(0, 5)));
     const info = db
@@ -1283,7 +1529,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true, id: info.lastInsertRowid });
   });
 
-  router.patch('/overtime/:id', (req, res) => {
+  router.patch('/overtime/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const { status, reviewed_by = 'HR Admin' } = req.body || {};
     if (!['approved', 'rejected', 'pending'].includes(status)) {
@@ -1299,12 +1545,12 @@ export function createApiRouter() {
   });
 
   // --- Employees CRUD ---
-  router.get('/employees', (req, res) => {
+  router.get('/employees', requireHrAdmin, (req, res) => {
     cachedJson(req, res, { key: 'employees:all', ttlMs: 30000, tags: ['employees'] }, () => {
       return db
         .prepare(`
           SELECT e.id, e.nik, e.name, e.email, e.department, e.role, e.pin, e.shift_id,
-                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.attendance_mode, e.location_id,
+                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.system_role, e.attendance_mode, e.location_id,
                  e.face_photo, e.face_enrolled_at, e.status,
                  CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
                  s.name as shift_name, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
@@ -1319,6 +1565,7 @@ export function createApiRouter() {
         .map((e) => ({
           ...e,
           ...hydrateShiftFields(e),
+          system_role: e.system_role || 'USER',
           attendance_mode: e.attendance_mode || 'TERMINAL_FACE',
           is_terminal_admin: Boolean(e.is_terminal_admin),
           face_enrolled: Boolean(e.face_enrolled),
@@ -1326,7 +1573,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/employees', (req, res) => {
+  router.post('/employees', requireTerminalOrHrAdmin, (req, res) => {
     const {
       nik,
       name,
@@ -1340,12 +1587,20 @@ export function createApiRouter() {
       gender = 'L',
       leave_quota = 12,
       is_terminal_admin = false,
+      system_role = 'USER',
       attendance_mode = 'TERMINAL_FACE',
       location_id = 1,
     } = req.body || {};
     if (!nik || !name || !department || !role) {
       return res.status(400).json({ error: 'NIK, Nama, Departemen, dan Jabatan wajib diisi' });
     }
+    const requesterRole = req.authUser?.system_role;
+    const requestedSysRole = ['SUPER_ADMIN', 'HR_ADMIN', 'USER'].includes(system_role)
+      ? system_role
+      : 'USER';
+    const finalSysRole =
+      requesterRole === 'SUPER_ADMIN' ? requestedSysRole : 'USER';
+
     const cleanEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
     const cleanMode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
       ? attendance_mode
@@ -1353,8 +1608,8 @@ export function createApiRouter() {
     try {
       const info = db
         .prepare(`
-          INSERT INTO employees (nik, name, email, department, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, attendance_mode, location_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO employees (nik, name, email, department, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, system_role, attendance_mode, location_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           nik.trim().toUpperCase(),
@@ -1369,6 +1624,7 @@ export function createApiRouter() {
           gender === 'P' ? 'P' : 'L',
           Number(leave_quota),
           is_terminal_admin ? 1 : 0,
+          finalSysRole,
           cleanMode,
           location_id ? Number(location_id) : 1
         );
@@ -1387,10 +1643,14 @@ export function createApiRouter() {
     }
   });
 
-  router.patch('/employees/:id', (req, res) => {
+  router.patch('/employees/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const emp = db.prepare('SELECT * FROM employees WHERE id = ?').get(id);
     if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+
+    if (emp.system_role === 'SUPER_ADMIN' && req.authUser.system_role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah data Super Admin.' });
+    }
 
     const {
       name,
@@ -1404,9 +1664,24 @@ export function createApiRouter() {
       gender,
       leave_quota,
       is_terminal_admin,
+      system_role,
       attendance_mode,
       location_id,
     } = req.body || {};
+
+    let nextSysRole = emp.system_role || 'USER';
+    if (system_role !== undefined && system_role !== nextSysRole) {
+      if (req.authUser.system_role !== 'SUPER_ADMIN') {
+        return res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah role akun.' });
+      }
+      if (emp.nik === 'A001' && system_role !== 'SUPER_ADMIN') {
+        return res.status(400).json({ error: 'Akun Super User A001 harus tetap SUPER_ADMIN.' });
+      }
+      if (['SUPER_ADMIN', 'HR_ADMIN', 'USER'].includes(system_role)) {
+        nextSysRole = system_role;
+      }
+    }
+
     const nextMode =
       attendance_mode && ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
         ? attendance_mode
@@ -1420,20 +1695,21 @@ export function createApiRouter() {
 
     try {
       db.prepare(`
-        UPDATE employees SET name = ?, email = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, attendance_mode = ?, location_id = ?
+        UPDATE employees SET name = ?, email = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, system_role = ?, attendance_mode = ?, location_id = ?
         WHERE id = ?
       `).run(
         name ?? emp.name,
         nextEmail,
         department ?? emp.department,
         role ?? emp.role,
-        pin ?? emp.pin,
+        pin !== undefined && String(pin).trim() ? String(pin).trim() : emp.pin,
         shift_id !== undefined ? Number(shift_id) : emp.shift_id,
-        status ?? emp.status,
+        emp.nik === 'A001' ? 'active' : (status ?? emp.status),
         phone ?? emp.phone,
         gender ? (gender === 'P' ? 'P' : 'L') : emp.gender,
         leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
         is_terminal_admin !== undefined ? (is_terminal_admin ? 1 : 0) : emp.is_terminal_admin,
+        nextSysRole,
         nextMode,
         location_id !== undefined ? Number(location_id) : (emp.location_id ?? 1),
         id
@@ -1447,10 +1723,16 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/employees/:id', (req, res) => {
+  router.delete('/employees/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
-    const emp = db.prepare('SELECT id, nik, name FROM employees WHERE id = ?').get(id);
+    const emp = db.prepare('SELECT id, nik, name, system_role FROM employees WHERE id = ?').get(id);
     if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+    if (emp.nik === 'A001') {
+      return res.status(400).json({ error: 'Akun Super User utama (A001) tidak dapat dihapus.' });
+    }
+    if (emp.system_role === 'SUPER_ADMIN' && req.authUser.system_role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Hanya Super Admin yang dapat menghapus akun Super Admin.' });
+    }
 
     try {
       db.exec('BEGIN');
@@ -1497,7 +1779,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/shifts', (req, res) => {
+  router.post('/shifts', requireHrAdmin, (req, res) => {
     const body = req.body || {};
     const { name, code, holiday_work = false, color = '#16a34a' } = body;
     const rules = normalizeShiftRules(body.rules, body);
@@ -1532,7 +1814,7 @@ export function createApiRouter() {
     }
   });
 
-  router.patch('/shifts/:id', (req, res) => {
+  router.patch('/shifts/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM shifts WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Shift tidak ditemukan' });
@@ -1572,15 +1854,17 @@ export function createApiRouter() {
   });
 
   // --- Requests (Cuti / Izin / Sakit / Koreksi Absen) ---
-  router.get('/requests', (req, res) => {
+  router.get('/requests', requireAuth, (req, res) => {
+    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
     const { employee_id, status } = req.query;
-    const key = `req:${employee_id || 'all'}:${status || 'all'}`;
+    const scopedEmpId = isHr ? employee_id : req.authUser.id;
+    const key = `req:${scopedEmpId || 'all'}:${status || 'all'}`;
     cachedJson(req, res, { key, ttlMs: 15000, tags: ['requests'] }, () => {
       const conds = ['1=1'];
       const params = [];
-      if (employee_id) {
+      if (scopedEmpId) {
         conds.push('r.employee_id = ?');
-        params.push(Number(employee_id));
+        params.push(Number(scopedEmpId));
       }
       if (status && status !== 'ALL') {
         conds.push('r.status = ?');
@@ -1598,10 +1882,14 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/requests', (req, res) => {
+  router.post('/requests', requireAuth, (req, res) => {
     const { employee_id, type, start_date, end_date, reason, attachment_note = '' } = req.body || {};
     if (!employee_id || !type || !start_date || !end_date || !reason) {
       return res.status(400).json({ error: 'Semua field pengajuan wajib diisi' });
+    }
+    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
+    if (req.authUser.id !== Number(employee_id) && !isHr) {
+      return res.status(403).json({ error: 'Tidak dapat mengajukan izin/cuti atas nama karyawan lain.' });
     }
     const empRow = db
       .prepare('SELECT s.work_days, s.work_days_mask, s.holiday_work FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ?')
@@ -1620,7 +1908,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true, id: info.lastInsertRowid });
   });
 
-  router.patch('/requests/:id', (req, res) => {
+  router.patch('/requests/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const { status, reviewed_by = 'HR Admin' } = req.body || {};
     if (!['approved', 'rejected', 'pending'].includes(status)) {
@@ -1640,7 +1928,7 @@ export function createApiRouter() {
     cachedJson(req, res, { key: 'settings:api', ttlMs: 60000, tags: ['settings'] }, () => getSettingsMap());
   });
 
-  router.patch('/settings', (req, res) => {
+  router.patch('/settings', requireHrAdmin, (req, res) => {
     const updates = req.body || {};
     const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
     db.exec('BEGIN');
@@ -1660,7 +1948,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/holidays', (req, res) => {
+  router.post('/holidays', requireHrAdmin, (req, res) => {
     const { date, name } = req.body || {};
     if (!date || !name) {
       return res.status(400).json({ error: 'Tanggal dan nama hari libur wajib diisi' });
@@ -1672,7 +1960,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true });
   });
 
-  router.delete('/holidays/:date', (req, res) => {
+  router.delete('/holidays/:date', requireHrAdmin, (req, res) => {
     db.prepare('DELETE FROM holidays WHERE date = ?').run(String(req.params.date).slice(0, 10));
     hotCache.invalidateTags(['holidays', 'bundle']);
     broadcastEvent('settings_updated', { action: 'HOLIDAY_REMOVED', date: req.params.date });
@@ -1689,7 +1977,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/locations', (req, res) => {
+  router.post('/locations', requireHrAdmin, (req, res) => {
     const { name, address = '', lat, lng, radius_meters = 150 } = req.body || {};
     if (!name || lat === undefined || lng === undefined) {
       return res.status(400).json({ error: 'Nama tempat, latitude, dan longitude wajib diisi' });
@@ -1702,7 +1990,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true, id: info.lastInsertRowid });
   });
 
-  router.patch('/locations/:id', (req, res) => {
+  router.patch('/locations/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM locations WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Lokasi tidak ditemukan' });
@@ -1723,7 +2011,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/locations/:id', (req, res) => {
+  router.delete('/locations/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
     if (id === 1) {
       return res.status(400).json({ error: 'Lokasi utama kantor tidak dapat dihapus' });
@@ -1806,7 +2094,7 @@ export function createApiRouter() {
   }
 
   // Resolve Google Maps link (including maps.app.goo.gl shortlinks), coordinates, or place name search
-  router.post('/locations/resolve-gmaps', async (req, res) => {
+  router.post('/locations/resolve-gmaps', requireHrAdmin, async (req, res) => {
     let searchQuery = String(req.body?.query || '').trim();
     const rawQuery = searchQuery;
     if (!rawQuery) {
@@ -2029,7 +2317,25 @@ export function createApiRouter() {
     });
   }
 
-  router.get('/system/update-status', async (req, res) => {
+  router.get('/system/backup', requireSuperAdmin, (_req, res) => {
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    const tmpFile = path.join(os.tmpdir(), `absensi-pkg-backup-${stamp}-${Date.now()}.db`);
+    try {
+      const safePath = tmpFile.replace(/'/g, "''");
+      db.exec(`VACUUM INTO '${safePath}'`);
+      res.download(tmpFile, `absensi-pkg-backup-${stamp}.db`, () => {
+        try {
+          if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+        } catch {
+          // ignore temp cleanup
+        }
+      });
+    } catch (err) {
+      res.status(500).json({ error: err?.message || 'Gagal membuat backup database SQLite.' });
+    }
+  });
+
+  router.get('/system/update-status', requireSuperAdmin, async (req, res) => {
     const checkRemote = req.query.checkRemote === '1';
     try {
       const [{ stdout: hashOut }, { stdout: msgOut }, { stdout: dateOut }, { stdout: branchOut }, { stdout: remoteOut }] =
@@ -2088,7 +2394,7 @@ export function createApiRouter() {
     }
   });
 
-  router.post('/system/update', async (_req, res) => {
+  router.post('/system/update', requireSuperAdmin, async (_req, res) => {
     if (updateInProgress) {
       return res.status(409).json({ error: 'Proses update sedang berjalan, tunggu sebentar.' });
     }
@@ -2153,7 +2459,7 @@ export function createApiRouter() {
   });
 
   // --- Sundanese Voice Engine (Gemini TTS Multi-Key Failover + Local WAV Cache) ---
-  router.get('/voice/status', (_req, res) => {
+  router.get('/voice/status', requireHrAdmin, (_req, res) => {
     const employees = db
       .prepare("SELECT id, nik, name, gender FROM employees WHERE status = 'active' ORDER BY id ASC")
       .all();
@@ -2176,7 +2482,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/voice/config', (req, res) => {
+  router.post('/voice/config', requireHrAdmin, (req, res) => {
     const { apiKeys, appendKeys, characterMode, engineMode } = req.body || {};
     const upsert = db.prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -2209,7 +2515,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/voice/generate', async (req, res) => {
+  router.post('/voice/generate', requireHrAdmin, async (req, res) => {
     const { pack = 'core', force = false, apiKeys, characterMode } = req.body || {};
     const upsert = db.prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -2252,7 +2558,7 @@ export function createApiRouter() {
     return res.status(202).json({ ok: true, ...started });
   });
 
-  router.post('/voice/test', async (req, res) => {
+  router.post('/voice/test', requireHrAdmin, async (req, res) => {
     const { charId = 'kabayan', text, apiKeys } = req.body || {};
     if (typeof apiKeys === 'string' && apiKeys.trim()) {
       db.prepare(
@@ -2342,7 +2648,7 @@ export function createApiRouter() {
     return fs.createReadStream(getClipFilePath(clipId)).pipe(res);
   });
 
-  router.delete('/voice/cache', (_req, res) => {
+  router.delete('/voice/cache', requireHrAdmin, (_req, res) => {
     const removed = voiceManager.clearCache();
     res.json({ ok: true, removed });
   });

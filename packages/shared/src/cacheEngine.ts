@@ -3,6 +3,66 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const DB_NAME = 'pkg_absensi_fast_cache';
 const STORE_KV = 'kv_cache';
 const STORE_OUTBOX = 'offline_outbox';
+const AUTH_TOKEN_KEY = 'pkg_auth_token';
+
+const authListeners = new Set<() => void>();
+
+export function getAuthToken(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (token) {
+        localStorage.setItem(AUTH_TOKEN_KEY, token);
+      } else {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function onApiUnauthorized(cb: () => void) {
+  authListeners.add(cb);
+  return () => {
+    authListeners.delete(cb);
+  };
+}
+
+let fetchInterceptorInstalled = false;
+
+export function installApiAuthInterceptor() {
+  if (typeof window === 'undefined' || fetchInterceptorInstalled) return;
+  fetchInterceptorInstalled = true;
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
+    const isApiCall = typeof urlStr === 'string' && urlStr.startsWith('/api/');
+    if (!isApiCall) {
+      return origFetch(input, init);
+    }
+
+    const token = getAuthToken();
+    const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const res = await origFetch(input, { ...init, headers });
+    if (res.status === 401 && !urlStr.startsWith('/api/auth/login') && token) {
+      setAuthToken(null);
+      for (const fn of authListeners) fn();
+    }
+    return res;
+  };
+}
 
 interface CacheEntry<T = unknown> {
   key: string;
@@ -128,6 +188,10 @@ export async function revalidateKey<T>(key: string, url: string): Promise<T | nu
       const headers: Record<string, string> = {};
       if (existing?.etag) {
         headers['If-None-Match'] = existing.etag;
+      }
+      const token = getAuthToken();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
       }
 
       const res = await fetch(url, { headers });

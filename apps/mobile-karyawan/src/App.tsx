@@ -9,6 +9,7 @@ import {
   FileText,
   History,
   Home,
+  KeyRound,
   LogOut,
   MapPin,
   Plus,
@@ -25,7 +26,10 @@ import {
   type EmployeeBundle,
   formatDurationMinutes,
   formatIndonesianDate,
+  getAuthToken,
   getInitials,
+  onApiUnauthorized,
+  setAuthToken,
   useFastQuery,
   useRealtimeEvents,
 } from '@absensi/shared';
@@ -40,12 +44,15 @@ type MasaFilter = '30d' | '60d' | 'all';
 export default function App() {
   const [employee, setEmployee] = useState<Employee | null>(() => {
     try {
+      if (!getAuthToken()) return null;
       const saved = localStorage.getItem('pkg_mobile_user');
       return saved ? (JSON.parse(saved) as Employee) : null;
     } catch {
       return null;
     }
   });
+  const [pinForm, setPinForm] = useState({ currentPin: '', newPin: '', confirmPin: '' });
+  const [pinBusy, setPinBusy] = useState(false);
 
   const [tab, setTab] = useState<MobileTab>('home');
   const [masaFilter, setMasaFilter] = useState<MasaFilter>('60d');
@@ -102,8 +109,49 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    setAuthToken(null);
     localStorage.removeItem('pkg_mobile_user');
     setEmployee(null);
+  };
+
+  useEffect(() => {
+    return onApiUnauthorized(() => {
+      setAuthToken(null);
+      localStorage.removeItem('pkg_mobile_user');
+      setEmployee(null);
+    });
+  }, []);
+
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinForm.newPin.trim().length < 4) {
+      showNotice(false, 'PIN baru minimal 4 karakter');
+      return;
+    }
+    if (pinForm.newPin.trim() !== pinForm.confirmPin.trim()) {
+      showNotice(false, 'Konfirmasi PIN baru tidak cocok');
+      return;
+    }
+    setPinBusy(true);
+    try {
+      const res = await fetch('/api/auth/change-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPin: pinForm.currentPin.trim(),
+          newPin: pinForm.newPin.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotice(false, data.error || 'Gagal mengubah PIN');
+        return;
+      }
+      setPinForm({ currentPin: '', newPin: '', confirmPin: '' });
+      showNotice(true, 'PIN pribadi berhasil diperbarui');
+    } finally {
+      setPinBusy(false);
+    }
   };
 
   const handleComplainDate = (dateIso: string) => {
@@ -762,17 +810,85 @@ export default function App() {
                           </span>
                         </div>
                       )}
-                      {employee.is_terminal_admin && (
+                      {(employee.system_role === 'SUPER_ADMIN' ||
+                        employee.system_role === 'HR_ADMIN' ||
+                        employee.is_terminal_admin) && (
                         <div className="flex items-center justify-between text-[#FDBA74]">
                           <span className="flex items-center gap-1">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             Hak Akses
                           </span>
-                          <span className="font-bold">Admin Terminal</span>
+                          <span className="font-bold">
+                            {employee.system_role === 'SUPER_ADMIN'
+                              ? 'Super Admin'
+                              : employee.system_role === 'HR_ADMIN'
+                                ? 'Admin HR'
+                                : 'Admin Terminal'}
+                          </span>
                         </div>
                       )}
                     </div>
                   </div>
+
+                  {(employee.system_role === 'SUPER_ADMIN' || employee.system_role === 'HR_ADMIN') && (
+                    <a
+                      href="/#/portal"
+                      className="flex w-full items-center justify-between rounded-2xl bg-[#1F1629] px-4 py-3 text-xs font-bold text-white shadow-sm"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-[#E26D2A]" />
+                        Buka Portal Pengelola (HR)
+                      </span>
+                      <span className="text-[#E26D2A]">→</span>
+                    </a>
+                  )}
+
+                  {/* Ubah PIN Pribadi */}
+                  <form
+                    onSubmit={handleChangePin}
+                    className="space-y-2.5 rounded-3xl border border-[#E6E1D6] bg-white p-4"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#1F1629]">
+                      <KeyRound className="h-4 w-4 text-[#E26D2A]" />
+                      Ubah PIN Pribadi
+                    </div>
+                    <input
+                      required
+                      type="password"
+                      inputMode="numeric"
+                      placeholder="PIN Saat Ini"
+                      value={pinForm.currentPin}
+                      onChange={(e) => setPinForm({ ...pinForm, currentPin: e.target.value })}
+                      className="font-mono-num w-full rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs outline-none focus:border-[#E26D2A]"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        required
+                        type="password"
+                        inputMode="numeric"
+                        placeholder="PIN Baru (4+ digit)"
+                        value={pinForm.newPin}
+                        onChange={(e) => setPinForm({ ...pinForm, newPin: e.target.value })}
+                        className="font-mono-num rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs outline-none focus:border-[#E26D2A]"
+                      />
+                      <input
+                        required
+                        type="password"
+                        inputMode="numeric"
+                        placeholder="Ulangi PIN Baru"
+                        value={pinForm.confirmPin}
+                        onChange={(e) => setPinForm({ ...pinForm, confirmPin: e.target.value })}
+                        className="font-mono-num rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-2 text-xs outline-none focus:border-[#E26D2A]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={pinBusy}
+                      className="w-full rounded-xl bg-[#E26D2A] py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                    >
+                      {pinBusy ? 'Menyimpan PIN...' : 'Simpan PIN Baru'}
+                    </button>
+                  </form>
 
                   <button
                     onClick={handleLogout}

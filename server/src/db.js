@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,6 +72,7 @@ export function initDatabase() {
       gender TEXT NOT NULL DEFAULT 'L',
       leave_quota INTEGER NOT NULL DEFAULT 12,
       is_terminal_admin INTEGER NOT NULL DEFAULT 0,
+      system_role TEXT NOT NULL DEFAULT 'USER',
       face_descriptor TEXT DEFAULT NULL,
       face_photo TEXT DEFAULT NULL,
       face_enrolled_at TEXT DEFAULT NULL,
@@ -166,6 +168,7 @@ function ensureMigrations() {
     db.exec(`UPDATE employees SET attendance_mode = 'MOBILE_GPS' WHERE nik = 'PKG-007'`);
   }
   if (!empCols.includes('location_id')) db.exec(`ALTER TABLE employees ADD COLUMN location_id INTEGER DEFAULT 1`);
+  if (!empCols.includes('system_role')) db.exec(`ALTER TABLE employees ADD COLUMN system_role TEXT NOT NULL DEFAULT 'USER'`);
 
   // Allow NULL email on existing databases where email was created NOT NULL UNIQUE
   const empInfo = db.prepare(`PRAGMA table_info(employees)`).all();
@@ -188,6 +191,7 @@ function ensureMigrations() {
         gender TEXT NOT NULL DEFAULT 'L',
         leave_quota INTEGER NOT NULL DEFAULT 12,
         is_terminal_admin INTEGER NOT NULL DEFAULT 0,
+        system_role TEXT NOT NULL DEFAULT 'USER',
         face_descriptor TEXT DEFAULT NULL,
         face_photo TEXT DEFAULT NULL,
         face_enrolled_at TEXT DEFAULT NULL,
@@ -199,12 +203,12 @@ function ensureMigrations() {
       );
       INSERT INTO employees_migrated (
         id, nik, name, email, department, role, pin, shift_id, avatar_color, phone,
-        gender, leave_quota, is_terminal_admin, face_descriptor, face_photo, face_enrolled_at,
+        gender, leave_quota, is_terminal_admin, system_role, face_descriptor, face_photo, face_enrolled_at,
         status, created_at, attendance_mode, location_id
       )
       SELECT
         id, nik, name, NULLIF(TRIM(email), ''), department, role, pin, shift_id, avatar_color, phone,
-        gender, leave_quota, is_terminal_admin, face_descriptor, face_photo, face_enrolled_at,
+        gender, leave_quota, is_terminal_admin, COALESCE(system_role, 'USER'), face_descriptor, face_photo, face_enrolled_at,
         status, created_at, COALESCE(attendance_mode, 'TERMINAL_FACE'), COALESCE(location_id, 1)
       FROM employees;
       DROP TABLE employees;
@@ -270,6 +274,38 @@ function ensurePostSeedDefaults() {
   const upsertDefault = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   upsertDefault.run('voice_engine_mode', 'gemini_sunda');
   upsertDefault.run('voice_character_mode', 'cross');
+  upsertDefault.run('auth_secret', crypto.randomBytes(32).toString('hex'));
+
+  // Ensure unified Super User account A001 exists & retains SUPER_ADMIN privileges
+  const existingSuper = db.prepare("SELECT id FROM employees WHERE nik = 'A001'").get();
+  if (!existingSuper) {
+    const firstShift = db.prepare('SELECT id FROM shifts ORDER BY id ASC LIMIT 1').get();
+    const firstLoc = db.prepare('SELECT id FROM locations ORDER BY id ASC LIMIT 1').get();
+    db.prepare(`
+      INSERT INTO employees (
+        nik, name, email, department, role, pin, shift_id, avatar_color, phone,
+        gender, leave_quota, is_terminal_admin, system_role, attendance_mode, location_id, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
+    `).run(
+      'A001',
+      'Super Admin PKG',
+      null,
+      'Manajemen & Sistem',
+      'Super User',
+      '1234',
+      firstShift ? firstShift.id : 1,
+      '#1F1629',
+      '',
+      'L',
+      12,
+      1,
+      'SUPER_ADMIN',
+      'BOTH',
+      firstLoc ? firstLoc.id : 1
+    );
+  } else {
+    db.prepare("UPDATE employees SET system_role = 'SUPER_ADMIN', is_terminal_admin = 1, status = 'active' WHERE nik = 'A001'").run();
+  }
 }
 
 function getLocalDateStr(offsetDays = 0) {

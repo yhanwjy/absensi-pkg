@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, ChevronDown, KeyRound, User } from 'lucide-react';
-import { type Employee, getInitials, useFastQuery } from '@absensi/shared';
+import { type Employee, getInitials, setAuthToken, useFastQuery } from '@absensi/shared';
 
 interface LoginViewProps {
   onLogin: (employee: Employee) => void;
 }
 
 export default function LoginView({ onLogin }: LoginViewProps) {
-  const [identifier, setIdentifier] = useState('PKG-001');
-  const [pin, setPin] = useState('1234');
+  const [identifier, setIdentifier] = useState('');
+  const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAccounts, setShowAccounts] = useState(false);
@@ -32,13 +32,14 @@ export default function LoginView({ onLogin }: LoginViewProps) {
       if (!res.ok) {
         setError(data.error || 'NIK atau PIN tidak sesuai');
       } else {
+        if (data.token) setAuthToken(data.token);
         onLogin(data.employee);
       }
     } catch {
       const found = quickEmployees.find(
         (e) =>
           e.nik.toLowerCase() === idVal.toLowerCase() ||
-          e.email.toLowerCase() === idVal.toLowerCase()
+          (e.email || '').toLowerCase() === idVal.toLowerCase()
       );
       if (found && pinVal === '1234') {
         onLogin(found);

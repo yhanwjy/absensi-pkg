@@ -19,6 +19,8 @@ export interface ShiftRule {
   duration_minutes: number;
 }
 
+export type SystemRole = 'SUPER_ADMIN' | 'HR_ADMIN' | 'USER';
+
 export interface Employee {
   id: number;
   nik: string;
@@ -50,6 +52,7 @@ export interface Employee {
   gender?: 'L' | 'P';
   leave_quota?: number;
   is_terminal_admin?: boolean;
+  system_role?: SystemRole;
   face_enrolled?: boolean;
   face_photo?: string | null;
   face_enrolled_at?: string | null;
@@ -236,6 +239,23 @@ export interface TerminalQrPayload {
   expiresInSec: number;
   officeName: string;
   serverTime: string;
+}
+
+export interface MonthlySummaryRow {
+  employee_id: number;
+  nik: string;
+  name: string;
+  department: string;
+  role: string;
+  shift_name: string;
+  present_days: number;
+  on_time_days: number;
+  late_days: number;
+  total_late_minutes: number;
+  total_work_minutes: number;
+  approved_overtime_minutes: number;
+  leave_days: number;
+  alpha_days: number;
 }
 
 export interface AppSettings {

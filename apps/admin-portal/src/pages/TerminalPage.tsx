@@ -71,9 +71,10 @@ interface PendingChallenge {
 interface TerminalPageProps {
   sseConnected: boolean;
   onSwitchToPortal: () => void;
+  kioskLocked?: boolean;
 }
 
-export default function TerminalPage({ sseConnected, onSwitchToPortal }: TerminalPageProps) {
+export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLocked = false }: TerminalPageProps) {
   const [now, setNow] = useState(() => new Date());
   const streamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -563,7 +564,10 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal }: Termina
       const res = await fetch('/api/employees', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newEmpForm),
+        body: JSON.stringify({
+          ...newEmpForm,
+          adminVerifierId: verifiedAdmin?.id,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -620,7 +624,11 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal }: Termina
       const res = await fetch(`/api/employees/${enrollTargetId}/face`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ descriptor: det.descriptor, photo: thumb }),
+        body: JSON.stringify({
+          descriptor: det.descriptor,
+          photo: thumb,
+          adminVerifierId: verifiedAdmin?.id,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -658,14 +666,18 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal }: Termina
       <header className="shrink-0 border-b border-[#E6E1D6] bg-white px-4 py-2.5 sm:px-6">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <button
-              onClick={onSwitchToPortal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#1F1629] hover:bg-[#EFECE4]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Portal HR
-            </button>
-            <div className="h-5 w-px bg-[#E6E1D6]" />
+            {!kioskLocked && (
+              <>
+                <button
+                  onClick={onSwitchToPortal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E1D6] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#1F1629] hover:bg-[#EFECE4]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Portal HR
+                </button>
+                <div className="h-5 w-px bg-[#E6E1D6]" />
+              </>
+            )}
             <BrandMark className="h-8 w-8" />
             <div>
               <h1 className="text-sm font-extrabold text-[#1F1629]">Terminal Absensi</h1>
