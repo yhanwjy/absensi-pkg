@@ -1238,9 +1238,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal }: Termina
                         />
                       </div>
                       <input
-                        required
                         type="email"
-                        placeholder="Email Perusahaan"
+                        placeholder="Email Perusahaan (opsional)"
                         value={newEmpForm.email}
                         onChange={(e) =>
                           setNewEmpForm({ ...newEmpForm, email: e.target.value })

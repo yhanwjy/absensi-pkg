@@ -23,7 +23,7 @@ export interface Employee {
   id: number;
   nik: string;
   name: string;
-  email: string;
+  email?: string | null;
   department: string;
   role: string;
   pin?: string;

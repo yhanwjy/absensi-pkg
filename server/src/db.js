@@ -61,7 +61,7 @@ export function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       nik TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
+      email TEXT UNIQUE,
       department TEXT NOT NULL,
       role TEXT NOT NULL,
       pin TEXT NOT NULL,
@@ -166,6 +166,53 @@ function ensureMigrations() {
     db.exec(`UPDATE employees SET attendance_mode = 'MOBILE_GPS' WHERE nik = 'PKG-007'`);
   }
   if (!empCols.includes('location_id')) db.exec(`ALTER TABLE employees ADD COLUMN location_id INTEGER DEFAULT 1`);
+
+  // Allow NULL email on existing databases where email was created NOT NULL UNIQUE
+  const empInfo = db.prepare(`PRAGMA table_info(employees)`).all();
+  const emailCol = empInfo.find((c) => c.name === 'email');
+  if (emailCol && emailCol.notnull === 1) {
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      BEGIN;
+      CREATE TABLE employees_migrated (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nik TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE,
+        department TEXT NOT NULL,
+        role TEXT NOT NULL,
+        pin TEXT NOT NULL,
+        shift_id INTEGER NOT NULL DEFAULT 1,
+        avatar_color TEXT NOT NULL DEFAULT '#1F1629',
+        phone TEXT DEFAULT '',
+        gender TEXT NOT NULL DEFAULT 'L',
+        leave_quota INTEGER NOT NULL DEFAULT 12,
+        is_terminal_admin INTEGER NOT NULL DEFAULT 0,
+        face_descriptor TEXT DEFAULT NULL,
+        face_photo TEXT DEFAULT NULL,
+        face_enrolled_at TEXT DEFAULT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        attendance_mode TEXT NOT NULL DEFAULT 'TERMINAL_FACE',
+        location_id INTEGER DEFAULT 1,
+        FOREIGN KEY (shift_id) REFERENCES shifts(id)
+      );
+      INSERT INTO employees_migrated (
+        id, nik, name, email, department, role, pin, shift_id, avatar_color, phone,
+        gender, leave_quota, is_terminal_admin, face_descriptor, face_photo, face_enrolled_at,
+        status, created_at, attendance_mode, location_id
+      )
+      SELECT
+        id, nik, name, NULLIF(TRIM(email), ''), department, role, pin, shift_id, avatar_color, phone,
+        gender, leave_quota, is_terminal_admin, face_descriptor, face_photo, face_enrolled_at,
+        status, created_at, COALESCE(attendance_mode, 'TERMINAL_FACE'), COALESCE(location_id, 1)
+      FROM employees;
+      DROP TABLE employees;
+      ALTER TABLE employees_migrated RENAME TO employees;
+      COMMIT;
+      PRAGMA foreign_keys = ON;
+    `);
+  }
 
   const attCols = db.prepare(`PRAGMA table_info(attendance)`).all().map((c) => c.name);
   if (!attCols.includes('selfie_out')) db.exec(`ALTER TABLE attendance ADD COLUMN selfie_out TEXT`);

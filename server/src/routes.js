@@ -1343,9 +1343,10 @@ export function createApiRouter() {
       attendance_mode = 'TERMINAL_FACE',
       location_id = 1,
     } = req.body || {};
-    if (!nik || !name || !email || !department || !role) {
-      return res.status(400).json({ error: 'NIK, Nama, Email, Departemen, dan Jabatan wajib diisi' });
+    if (!nik || !name || !department || !role) {
+      return res.status(400).json({ error: 'NIK, Nama, Departemen, dan Jabatan wajib diisi' });
     }
+    const cleanEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
     const cleanMode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
       ? attendance_mode
       : 'TERMINAL_FACE';
@@ -1358,7 +1359,7 @@ export function createApiRouter() {
         .run(
           nik.trim().toUpperCase(),
           name.trim(),
-          email.trim().toLowerCase(),
+          cleanEmail,
           department,
           role,
           String(pin),
@@ -1393,6 +1394,7 @@ export function createApiRouter() {
 
     const {
       name,
+      email,
       department,
       role,
       pin,
@@ -1409,29 +1411,77 @@ export function createApiRouter() {
       attendance_mode && ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
         ? attendance_mode
         : emp.attendance_mode || 'TERMINAL_FACE';
+    const nextEmail =
+      email !== undefined
+        ? String(email || '').trim()
+          ? String(email).trim().toLowerCase()
+          : null
+        : emp.email;
 
-    db.prepare(`
-      UPDATE employees SET name = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, attendance_mode = ?, location_id = ?
-      WHERE id = ?
-    `).run(
-      name ?? emp.name,
-      department ?? emp.department,
-      role ?? emp.role,
-      pin ?? emp.pin,
-      shift_id !== undefined ? Number(shift_id) : emp.shift_id,
-      status ?? emp.status,
-      phone ?? emp.phone,
-      gender ? (gender === 'P' ? 'P' : 'L') : emp.gender,
-      leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
-      is_terminal_admin !== undefined ? (is_terminal_admin ? 1 : 0) : emp.is_terminal_admin,
-      nextMode,
-      location_id !== undefined ? Number(location_id) : (emp.location_id ?? 1),
-      id
-    );
+    try {
+      db.prepare(`
+        UPDATE employees SET name = ?, email = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, attendance_mode = ?, location_id = ?
+        WHERE id = ?
+      `).run(
+        name ?? emp.name,
+        nextEmail,
+        department ?? emp.department,
+        role ?? emp.role,
+        pin ?? emp.pin,
+        shift_id !== undefined ? Number(shift_id) : emp.shift_id,
+        status ?? emp.status,
+        phone ?? emp.phone,
+        gender ? (gender === 'P' ? 'P' : 'L') : emp.gender,
+        leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
+        is_terminal_admin !== undefined ? (is_terminal_admin ? 1 : 0) : emp.is_terminal_admin,
+        nextMode,
+        location_id !== undefined ? Number(location_id) : (emp.location_id ?? 1),
+        id
+      );
+    } catch {
+      return res.status(409).json({ error: 'Email sudah digunakan karyawan lain' });
+    }
 
     hotCache.invalidateTags(['employees', 'face', 'dashboard', 'bundle']);
     broadcastEvent('employee_updated', { action: 'UPDATE', id });
     res.json({ ok: true });
+  });
+
+  router.delete('/employees/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const emp = db.prepare('SELECT id, nik, name FROM employees WHERE id = ?').get(id);
+    if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+
+    try {
+      db.exec('BEGIN');
+      db.prepare('DELETE FROM attendance WHERE employee_id = ?').run(id);
+      db.prepare('DELETE FROM overtime_logs WHERE employee_id = ?').run(id);
+      db.prepare('DELETE FROM requests WHERE employee_id = ?').run(id);
+      db.prepare('DELETE FROM employees WHERE id = ?').run(id);
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      return res.status(500).json({ error: err?.message || 'Gagal menghapus data karyawan' });
+    }
+
+    for (const charId of ['kabayan', 'iteung']) {
+      const p = getClipFilePath(`emp_${id}_${charId}`);
+      if (fs.existsSync(p)) {
+        try {
+          fs.unlinkSync(p);
+        } catch {
+          // ignore cleanup warning
+        }
+      }
+    }
+
+    hotCache.invalidateTags(['employees', 'face', 'attendance', 'overtime', 'requests', 'dashboard', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'DELETE', id, name: emp.name });
+    res.json({ ok: true, id, name: emp.name });
   });
 
   // --- Shifts ---
