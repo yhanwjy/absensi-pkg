@@ -9,6 +9,12 @@ export interface GpsSample {
   timestamp: number;
 }
 
+export interface GpsAnchor {
+  lat: number;
+  lng: number;
+  timestamp: number;
+}
+
 export interface GpsGuardCheck {
   id: string;
   label: string;
@@ -46,12 +52,84 @@ function countDecimals(num: number): number {
   return idx === -1 ? 0 : s.length - idx - 1;
 }
 
+const GPS_ANCHOR_KEY = 'pkg_gps_anchor_v1';
+const GPS_ANCHOR_WINDOW_MS = 20 * 60 * 1000;
+
+export function isImpossibleGpsJump(
+  prev: { lat: number; lng: number; timestamp: number },
+  curr: { lat: number; lng: number; timestamp: number }
+): { teleported: boolean; speedKmh: number } {
+  const dtSec = Math.max(0.2, (curr.timestamp - prev.timestamp) / 1000);
+  if (curr.timestamp - prev.timestamp > GPS_ANCHOR_WINDOW_MS) {
+    return { teleported: false, speedKmh: 0 };
+  }
+  const jumpM = haversineDistanceMeters(prev.lat, prev.lng, curr.lat, curr.lng);
+  const speedMs = jumpM / dtSec;
+  const speedKmh = Math.round(speedMs * 3.6);
+  // Short-burst jump (>150m @ >162 km/h) or cross-refresh jump (>500m @ >200 km/h)
+  const teleported =
+    (dtSec <= 30 && jumpM > 150 && speedMs > 45) ||
+    (jumpM > 500 && speedMs > 55);
+  return { teleported, speedKmh };
+}
+
+export function readGpsAnchor(): GpsAnchor | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(GPS_ANCHOR_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GpsAnchor;
+    if (
+      !Number.isFinite(parsed?.lat) ||
+      !Number.isFinite(parsed?.lng) ||
+      !Number.isFinite(parsed?.timestamp)
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.timestamp > GPS_ANCHOR_WINDOW_MS) {
+      localStorage.removeItem(GPS_ANCHOR_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist real GPS coordinate anchor across page refreshes.
+ * If the new coordinate jumps impossibly far from the recent anchor, keep the older anchor
+ * so refreshing the browser cannot erase Fake GPS teleportation history.
+ */
+export function updateGpsAnchor(sample: GpsSample): GpsAnchor | null {
+  const existing = readGpsAnchor();
+  if (existing && isImpossibleGpsJump(existing, sample).teleported) {
+    return existing;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const next: GpsAnchor = {
+        lat: sample.lat,
+        lng: sample.lng,
+        timestamp: sample.timestamp,
+      };
+      localStorage.setItem(GPS_ANCHOR_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+  return existing;
+}
+
 /**
  * Multi-layer client-side Anti-Fake-GPS analyzer.
  * Evaluates coordinate precision, sensor telemetry (altitude/heading/speed),
- * multi-sample drift / teleportation speed, timestamp skew, and automation flags.
+ * multi-sample & cross-refresh drift / teleportation speed, timestamp skew, and automation flags.
  */
-export function analyzeGpsSamples(samples: GpsSample[]): GpsGuardReport {
+export function analyzeGpsSamples(
+  samples: GpsSample[],
+  anchor: GpsAnchor | null = null
+): GpsGuardReport {
   const checks: GpsGuardCheck[] = [];
   const reasons: string[] = [];
 
@@ -73,9 +151,8 @@ export function analyzeGpsSamples(samples: GpsSample[]): GpsGuardReport {
   const invalidAcc = !Number.isFinite(latest.accuracy) || latest.accuracy <= 0 || latest.accuracy > 250;
   const mockZeroTelemetry =
     latest.accuracy <= 1.5 &&
-    Number.isInteger(latest.accuracy) &&
-    latest.altitude === 0 &&
-    latest.speed === 0 &&
+    (latest.altitude === 0 || latest.altitude === null) &&
+    (latest.speed === 0 || latest.speed === null) &&
     latest.heading === null;
 
   if (invalidAcc) {
@@ -107,22 +184,25 @@ export function analyzeGpsSamples(samples: GpsSample[]): GpsGuardReport {
     detail: roundedCoord ? `${minDec} desimal (janggal)` : 'Presisi alami',
   });
 
-  // 3. Teleportation / impossible jump between sequential samples
+  // 3. Teleportation / impossible jump between sequential samples AND persisted anchor across refreshes
   let teleported = false;
-  let maxJumpMs = 0;
-  for (let i = 1; i < samples.length; i++) {
-    const prev = samples[i - 1];
-    const curr = samples[i];
-    const dtSec = Math.max(0.2, (curr.timestamp - prev.timestamp) / 1000);
-    const jumpM = haversineDistanceMeters(prev.lat, prev.lng, curr.lat, curr.lng);
-    const speedMs = jumpM / dtSec;
-    if (jumpM > 150 && speedMs > 45) {
+  let maxJumpKmh = 0;
+  if (anchor) {
+    const res = isImpossibleGpsJump(anchor, samples[0]);
+    if (res.teleported) {
       teleported = true;
-      maxJumpMs = Math.max(maxJumpMs, speedMs);
+      maxJumpKmh = Math.max(maxJumpKmh, res.speedKmh);
+    }
+  }
+  for (let i = 1; i < samples.length; i++) {
+    const res = isImpossibleGpsJump(samples[i - 1], samples[i]);
+    if (res.teleported) {
+      teleported = true;
+      maxJumpKmh = Math.max(maxJumpKmh, res.speedKmh);
     }
   }
   if (teleported) {
-    reasons.push(`Lonjakan lokasi tidak wajar (${Math.round(maxJumpMs * 3.6)} km/jam)`);
+    reasons.push(`Lonjakan lokasi tidak wajar (${maxJumpKmh} km/jam)`);
   }
   checks.push({
     id: 'velocity',

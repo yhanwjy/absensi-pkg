@@ -13,11 +13,14 @@ import {
 } from 'lucide-react';
 import {
   type Employee,
+  type GpsAnchor,
   type GpsSample,
   type WorkLocation,
   analyzeGpsSamples,
   captureSquareThumbnail,
   haversineDistanceMeters,
+  readGpsAnchor,
+  updateGpsAnchor,
 } from '@absensi/shared';
 
 interface MobileGpsClockModalProps {
@@ -41,6 +44,7 @@ export function MobileGpsClockModal({
   const [camReady, setCamReady] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
   const [samples, setSamples] = useState<GpsSample[]>([]);
+  const [anchor, setAnchor] = useState<GpsAnchor | null>(() => readGpsAnchor());
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -63,6 +67,8 @@ export function MobileGpsClockModal({
         speed: pos.coords.speed,
         timestamp: pos.timestamp,
       };
+      const prevAnchor = updateGpsAnchor(sample);
+      if (prevAnchor) setAnchor(prevAnchor);
       setSamples((prev) => [...prev.slice(-4), sample]);
     };
 
@@ -118,7 +124,7 @@ export function MobileGpsClockModal({
   }, []);
 
   const latest = samples[samples.length - 1] || null;
-  const guardReport = useMemo(() => analyzeGpsSamples(samples), [samples]);
+  const guardReport = useMemo(() => analyzeGpsSamples(samples, anchor), [samples, anchor]);
   const distanceMeters = useMemo(() => {
     if (!latest) return null;
     return Math.round(
