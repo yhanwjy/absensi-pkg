@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pkg-mobile-satset-v1';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'pkg-mobile-satset-v2';
+const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -23,7 +23,28 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets & app shell
+  const isHtmlOrManifest =
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('/mobile/') ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('sw.js');
+
+  if (isHtmlOrManifest) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for hashed static assets
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)

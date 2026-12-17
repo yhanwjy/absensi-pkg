@@ -35,6 +35,23 @@ app.use('/api', createApiRouter());
 const portalDist = path.join(__dirname, '..', '..', 'apps', 'admin-portal', 'dist');
 const mobileDist = path.join(__dirname, '..', '..', 'apps', 'mobile-karyawan', 'dist');
 
+const staticCacheOpts = {
+  maxAge: '7d',
+  setHeaders: (res, filePath) => {
+    const base = path.basename(filePath);
+    if (base === 'index.html' || base === 'sw.js' || base === 'manifest.webmanifest') {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    }
+  },
+};
+
+const sendNoCacheHtml = (res, htmlPath) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(htmlPath);
+};
+
 if (fs.existsSync(mobileDist)) {
   app.use('/mobile', (req, res, next) => {
     if (req.originalUrl === '/mobile' || req.originalUrl.startsWith('/mobile?')) {
@@ -43,15 +60,15 @@ if (fs.existsSync(mobileDist)) {
     }
     return next();
   });
-  app.use('/mobile', express.static(mobileDist, { maxAge: '7d' }));
-  app.get('/mobile/{*splat}', (_req, res) => res.sendFile(path.join(mobileDist, 'index.html')));
+  app.use('/mobile', express.static(mobileDist, staticCacheOpts));
+  app.get('/mobile/{*splat}', (_req, res) => sendNoCacheHtml(res, path.join(mobileDist, 'index.html')));
 }
 
 if (fs.existsSync(portalDist)) {
-  app.use(express.static(portalDist, { maxAge: '7d' }));
+  app.use(express.static(portalDist, staticCacheOpts));
   app.get('/{*splat}', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/mobile')) return next();
-    res.sendFile(path.join(portalDist, 'index.html'));
+    sendNoCacheHtml(res, path.join(portalDist, 'index.html'));
   });
 }
 
