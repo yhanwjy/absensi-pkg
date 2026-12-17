@@ -137,7 +137,7 @@ export function cachedJson(req, res, { key, ttlMs = 30000, tags = [] }, loader) 
   res.setHeader('ETag', entry.etag);
   res.setHeader('X-Cache', cacheStatus);
   res.setHeader('X-Response-Time', `${elapsedMs.toFixed(2)}ms`);
-  res.setHeader('Cache-Control', 'private, max-age=5, stale-while-revalidate=30');
+  res.setHeader('Cache-Control', 'no-cache');
 
   if (req.headers['if-none-match'] === entry.etag) {
     res.status(304).end();

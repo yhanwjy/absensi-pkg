@@ -194,7 +194,7 @@ export async function revalidateKey<T>(key: string, url: string): Promise<T | nu
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const res = await fetch(url, { headers });
+      const res = await fetch(url, { headers, cache: 'no-cache' });
       telemetry.networkFetches++;
       const serverCache = res.headers.get('X-Cache');
       if (serverCache) telemetry.lastServerCache = serverCache;
