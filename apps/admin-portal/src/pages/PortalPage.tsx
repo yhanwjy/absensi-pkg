@@ -59,7 +59,7 @@ import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
-import { CustomDatePicker, CustomSelect } from '../components/CustomControls';
+import { CustomDatePicker, CustomSelect, RowActionMenu } from '../components/CustomControls';
 import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
@@ -72,6 +72,8 @@ type PortalTab =
   | 'overtime'
   | 'employees'
   | 'approvals'
+  | 'shifts'
+  | 'locations'
   | 'settings'
   | 'testing';
 
@@ -91,9 +93,6 @@ export default function PortalPage({
   onLogout,
 }: PortalPageProps) {
   const isSuperAdmin = currentUser.system_role === 'SUPER_ADMIN';
-  const [showTestingTab, setShowTestingTab] = useState(
-    () => initialTab === 'testing' && currentUser.system_role === 'SUPER_ADMIN'
-  );
   const [tab, setTab] = useState<PortalTab>(
     initialTab === 'testing' && currentUser.system_role !== 'SUPER_ADMIN' ? 'overview' : initialTab
   );
@@ -1145,16 +1144,24 @@ export default function PortalPage({
     }
   };
 
-  const navItems: Array<{ id: PortalTab; label: string; icon: typeof LayoutGrid; badge?: number }> = [
-    { id: 'overview', label: 'Ringkasan', icon: LayoutGrid },
+  const navItems: Array<{
+    id: PortalTab;
+    label: string;
+    icon: typeof LayoutGrid;
+    badge?: number;
+    section?: string;
+  }> = [
+    { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional HR' },
     { id: 'attendance', label: 'Masa & Data Absen', icon: Calendar },
     { id: 'monthly', label: 'Rekap Bulanan', icon: BarChart3 },
     { id: 'overtime', label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 },
     { id: 'approvals', label: 'Cuti & Izin', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 },
     { id: 'employees', label: 'Karyawan & Wajah', icon: Users },
-    { id: 'settings', label: 'Shift & Pengaturan', icon: Settings },
-    ...(isSuperAdmin && showTestingTab
-      ? [{ id: 'testing' as PortalTab, label: 'Testing (Sementara)', icon: Wrench }]
+    { id: 'shifts', label: 'Jadwal Shift', icon: Clock, section: 'Konfigurasi' },
+    { id: 'locations', label: 'Lokasi & GPS', icon: MapPin },
+    { id: 'settings', label: 'Pengaturan', icon: Settings },
+    ...(isSuperAdmin
+      ? [{ id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench, section: 'Super Admin' }]
       : []),
   ];
 
@@ -1202,45 +1209,48 @@ export default function PortalPage({
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3.5">
-          <div className="px-3 pb-1.5 pt-2 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E]">
-            Operasional HR
-          </div>
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setTab(item.id);
-                  setMobileMenuOpen(false);
-                }}
-                className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${
-                  active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="portal-sidebar-pill"
-                    className="absolute inset-0 rounded-xl bg-[#0F172A]"
-                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                  />
+              <div key={item.id}>
+                {item.section && (
+                  <div className="px-3 pb-1.5 pt-3 first:pt-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    {item.section}
+                  </div>
                 )}
-                <span className="relative z-10 flex items-center gap-2.5">
-                  <Icon className={`h-4 w-4 ${active ? 'text-[#2563EB]' : 'text-[#78716C]'}`} />
-                  {item.label}
-                </span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span
-                    className={`relative z-10 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      active ? 'bg-[#2563EB] text-white' : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {item.badge}
+                <button
+                  onClick={() => {
+                    setTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${
+                    active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="portal-sidebar-pill"
+                      className="absolute inset-0 rounded-xl bg-[#0F172A]"
+                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2.5">
+                    <Icon className={`h-4 w-4 ${active ? 'text-[#2563EB]' : 'text-[#78716C]'}`} />
+                    {item.label}
                   </span>
-                )}
-              </button>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span
+                      className={`relative z-10 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        active ? 'bg-[#2563EB] text-white' : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              </div>
             );
           })}
         </nav>
@@ -2287,32 +2297,30 @@ export default function PortalPage({
 
                             <td className="px-4 py-3 text-right whitespace-nowrap">
                               {canModifyEmp ? (
-                                <div className="inline-flex items-center justify-end gap-1">
-                                  <button
-                                    onClick={() => setEnrollEmp(emp)}
-                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
-                                  >
-                                    <ScanFace className="h-3.5 w-3.5 text-blue-600" />
-                                    {emp.face_enrolled ? 'Perbarui' : 'Daftar Wajah'}
-                                  </button>
-                                  <button
-                                    onClick={() => setEditingEmp({ ...emp })}
-                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                                  >
-                                    <Edit3 className="h-3 w-3" />
-                                    Edit
-                                  </button>
-                                  {emp.nik !== 'A001' && (
-                                    <button
-                                      onClick={() => setDeletingEmp(emp)}
-                                      title="Hapus Karyawan"
-                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                                    >
-                                      <Trash2 className="h-3 w-3" />
-                                      Hapus
-                                    </button>
-                                  )}
-                                </div>
+                                <RowActionMenu
+                                  items={[
+                                    {
+                                      label: emp.face_enrolled ? 'Perbarui Wajah' : 'Daftar Wajah',
+                                      icon: ScanFace,
+                                      onClick: () => setEnrollEmp(emp),
+                                    },
+                                    {
+                                      label: 'Edit Karyawan',
+                                      icon: Edit3,
+                                      onClick: () => setEditingEmp({ ...emp }),
+                                    },
+                                    ...(emp.nik !== 'A001'
+                                      ? [
+                                          {
+                                            label: 'Hapus Karyawan',
+                                            icon: Trash2,
+                                            danger: true,
+                                            onClick: () => setDeletingEmp(emp),
+                                          },
+                                        ]
+                                      : []),
+                                  ]}
+                                />
                               ) : (
                                 <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
                                   Dilindungi
@@ -2328,222 +2336,16 @@ export default function PortalPage({
               </motion.div>
             )}
 
-            {/* SETTINGS & SHIFTS */}
-            {tab === 'settings' && (
+            {/* JADWAL SHIFT & HARI LIBUR */}
+            {tab === 'shifts' && (
               <motion.div
-                key="settings"
+                key="shifts"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 className="grid grid-cols-1 gap-6 lg:grid-cols-12"
               >
-                <div className="space-y-6 lg:col-span-6">
-                  <form
-                    onSubmit={handleSaveSettings}
-                    className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6"
-                  >
-                  <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
-                    <MapPin className="h-4 w-4 text-[#2563EB]" />
-                    <h2 className="text-sm font-bold text-[#0F172A]">
-                      Kunci Jam Absen Terminal & Pengaturan Kantor
-                    </h2>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="text-xs font-semibold text-[#57534E]">Nama Perusahaan</label>
-                      <input
-                        value={settingsDraft.company_name ?? settings?.company_name ?? ''}
-                        onChange={(e) =>
-                          setSettingsDraft((s) => ({ ...s, company_name: e.target.value }))
-                        }
-                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-[#57534E]">Lokasi Terminal</label>
-                      <input
-                        value={settingsDraft.office_name ?? settings?.office_name ?? ''}
-                        onChange={(e) =>
-                          setSettingsDraft((s) => ({ ...s, office_name: e.target.value }))
-                        }
-                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-                        <div>
-                          <div className="text-xs font-bold text-[#0F172A]">
-                            Kunci Jam Pulang Sesuai Shift Karyawan
-                          </div>
-                          <div className="text-[11px] text-[#78716C]">
-                            Scan masuk tidak dibatasi; scan pulang mengikuti jam selesai shift masing-masing karyawan.
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={(settingsDraft.lock_checkout_to_shift ?? settings?.lock_checkout_to_shift ?? 'true') !== 'false'}
-                          onChange={(e) =>
-                            setSettingsDraft((s) => ({
-                              ...s,
-                              lock_checkout_to_shift: e.target.checked ? 'true' : 'false',
-                            }))
-                          }
-                          className="h-4 w-4 accent-[#0F172A]"
-                        />
-                      </label>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="text-xs font-semibold text-[#57534E]">
-                        Jeda Minimal Scan Masuk ke Pulang (menit)
-                      </label>
-                      <input
-                        type="number"
-                        value={settingsDraft.min_scan_gap_minutes ?? settings?.min_scan_gap_minutes ?? '30'}
-                        onChange={(e) =>
-                          setSettingsDraft((s) => ({ ...s, min_scan_gap_minutes: e.target.value }))
-                        }
-                        className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="text-xs font-semibold text-[#57534E]">
-                        Standar Hari Kerja Kantor
-                      </label>
-                      <div className="mt-1.5 grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            { val: '5', title: '5 Hari Kerja', sub: 'Senin – Jumat' },
-                            { val: '6', title: '6 Hari Kerja', sub: 'Senin – Sabtu' },
-                          ] as const
-                        ).map((opt) => {
-                          const cur =
-                            settingsDraft.work_days_per_week ??
-                            settings?.work_days_per_week ??
-                            '5';
-                          const active = cur === opt.val;
-                          return (
-                            <button
-                              key={opt.val}
-                              type="button"
-                              onClick={() =>
-                                setSettingsDraft((s) => ({ ...s, work_days_per_week: opt.val }))
-                              }
-                              className={`rounded-xl border px-3 py-2 text-left transition ${
-                                active
-                                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                              }`}
-                            >
-                              <div className="text-xs font-bold">{opt.title}</div>
-                              <div
-                                className={`text-[10px] ${
-                                  active ? 'text-white/75' : 'text-[#78716C]'
-                                }`}
-                              >
-                                {opt.sub}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1E293B]"
-                  >
-                    Simpan Pengaturan
-                  </button>
-                </form>
-
-                  {/* Manajemen Tempat & Radius Lokasi GPS */}
-                  <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6">
-                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="h-4 w-4 text-[#2563EB]" />
-                        <h2 className="text-sm font-bold text-[#0F172A]">
-                          Tempat & Radius Absensi GPS
-                        </h2>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocForm({
-                            name: '',
-                            address: '',
-                            lat: String(locations[0]?.lat ?? -6.2297),
-                            lng: String(locations[0]?.lng ?? 106.8295),
-                            radius_meters: 150,
-                          });
-                          setMapsQuery('');
-                          setShowLocModal(true);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Tambah Lokasi
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
-                      {locations.map((loc) => (
-                        <div
-                          key={loc.id}
-                          className="flex items-center justify-between gap-2 rounded-2xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs ring-1 ring-[#E2E8F0]"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-[#1C1917]">{loc.name}</div>
-                            <div className="font-mono-num text-[10px] text-[#78716C]">
-                              {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} • Radius{' '}
-                              <b className="text-[#2563EB]">{loc.radius_meters}m</b>
-                              {loc.address ? ` • ${loc.address}` : ''}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLocForm({
-                                  id: loc.id,
-                                  name: loc.name,
-                                  address: loc.address || '',
-                                  lat: String(loc.lat),
-                                  lng: String(loc.lng),
-                                  radius_meters: loc.radius_meters,
-                                });
-                                setMapsQuery('');
-                                setShowLocModal(true);
-                              }}
-                              className="rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#57534E] hover:bg-[#F8FAFC]"
-                              title="Edit Lokasi"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                            {loc.id !== 1 && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await fetch(`/api/locations/${loc.id}`, { method: 'DELETE' });
-                                  showToast(`Lokasi ${loc.name} dihapus`);
-                                  void refreshLocations();
-                                  void refreshEmps();
-                                }}
-                                className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
-                                title="Hapus Lokasi"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-6">
+                <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-7">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                     <div className="flex items-center gap-2">
                       <Clock className="h-4 w-4 text-[#2563EB]" />
@@ -2551,7 +2353,7 @@ export default function PortalPage({
                     </div>
                     <button
                       onClick={() => setShowAddShift(true)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
+                      className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Tambah Shift
@@ -2637,74 +2439,303 @@ export default function PortalPage({
                       </div>
                     ))}
                   </div>
+                </div>
 
-                  {/* Daftar Tanggal Merah */}
-                  <div className="border-t border-[#E2E8F0] pt-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <CalendarOff className="h-4 w-4 text-rose-600" />
-                      <h3 className="text-xs font-bold text-[#0F172A]">
-                        Daftar Tanggal Merah & Hari Libur
-                      </h3>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {holidays.map((h) => (
-                        <span
-                          key={h.date}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800"
+                {/* Daftar Tanggal Merah */}
+                <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-5">
+                  <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
+                    <CalendarOff className="h-4 w-4 text-rose-600" />
+                    <h2 className="text-sm font-bold text-[#0F172A]">
+                      Tanggal Merah &amp; Hari Libur
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {holidays.map((h) => (
+                      <span
+                        key={h.date}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800"
+                      >
+                        <span className="font-mono-num">{h.date}</span>
+                        <span>• {h.name}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await fetch(`/api/holidays/${h.date}`, { method: 'DELETE' });
+                            showToast(`Tanggal merah ${h.date} dihapus`);
+                            void refreshHolidays();
+                          }}
+                          className="text-rose-500 hover:text-rose-800"
+                          title="Hapus"
                         >
-                          <span className="font-mono-num">{h.date}</span>
-                          <span>• {h.name}</span>
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="space-y-2.5 border-t border-slate-100 pt-3">
+                    <CustomDatePicker
+                      value={newHoliday.date}
+                      onChange={(val) => setNewHoliday({ ...newHoliday, date: val })}
+                      placeholder="Pilih tanggal libur"
+                      className="w-full"
+                    />
+                    <input
+                      placeholder="Nama hari libur (mis. Libur Nasional)"
+                      value={newHoliday.name}
+                      onChange={(e) => setNewHoliday({ ...newHoliday, name: e.target.value })}
+                      className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#1C1917]"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!newHoliday.date || !newHoliday.name.trim()) return;
+                        await fetch('/api/holidays', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(newHoliday),
+                        });
+                        setNewHoliday({ date: '', name: '' });
+                        showToast('Tanggal merah ditambahkan');
+                        void refreshHolidays();
+                      }}
+                      className="w-full rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    >
+                      + Tambah Hari Libur
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {/* LOKASI & RADIUS GPS */}
+            {tab === 'locations' && (
+              <motion.div
+                key="locations"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-[#2563EB]" />
+                    <h2 className="text-sm font-bold text-[#0F172A]">
+                      Tempat &amp; Radius Absensi GPS
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocForm({
+                        name: '',
+                        address: '',
+                        lat: String(locations[0]?.lat ?? -6.2297),
+                        lng: String(locations[0]?.lng ?? 106.8295),
+                        radius_meters: 150,
+                      });
+                      setMapsQuery('');
+                      setShowLocModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Lokasi
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {locations.map((loc) => (
+                    <div
+                      key={loc.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl bg-[#F8FAFC] px-4 py-3.5 text-xs ring-1 ring-[#E2E8F0]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#1C1917]">{loc.name}</div>
+                        <div className="font-mono-num mt-0.5 text-[11px] text-[#78716C]">
+                          {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} • Radius{' '}
+                          <b className="text-[#2563EB]">{loc.radius_meters}m</b>
+                        </div>
+                        {loc.address && (
+                          <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                            {loc.address}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLocForm({
+                              id: loc.id,
+                              name: loc.name,
+                              address: loc.address || '',
+                              lat: String(loc.lat),
+                              lng: String(loc.lng),
+                              radius_meters: loc.radius_meters,
+                            });
+                            setMapsQuery('');
+                            setShowLocModal(true);
+                          }}
+                          className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E] hover:bg-slate-50"
+                          title="Edit Lokasi"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        {loc.id !== 1 && (
                           <button
                             type="button"
                             onClick={async () => {
-                              await fetch(`/api/holidays/${h.date}`, { method: 'DELETE' });
-                              showToast(`Tanggal merah ${h.date} dihapus`);
-                              void refreshHolidays();
+                              await fetch(`/api/locations/${loc.id}`, { method: 'DELETE' });
+                              showToast(`Lokasi ${loc.name} dihapus`);
+                              void refreshLocations();
+                              void refreshEmps();
                             }}
-                            className="text-rose-500 hover:text-rose-800"
-                            title="Hapus"
+                            className="rounded-xl border border-rose-200 bg-rose-50 p-2 text-rose-600 hover:bg-rose-100"
+                            title="Hapus Lokasi"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        </span>
-                      ))}
+                        )}
+                      </div>
                     </div>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <CustomDatePicker
-                        value={newHoliday.date}
-                        onChange={(val) => setNewHoliday({ ...newHoliday, date: val })}
-                        placeholder="Pilih tanggal"
-                        className="w-36"
-                      />
+                  ))}
+                </div>
+              </motion.div>
+            )}
+
+            {/* PENGATURAN UMUM, SUARA, & SUPER ADMIN */}
+            {tab === 'settings' && (
+              <motion.div
+                key="settings"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+              >
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-6"
+                >
+                  <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
+                    <Settings className="h-4 w-4 text-[#2563EB]" />
+                    <h2 className="text-sm font-bold text-[#0F172A]">
+                      Kebijakan Absensi &amp; Identitas Kantor
+                    </h2>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-semibold text-[#57534E]">Nama Perusahaan</label>
                       <input
-                        placeholder="Nama hari libur (mis. Libur Nasional)"
-                        value={newHoliday.name}
-                        onChange={(e) => setNewHoliday({ ...newHoliday, name: e.target.value })}
-                        className="min-w-[180px] flex-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#1C1917]"
+                        value={settingsDraft.company_name ?? settings?.company_name ?? ''}
+                        onChange={(e) =>
+                          setSettingsDraft((s) => ({ ...s, company_name: e.target.value }))
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
                       />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!newHoliday.date || !newHoliday.name.trim()) return;
-                          await fetch('/api/holidays', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(newHoliday),
-                          });
-                          setNewHoliday({ date: '', name: '' });
-                          showToast('Tanggal merah ditambahkan');
-                          void refreshHolidays();
-                        }}
-                        className="rounded-xl bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        + Tambah Libur
-                      </button>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#57534E]">Lokasi Terminal</label>
+                      <input
+                        value={settingsDraft.office_name ?? settings?.office_name ?? ''}
+                        onChange={(e) =>
+                          setSettingsDraft((s) => ({ ...s, office_name: e.target.value }))
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+                        <div>
+                          <div className="text-xs font-bold text-[#0F172A]">
+                            Kunci Jam Pulang Sesuai Shift Karyawan
+                          </div>
+                          <div className="text-[11px] text-[#78716C]">
+                            Scan pulang mengikuti jam selesai shift masing-masing karyawan.
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={(settingsDraft.lock_checkout_to_shift ?? settings?.lock_checkout_to_shift ?? 'true') !== 'false'}
+                          onChange={(e) =>
+                            setSettingsDraft((s) => ({
+                              ...s,
+                              lock_checkout_to_shift: e.target.checked ? 'true' : 'false',
+                            }))
+                          }
+                          className="h-4 w-4 accent-blue-600"
+                        />
+                      </label>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-xs font-semibold text-[#57534E]">
+                        Jeda Minimal Scan Masuk ke Pulang (menit)
+                      </label>
+                      <input
+                        type="number"
+                        value={settingsDraft.min_scan_gap_minutes ?? settings?.min_scan_gap_minutes ?? '30'}
+                        onChange={(e) =>
+                          setSettingsDraft((s) => ({ ...s, min_scan_gap_minutes: e.target.value }))
+                        }
+                        className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-xs font-semibold text-[#57534E]">
+                        Standar Hari Kerja Kantor
+                      </label>
+                      <div className="mt-1.5 grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            { val: '5', title: '5 Hari Kerja', sub: 'Senin – Jumat' },
+                            { val: '6', title: '6 Hari Kerja', sub: 'Senin – Sabtu' },
+                          ] as const
+                        ).map((opt) => {
+                          const cur =
+                            settingsDraft.work_days_per_week ??
+                            settings?.work_days_per_week ??
+                            '5';
+                          const active = cur === opt.val;
+                          return (
+                            <button
+                              key={opt.val}
+                              type="button"
+                              onClick={() =>
+                                setSettingsDraft((s) => ({ ...s, work_days_per_week: opt.val }))
+                              }
+                              className={`rounded-xl border px-3 py-2 text-left transition ${
+                                active
+                                  ? 'border-blue-600 bg-blue-600 text-white'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
+                              }`}
+                            >
+                              <div className="text-xs font-bold">{opt.title}</div>
+                              <div
+                                className={`text-[10px] ${
+                                  active ? 'text-white/80' : 'text-[#78716C]'
+                                }`}
+                              >
+                                {opt.sub}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    Simpan Pengaturan
+                  </button>
+                </form>
+
+                <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-6">
                   <VoiceSettingsCard onToast={showToast} />
 
-                  {/* Khusus Super Admin: Backup Database, Toggle Testing, & Pembaruan Sistem */}
+                  {/* Khusus Super Admin: Backup Database & Pembaruan Sistem */}
                   {isSuperAdmin && (
                     <>
                       <div className="border-t border-[#E2E8F0] pt-4">
@@ -2713,156 +2744,141 @@ export default function PortalPage({
                             <Database className="h-4 w-4 text-[#2563EB]" />
                             <div>
                               <h3 className="text-xs font-bold text-[#0F172A]">
-                                Backup Database &amp; Alat Pengembang
+                                Backup Database SQLite
                               </h3>
                               <p className="text-[10px] text-[#78716C]">
-                                Unduh snapshot SQLite (.db) atau tampilkan menu Testing sementara
+                                Unduh salinan lengkap data absensi &amp; biometrik wajah (.db)
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleDownloadBackup()}
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B]"
+                          >
+                            <Download className="h-3.5 w-3.5 text-[#3B82F6]" />
+                            Backup Database (.db)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-[#E2E8F0] pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <GitBranch className="h-4 w-4 text-[#2563EB]" />
+                            <div>
+                              <h3 className="text-xs font-bold text-[#0F172A]">
+                                Pembaruan Sistem &amp; Auto-Sync GitHub
+                              </h3>
+                              <p className="text-[10px] text-[#78716C]">
+                                Tarik commit, rebuild, &amp; restart otomatis Docker saat ada perubahan
                               </p>
                             </div>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A]">
+                              <input
+                                type="checkbox"
+                                checked={(settingsDraft.auto_update_enabled ?? settings?.auto_update_enabled ?? 'true') === 'true'}
+                                onChange={async (e) => {
+                                  const val = e.target.checked ? 'true' : 'false';
+                                  setSettingsDraft((s) => ({ ...s, auto_update_enabled: val }));
+                                  await fetch('/api/settings', {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ auto_update_enabled: val }),
+                                  });
+                                  showToast(
+                                    e.target.checked
+                                      ? 'Auto-update otomatis GitHub (tiap 2 mnt) aktif'
+                                      : 'Auto-update otomatis dimatikan'
+                                  );
+                                  void refreshSettings();
+                                }}
+                                className="h-3.5 w-3.5 accent-[#2563EB]"
+                              />
+                              Auto-Sync (2m)
+                            </label>
                             <button
                               type="button"
-                              onClick={() => void handleDownloadBackup()}
-                              className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B]"
+                              disabled={checkingUpdate || runningUpdate}
+                              onClick={() => void fetchSystemUpdateStatus(true)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
                             >
-                              <Download className="h-3.5 w-3.5 text-[#2563EB]" />
-                              Backup Database (.db)
+                              <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                              Cek Update
                             </button>
                             <button
                               type="button"
-                              onClick={() => setShowTestingTab((v) => !v)}
-                              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
-                                showTestingTab
-                                  ? 'border-[#2563EB] bg-amber-50 text-[#1E40AF]'
-                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                              }`}
+                              disabled={runningUpdate}
+                              onClick={() => void handleRunSystemUpdate()}
+                              className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 disabled:opacity-60"
                             >
-                              <Wrench className="h-3 w-3" />
-                              {showTestingTab ? 'Sembunyikan Testing' : 'Tampilkan Menu Testing'}
+                              {runningUpdate ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CloudDownload className="h-3.5 w-3.5" />
+                              )}
+                              {runningUpdate ? 'Mengupdate...' : 'Update Sistem'}
                             </button>
                           </div>
                         </div>
-                      </div>
 
-                      {/* Pembaruan Sistem via GitHub */}
-                  <div className="border-t border-[#E2E8F0] pt-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <GitBranch className="h-4 w-4 text-[#2563EB]" />
-                        <div>
-                          <h3 className="text-xs font-bold text-[#0F172A]">
-                            Pembaruan Sistem &amp; Auto-Sync GitHub
-                          </h3>
-                          <p className="text-[10px] text-[#78716C]">
-                            Tarik commit, rebuild, &amp; restart otomatis Docker saat ada perubahan
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A]">
-                          <input
-                            type="checkbox"
-                            checked={(settingsDraft.auto_update_enabled ?? settings?.auto_update_enabled ?? 'true') === 'true'}
-                            onChange={async (e) => {
-                              const val = e.target.checked ? 'true' : 'false';
-                              setSettingsDraft((s) => ({ ...s, auto_update_enabled: val }));
-                              await fetch('/api/settings', {
-                                method: 'PATCH',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ auto_update_enabled: val }),
-                              });
-                              showToast(
-                                e.target.checked
-                                  ? 'Auto-update otomatis GitHub (tiap 2 mnt) aktif'
-                                  : 'Auto-update otomatis dimatikan'
-                              );
-                              void refreshSettings();
-                            }}
-                            className="h-3.5 w-3.5 accent-[#2563EB]"
-                          />
-                          Auto-Sync (2m)
-                        </label>
-                        <button
-                          type="button"
-                          disabled={checkingUpdate || runningUpdate}
-                          onClick={() => void fetchSystemUpdateStatus(true)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
-                        >
-                          <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                          Cek Update
-                        </button>
-                        <button
-                          type="button"
-                          disabled={runningUpdate}
-                          onClick={() => void handleRunSystemUpdate()}
-                          className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
-                        >
-                          {runningUpdate ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563EB]" />
-                          ) : (
-                            <CloudDownload className="h-3.5 w-3.5 text-[#2563EB]" />
-                          )}
-                          {runningUpdate ? 'Mengupdate...' : 'Update Sistem'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {updateStatus && (
-                      <div className="mt-2.5 rounded-2xl bg-[#F8FAFC] p-3 text-[11px] ring-1 ring-[#E2E8F0]">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#1C1917]">
-                            Versi Saat Ini:{' '}
-                            <code className="font-mono-num rounded bg-white px-1.5 py-0.5 font-bold text-[#2563EB] ring-1 ring-[#E2E8F0]">
-                              {updateStatus.branch || 'main'} @ {updateStatus.commit || '-'}
-                            </code>
-                          </span>
-                          {updateStatus.updatesAvailableCount ? (
-                            <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-white">
-                              {updateStatus.updatesAvailableCount} update tersedia
-                            </span>
-                          ) : null}
-                        </div>
-                        {updateStatus.message && (
-                          <div className="mt-1 truncate text-[10px] text-[#78716C]">
-                            Commit terakhir: {updateStatus.message}
+                        {updateStatus && (
+                          <div className="mt-2.5 rounded-2xl bg-[#F8FAFC] p-3 text-[11px] ring-1 ring-[#E2E8F0]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#1C1917]">
+                                Versi Saat Ini:{' '}
+                                <code className="font-mono-num rounded bg-white px-1.5 py-0.5 font-bold text-[#2563EB] ring-1 ring-[#E2E8F0]">
+                                  {updateStatus.branch || 'main'} @ {updateStatus.commit || '-'}
+                                </code>
+                              </span>
+                              {updateStatus.updatesAvailableCount ? (
+                                <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-white">
+                                  {updateStatus.updatesAvailableCount} update tersedia
+                                </span>
+                              ) : null}
+                            </div>
+                            {updateStatus.message && (
+                              <div className="mt-1 truncate text-[10px] text-[#78716C]">
+                                Commit terakhir: {updateStatus.message}
+                              </div>
+                            )}
+                            {updateStatus.pendingCommits && updateStatus.pendingCommits.length > 0 && (
+                              <div className="mt-2 space-y-1 border-t border-[#E2E8F0] pt-2">
+                                {updateStatus.pendingCommits.map((c) => (
+                                  <div key={c.hash} className="font-mono-num text-[10px] text-[#0F172A]">
+                                    • <b>{c.hash}</b>: {c.message}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
-                        {updateStatus.pendingCommits && updateStatus.pendingCommits.length > 0 && (
-                          <div className="mt-2 space-y-1 border-t border-[#E2E8F0] pt-2">
-                            {updateStatus.pendingCommits.map((c) => (
-                              <div key={c.hash} className="font-mono-num text-[10px] text-[#0F172A]">
-                                • <b>{c.hash}</b>: {c.message}
+
+                        {updateError && (
+                          <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+                            {updateError}
+                          </div>
+                        )}
+
+                        {updateLogs.length > 0 && (
+                          <div className="mt-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] font-medium text-emerald-900">
+                            {updateLogs.map((line, i) => (
+                              <div key={i} className="font-mono-num">
+                                ✓ {line}
                               </div>
                             ))}
                           </div>
                         )}
                       </div>
-                    )}
-
-                    {updateError && (
-                      <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
-                        {updateError}
-                      </div>
-                    )}
-
-                    {updateLogs.length > 0 && (
-                      <div className="mt-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] font-medium text-emerald-900">
-                        {updateLogs.map((line, i) => (
-                          <div key={i} className="font-mono-num">
-                            ✓ {line}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
                     </>
                   )}
                 </div>
               </motion.div>
             )}
 
-            {/* TESTING (SEMENTARA) */}
+            {/* KHUSUS SUPER ADMIN: HAPUS & ATUR DATA ABSEN (TESTING) */}
             {tab === 'testing' && isSuperAdmin && (
               <motion.div
                 key="testing"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, X } from 'lucide-react';
 
 export interface SelectOption {
   value: string;
@@ -495,6 +495,115 @@ export function CustomMonthPicker({ value, onChange, className = '' }: CustomMon
                     );
                   })}
                 </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+export interface RowActionItem {
+  label: string;
+  icon: typeof MoreVertical;
+  onClick: () => void;
+  danger?: boolean;
+}
+
+export function RowActionMenu({ items }: { items: RowActionItem[] }) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, flipUp: false });
+
+  useEffect(() => {
+    if (!open) return;
+    if (btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - r.bottom;
+      const flipUp = spaceBelow < 160 && r.top > spaceBelow;
+      setPos({
+        top: flipUp ? r.top - 6 : r.bottom + 6,
+        left: Math.max(8, r.right - 168),
+        flipUp,
+      });
+    }
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onScroll = () => setOpen(false);
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative inline-block">
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Menu Aksi"
+        className={`flex h-8 w-8 items-center justify-center rounded-xl border transition ${
+          open
+            ? 'border-blue-300 bg-blue-50 text-blue-600'
+            : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800'
+        }`}
+      >
+        <MoreVertical className="h-4 w-4" />
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={menuRef}
+                initial={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.96 }}
+                transition={{ duration: 0.13 }}
+                style={{
+                  position: 'fixed',
+                  top: pos.flipUp ? undefined : pos.top,
+                  bottom: pos.flipUp ? window.innerHeight - pos.top : undefined,
+                  left: pos.left,
+                  width: 168,
+                }}
+                className="z-[9999] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
+              >
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        item.onClick();
+                      }}
+                      className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                        item.danger
+                          ? 'text-rose-600 hover:bg-rose-50'
+                          : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                      }`}
+                    >
+                      <Icon className={`h-3.5 w-3.5 ${item.danger ? 'text-rose-500' : 'text-blue-600'}`} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </motion.div>
             )}
           </AnimatePresence>,

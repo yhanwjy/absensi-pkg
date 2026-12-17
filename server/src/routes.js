@@ -1335,7 +1335,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/attendance/:id', requireHrAdmin, (req, res) => {
+  router.delete('/attendance/:id', requireSuperAdmin, (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Data absensi tidak ditemukan' });
