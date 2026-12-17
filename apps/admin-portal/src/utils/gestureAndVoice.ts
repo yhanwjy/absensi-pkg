@@ -134,3 +134,138 @@ export function speakIndonesianPrompt(text: string) {
     // Speech synthesis unavailable or blocked
   }
 }
+
+let sharedAudioCtx: AudioContext | null = null;
+const decodedAudioCache = new Map<string, AudioBuffer>();
+let activeStopPlayback: (() => void) | null = null;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new Ctx();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    void sharedAudioCtx.resume().catch(() => undefined);
+  }
+  return sharedAudioCtx;
+}
+
+async function loadAudioBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer> {
+  const cached = decodedAudioCache.get(url);
+  if (cached) return cached;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const arr = await res.arrayBuffer();
+  const decoded = await ctx.decodeAudioData(arr);
+  decodedAudioCache.set(url, decoded);
+  return decoded;
+}
+
+export async function playVoiceClipUrls(
+  clipUrls: string[],
+  mode: 'clip' | 'stitch' = 'clip'
+): Promise<boolean> {
+  if (!clipUrls || clipUrls.length === 0) return false;
+  if (activeStopPlayback) {
+    activeStopPlayback();
+    activeStopPlayback = null;
+  }
+
+  // Fast single-clip path using HTMLAudioElement as well or AudioContext
+  const ctx = getAudioContext();
+  if (!ctx) {
+    try {
+      const audio = new Audio(clipUrls[0]);
+      activeStopPlayback = () => {
+        audio.pause();
+        audio.currentTime = 0;
+      };
+      await audio.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  try {
+    const buffers = await Promise.all(clipUrls.map((u) => loadAudioBuffer(ctx, u)));
+    const sources: AudioBufferSourceNode[] = [];
+    let cursor = ctx.currentTime + 0.02;
+    const overlapSec = mode === 'stitch' ? 0.028 : 0;
+
+    buffers.forEach((buf, idx) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      const startAt = idx === 0 ? cursor : Math.max(ctx.currentTime + 0.02, cursor - overlapSec);
+      src.start(startAt);
+      cursor = startAt + buf.duration;
+      sources.push(src);
+    });
+
+    activeStopPlayback = () => {
+      for (const s of sources) {
+        try {
+          s.stop();
+        } catch {
+          // ignore already stopped
+        }
+      }
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type TerminalVoiceAction =
+  | 'greeting'
+  | 'ack_in_early'
+  | 'ack_in_ontime'
+  | 'ack_in_late'
+  | 'ack_out'
+  | 'already_in'
+  | 'already_done';
+
+export async function speakTerminalVoice(opts: {
+  employeeId?: number;
+  nik?: string;
+  name?: string;
+  gender?: 'L' | 'P';
+  actionType: TerminalVoiceAction;
+  fallbackText: string;
+}) {
+  try {
+    const res = await fetch('/api/voice/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        employeeId: opts.employeeId,
+        nik: opts.nik,
+        name: opts.name,
+        gender: opts.gender || 'L',
+        actionType: opts.actionType,
+      }),
+    });
+    if (res.ok) {
+      const plan = await res.json();
+      if ((plan.mode === 'clip' || plan.mode === 'stitch') && Array.isArray(plan.clipUrls)) {
+        const played = await playVoiceClipUrls(plan.clipUrls, plan.mode);
+        if (played) return;
+      }
+      if (plan.text) {
+        speakIndonesianPrompt(plan.text);
+        return;
+      }
+    }
+  } catch {
+    // ignore network errors & fallback cleanly
+  }
+  if (opts.fallbackText) {
+    speakIndonesianPrompt(opts.fallbackText);
+  }
+}

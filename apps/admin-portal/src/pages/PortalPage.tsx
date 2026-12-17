@@ -53,6 +53,7 @@ import { BrandMark } from '../components/BrandMark';
 import { RingMetric } from '../components/RingMetric';
 import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
+import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
 import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
@@ -2465,6 +2466,8 @@ export default function PortalPage({
                       </button>
                     </div>
                   </div>
+
+                  <VoiceSettingsCard onToast={showToast} />
 
                   {/* Pembaruan Sistem via GitHub */}
                   <div className="border-t border-[#EFECE4] pt-4">

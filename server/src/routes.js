@@ -1,10 +1,19 @@
 import express from 'express';
+import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import { hotCache, cachedJson } from './cache.js';
+import {
+  voiceManager,
+  parseGeminiKeys,
+  maskApiKey,
+  getClipFilePath,
+  hasCachedClip,
+  VOICE_CHARACTERS,
+} from './voiceEngine.js';
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -262,12 +271,19 @@ function calcDaysInclusive(startStr, endStr, workDaysMask = '1,2,3,4,5', holiday
   return Math.max(1, count);
 }
 
+function getRawSetting(key, fallback = '') {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
 function getSettingsMap() {
   const cached = hotCache.get('settings:map');
   if (cached) return cached.value;
   const rows = db.prepare('SELECT key, value FROM settings').all();
   const map = {};
   for (const r of rows) map[r.key] = r.value;
+  map.gemini_tts_keys_count = String(parseGeminiKeys(map.gemini_tts_keys).length);
+  delete map.gemini_tts_keys;
   hotCache.set('settings:map', map, { ttlMs: 60000, tags: ['settings'] });
   return map;
 }
@@ -1358,6 +1374,12 @@ export function createApiRouter() {
 
       hotCache.invalidateTags(['employees', 'dashboard', 'bundle']);
       broadcastEvent('employee_updated', { action: 'CREATE', id: info.lastInsertRowid });
+      const newEmp = db.prepare('SELECT * FROM employees WHERE id = ?').get(info.lastInsertRowid);
+      const ttsKeys = parseGeminiKeys(getRawSetting('gemini_tts_keys'));
+      if (newEmp && ttsKeys.length > 0) {
+        const charMode = getRawSetting('voice_character_mode', 'cross');
+        void voiceManager.ensureEmployeeVoiceCached(newEmp, charMode, ttsKeys);
+      }
       res.status(201).json({ ok: true, id: info.lastInsertRowid });
     } catch {
       res.status(409).json({ error: 'NIK atau Email sudah terdaftar' });
@@ -2078,6 +2100,201 @@ export function createApiRouter() {
     } finally {
       updateInProgress = false;
     }
+  });
+
+  // --- Sundanese Voice Engine (Gemini TTS Multi-Key Failover + Local WAV Cache) ---
+  router.get('/voice/status', (_req, res) => {
+    const employees = db
+      .prepare("SELECT id, nik, name, gender FROM employees WHERE status = 'active' ORDER BY id ASC")
+      .all();
+    const rawKeys = getRawSetting('gemini_tts_keys');
+    const keys = parseGeminiKeys(rawKeys);
+    const characterMode = getRawSetting('voice_character_mode', 'cross');
+    const engineMode = getRawSetting('voice_engine_mode', 'gemini_sunda');
+    const summary = voiceManager.getCacheSummary(employees, characterMode);
+    res.json({
+      ...summary,
+      engineMode,
+      characterMode,
+      keyCount: keys.length,
+      maskedKeys: keys.map((k, idx) => ({ index: idx + 1, masked: maskApiKey(k) })),
+      characters: Object.values(VOICE_CHARACTERS).map(({ id, label, voiceName }) => ({
+        id,
+        label,
+        voiceName,
+      })),
+    });
+  });
+
+  router.post('/voice/config', (req, res) => {
+    const { apiKeys, appendKeys, characterMode, engineMode } = req.body || {};
+    const upsert = db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+    );
+
+    if (typeof apiKeys === 'string') {
+      const normalized = parseGeminiKeys(apiKeys).join('\n');
+      upsert.run('gemini_tts_keys', normalized);
+    } else if (typeof appendKeys === 'string' && appendKeys.trim()) {
+      const merged = parseGeminiKeys(`${getRawSetting('gemini_tts_keys')}\n${appendKeys}`).join('\n');
+      upsert.run('gemini_tts_keys', merged);
+    }
+
+    if (characterMode && ['cross', 'kabayan', 'iteung'].includes(characterMode)) {
+      upsert.run('voice_character_mode', characterMode);
+    }
+    if (engineMode && ['gemini_sunda', 'browser_tts'].includes(engineMode)) {
+      upsert.run('voice_engine_mode', engineMode);
+    }
+
+    hotCache.invalidateTags(['settings', 'bundle']);
+    broadcastEvent('settings_updated', { voiceUpdated: true });
+    const keys = parseGeminiKeys(getRawSetting('gemini_tts_keys'));
+    res.json({
+      ok: true,
+      keyCount: keys.length,
+      maskedKeys: keys.map((k, idx) => ({ index: idx + 1, masked: maskApiKey(k) })),
+      characterMode: getRawSetting('voice_character_mode', 'cross'),
+      engineMode: getRawSetting('voice_engine_mode', 'gemini_sunda'),
+    });
+  });
+
+  router.post('/voice/generate', async (req, res) => {
+    const { pack = 'core', force = false, apiKeys, characterMode } = req.body || {};
+    const upsert = db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+    );
+    if (typeof apiKeys === 'string' && apiKeys.trim()) {
+      upsert.run('gemini_tts_keys', parseGeminiKeys(apiKeys).join('\n'));
+      hotCache.invalidateTags(['settings', 'bundle']);
+    }
+    if (characterMode && ['cross', 'kabayan', 'iteung'].includes(characterMode)) {
+      upsert.run('voice_character_mode', characterMode);
+      hotCache.invalidateTags(['settings', 'bundle']);
+    }
+
+    const keys = parseGeminiKeys(getRawSetting('gemini_tts_keys'));
+    const charMode = getRawSetting('voice_character_mode', 'cross');
+    const employees = db
+      .prepare("SELECT id, nik, name, gender FROM employees WHERE status = 'active' ORDER BY id ASC")
+      .all();
+
+    const started = await voiceManager.startBatch({
+      pack,
+      keys,
+      employees,
+      characterMode: charMode,
+      force: Boolean(force),
+      onProgress: (job) => {
+        broadcastEvent('voice_progress', {
+          running: job.running,
+          done: job.done,
+          total: job.total,
+          generated: job.generated,
+          failed: job.failed,
+        });
+      },
+    });
+
+    if (!started.started) {
+      return res.status(400).json({ error: started.error || 'Gagal memulai generate suara.' });
+    }
+    return res.status(202).json({ ok: true, ...started });
+  });
+
+  router.post('/voice/test', async (req, res) => {
+    const { charId = 'kabayan', text, apiKeys } = req.body || {};
+    if (typeof apiKeys === 'string' && apiKeys.trim()) {
+      db.prepare(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+      ).run('gemini_tts_keys', parseGeminiKeys(apiKeys).join('\n'));
+      hotCache.invalidateTags(['settings', 'bundle']);
+    }
+    const keys = parseGeminiKeys(getRawSetting('gemini_tts_keys'));
+    const sampleText =
+      String(text || '').trim() ||
+      (charId === 'iteung'
+        ? 'Sampurasun Kang! Mangga jempolna atuh, absen enjing-enjing supados lancar sadayana.'
+        : 'Wilujeng sumping Teh! Mangga dua ramona atuh, sumanget damel dinten ieu nya!');
+
+    const result = await voiceManager.ensureDynamicSentence({
+      text: sampleText,
+      charId: charId === 'iteung' ? 'iteung' : 'kabayan',
+      keys,
+    });
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+    return res.json({
+      ok: true,
+      clipId: result.clipId,
+      clipUrl: `/api/voice/clip/${result.clipId}`,
+      cached: result.cached,
+      text: sampleText,
+    });
+  });
+
+  router.post('/voice/resolve', (req, res) => {
+    const { employeeId, nik, name, gender = 'L', actionType = 'greeting' } = req.body || {};
+    const engineMode = getRawSetting('voice_engine_mode', 'gemini_sunda');
+    const characterMode = getRawSetting('voice_character_mode', 'cross');
+
+    let emp = null;
+    if (employeeId) {
+      emp = db.prepare('SELECT id, nik, name, gender FROM employees WHERE id = ?').get(Number(employeeId));
+    } else if (nik) {
+      emp = db.prepare('SELECT id, nik, name, gender FROM employees WHERE nik = ?').get(String(nik));
+    }
+
+    if (engineMode !== 'gemini_sunda') {
+      const firstName = String(emp?.name || name || '').trim().split(/\s+/)[0] || '';
+      const resolvedGender = emp?.gender || gender;
+      const fallbackText =
+        actionType === 'greeting'
+          ? resolvedGender === 'P'
+            ? `Halo Teh ${firstName}, dua ramona atuh!`
+            : `Halo Kang ${firstName}, jempolna atuh!`
+          : '';
+      return res.json({ mode: 'browser_tts', text: fallbackText });
+    }
+
+    const plan = voiceManager.resolvePlaybackPlan({
+      employee: emp,
+      gender,
+      name,
+      actionType,
+      characterMode,
+    });
+
+    // If employee greeting wasn't cached yet and API keys exist, generate in background for future scans
+    if (
+      actionType === 'greeting' &&
+      emp &&
+      plan.mode !== 'clip' &&
+      !voiceManager.job.running
+    ) {
+      const keys = parseGeminiKeys(getRawSetting('gemini_tts_keys'));
+      if (keys.length > 0) {
+        void voiceManager.ensureEmployeeVoiceCached(emp, characterMode, keys);
+      }
+    }
+
+    return res.json(plan);
+  });
+
+  router.get('/voice/clip/:clipId', (req, res) => {
+    const clipId = req.params.clipId;
+    if (!hasCachedClip(clipId)) {
+      return res.status(404).json({ error: 'Audio cache tidak ditemukan' });
+    }
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return fs.createReadStream(getClipFilePath(clipId)).pipe(res);
+  });
+
+  router.delete('/voice/cache', (_req, res) => {
+    const removed = voiceManager.clearCache();
+    res.json({ ok: true, removed });
   });
 
   return router;

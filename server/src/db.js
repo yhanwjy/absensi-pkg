@@ -219,6 +219,10 @@ function ensurePostSeedDefaults() {
 
   // Remove old default brand wording if still untouched
   db.prepare(`UPDATE settings SET value = 'PKG' WHERE key = 'company_name' AND value = 'PT Prima Karya Gemilang'`).run();
+
+  const upsertDefault = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+  upsertDefault.run('voice_engine_mode', 'gemini_sunda');
+  upsertDefault.run('voice_character_mode', 'cross');
 }
 
 function getLocalDateStr(offsetDays = 0) {

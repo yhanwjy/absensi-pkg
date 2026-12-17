@@ -44,7 +44,7 @@ import {
   type HandPose,
   detectHandPoseFromVideo,
   loadHandLandmarker,
-  speakIndonesianPrompt,
+  speakTerminalVoice,
 } from '../utils/gestureAndVoice';
 
 interface FeedbackBanner {
@@ -250,15 +250,29 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal }: Termina
         });
 
         if (soundOn) {
+          const empMatched = employees.find((e) => e.nik === rec?.nik);
+          const actionType =
+            data.action === 'IN'
+              ? isLate
+                ? 'ack_in_late'
+                : data.punctualityTier === 'EARLY'
+                  ? 'ack_in_early'
+                  : 'ack_in_ontime'
+              : 'ack_out';
           const actionSpoken =
             data.action === 'IN'
               ? isLate
                 ? `Absen masuk tercatat terlambat`
                 : 'Absen masuk berhasil'
               : 'Absen pulang berhasil';
-          speakIndonesianPrompt(
-            `${actionSpoken}, ${honorific} ${firstName}. ${spokenMotivation}`
-          );
+          void speakTerminalVoice({
+            employeeId: empMatched?.id,
+            nik: rec?.nik,
+            name: rec?.name,
+            gender: empMatched?.gender || (honorific === 'Mbak' ? 'P' : 'L'),
+            actionType,
+            fallbackText: `${actionSpoken}, ${honorific} ${firstName}. ${spokenMotivation}`,
+          });
         }
 
         void refreshDash();
@@ -474,9 +488,16 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal }: Termina
                         if (soundOn) {
                           const voiceText =
                             match.employee.gender === 'P'
-                              ? `Halo Mbak ${firstName}, dua jarinya dong`
-                              : `Halo Mas ${firstName}, jempolnya dong`;
-                          speakIndonesianPrompt(voiceText);
+                              ? `Halo Teh ${firstName}, dua ramona atuh`
+                              : `Halo Kang ${firstName}, jempolna atuh`;
+                          void speakTerminalVoice({
+                            employeeId: match.employee.id,
+                            nik: match.employee.nik,
+                            name: match.employee.name,
+                            gender: match.employee.gender,
+                            actionType: 'greeting',
+                            fallbackText: voiceText,
+                          });
                         }
                       } else {
                         setFaceHint(
