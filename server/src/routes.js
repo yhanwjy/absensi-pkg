@@ -2045,7 +2045,7 @@ export function createApiRouter() {
         );
 
         if (depsChanged) {
-          await runCmd('npm', ['install'], 180000);
+          await runCmd('npm', ['install', '--include=dev'], 180000);
           steps.push('npm install: dependensi diperbarui');
         }
         await runCmd('npm', ['run', 'build'], 180000);
