@@ -65,9 +65,9 @@ export default function LoginView({ onLogin }: LoginViewProps) {
           </svg>
           <div>
             <div className="text-sm font-extrabold tracking-tight text-[#1F1629]">
-              KaryaTime Mobile
+              PKG Mobile
             </div>
-            <div className="text-xs text-[#78716C]">PT Prima Karya Gemilang</div>
+            <div className="text-xs text-[#78716C]">PKG</div>
           </div>
         </div>
 

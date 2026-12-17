@@ -688,7 +688,7 @@ export default function App() {
                 >
                   <div className="rounded-3xl bg-[#1F1629] p-5 text-white">
                     <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-[#E26D2A]">
-                      <span>PT Prima Karya Gemilang</span>
+                      <span>PKG</span>
                       <span>Profil Karyawan</span>
                     </div>
 

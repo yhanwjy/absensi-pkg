@@ -1,10 +1,10 @@
-name: karya-time-absensi
+name: absensi-pkg
 services:
   absensi-pkg:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: karya-time-absensi
+    container_name: absensi-pkg
     restart: unless-stopped
     ports:
       - "4000:4000"
@@ -35,7 +35,7 @@ x-casaos:
   author: PKG
   category: Business
   description:
-    en_us: KaryaTime - Portal HR, Terminal Absensi Wajah, GPS + Foto, dan Aplikasi Mobile Karyawan
+    en_us: PKG - Portal HR, Terminal Absensi Wajah, GPS + Foto, dan Aplikasi Mobile Karyawan
   hostname: ""
   icon: https://raw.githubusercontent.com/yhanwjy/absensi-pkg/main/apps/mobile-karyawan/public/icon.svg
   index: /
@@ -44,4 +44,4 @@ x-casaos:
   tagline:
     en_us: Sistem Absensi Wajah & GPS + Portal HR
   title:
-    en_us: KaryaTime Absensi
+    en_us: PKG Absensi

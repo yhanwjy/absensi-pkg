@@ -147,6 +147,7 @@ export function initDatabase() {
 
   ensureMigrations();
   seedIfEmpty();
+  ensurePostSeedDefaults();
 }
 
 function ensureMigrations() {
@@ -193,11 +194,6 @@ function ensureMigrations() {
   if (!shiftCols.includes('holiday_work')) db.exec(`ALTER TABLE shifts ADD COLUMN holiday_work INTEGER NOT NULL DEFAULT 0`);
   if (!shiftCols.includes('rules_json')) db.exec(`ALTER TABLE shifts ADD COLUMN rules_json TEXT DEFAULT NULL`);
 
-  db.prepare(`
-    INSERT OR IGNORE INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, color)
-    VALUES ('Fleksibel 8 Jam', 'FLEX', '00:00', '23:59', 0, 1, 480, 5, '1,2,3,4,5', 0, '#E26D2A')
-  `).run();
-
   const upsertHoliday = db.prepare('INSERT OR IGNORE INTO holidays (date, name) VALUES (?, ?)');
   const seedHolidays = [
     ['2026-08-17', 'Hari Kemerdekaan RI'],
@@ -215,6 +211,16 @@ function ensureMigrations() {
   upsertSetting.run('work_days_per_week', '5');
 }
 
+function ensurePostSeedDefaults() {
+  db.prepare(`
+    INSERT OR IGNORE INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, color)
+    VALUES ('Fleksibel 8 Jam', 'FLEX', '00:00', '23:59', 0, 1, 480, 5, '1,2,3,4,5', 0, '#E26D2A')
+  `).run();
+
+  // Remove old default brand wording if still untouched
+  db.prepare(`UPDATE settings SET value = 'PKG' WHERE key = 'company_name' AND value = 'PT Prima Karya Gemilang'`).run();
+}
+
 function getLocalDateStr(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000);
   const year = d.getFullYear();
@@ -224,6 +230,19 @@ function getLocalDateStr(offsetDays = 0) {
 }
 
 function seedIfEmpty() {
+  // Self-heal if an earlier fresh boot hit the FLEX-before-REG foreign key crash
+  const totalShifts = db.prepare('SELECT COUNT(*) as count FROM shifts').get().count;
+  const totalEmps = db.prepare('SELECT COUNT(*) as count FROM employees').get().count;
+  const totalAtt = db.prepare('SELECT COUNT(*) as count FROM attendance').get().count;
+  const hasRegShift = db.prepare("SELECT 1 FROM shifts WHERE code = 'REG'").get();
+  if (!hasRegShift && (totalShifts > 0 || totalEmps > 0) && totalShifts <= 1 && totalEmps <= 2 && totalAtt === 0) {
+    db.exec('DELETE FROM employees; DELETE FROM shifts;');
+    const hasSeq = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'").get();
+    if (hasSeq) {
+      db.exec(`DELETE FROM sqlite_sequence WHERE name IN ('employees', 'shifts')`);
+    }
+  }
+
   const shiftCount = db.prepare('SELECT COUNT(*) as count FROM shifts').get().count;
   if (shiftCount === 0) {
     const insertShift = db.prepare(
@@ -237,7 +256,7 @@ function seedIfEmpty() {
   const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings').get().count;
   if (settingsCount <= 5) {
     const insertSetting = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
-    insertSetting.run('company_name', 'PT Prima Karya Gemilang');
+    insertSetting.run('company_name', 'PKG');
     insertSetting.run('office_name', 'Graha PKG, Jakarta Selatan');
     insertSetting.run('office_lat', '-6.2297');
     insertSetting.run('office_lng', '106.8295');

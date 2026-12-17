@@ -1709,7 +1709,7 @@ export function createApiRouter() {
     try {
       const r = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=id`,
-        { headers: { 'User-Agent': 'KaryaTimeAbsensi/1.0' } }
+        { headers: { 'User-Agent': 'PKGAbsensi/1.0' } }
       );
       if (!r.ok) return { name: '', address: '' };
       const j = await r.json();
@@ -1909,7 +1909,7 @@ export function createApiRouter() {
       if (results.length === 0) {
         const nomResp = await fetch(
           `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=id&limit=6&accept-language=id&q=${qEncoded}`,
-          { headers: { 'User-Agent': 'KaryaTimeAbsensi/1.0' } }
+          { headers: { 'User-Agent': 'PKGAbsensi/1.0' } }
         );
         if (nomResp.ok) {
           const list = await nomResp.json();

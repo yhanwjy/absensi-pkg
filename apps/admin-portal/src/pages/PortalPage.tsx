@@ -1066,10 +1066,10 @@ export default function PortalPage({
           <BrandMark className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
             <div className="truncate text-sm font-extrabold tracking-tight text-[#1F1629]">
-              KaryaTime HR
+              PKG HR
             </div>
             <div className="truncate text-[11px] font-medium text-[#78716C]">
-              {settings?.company_name || 'PT Prima Karya Gemilang'}
+              {settings?.company_name || 'PKG'}
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 {
-  "name": "PKG Pulse Karyawan",
-  "short_name": "PKG Absen",
+  "name": "PKG Absensi",
+  "short_name": "PKG",
   "description": "Aplikasi Absensi Karyawan Mobile Mode dengan Cache Ultra Cepat",
   "start_url": "./",
   "display": "standalone",
