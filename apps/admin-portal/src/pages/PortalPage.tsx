@@ -2059,16 +2059,16 @@ export default function PortalPage({
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[#78716C] whitespace-nowrap">
+                    <thead className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[#78716C]">
                       <tr>
-                        <th className="px-4 py-3.5 font-semibold">Karyawan</th>
-                        <th className="px-4 py-3.5 font-semibold">Departemen &amp; Jabatan</th>
-                        <th className="px-4 py-3.5 font-semibold">Shift &amp; Cuti</th>
-                        <th className="px-4 py-3.5 font-semibold">Metode &amp; Tempat Absen</th>
-                        <th className="px-4 py-3.5 font-semibold">Role Akses</th>
-                        <th className="px-4 py-3.5 font-semibold">Wajah</th>
-                        <th className="px-4 py-3.5 font-semibold">Admin Terminal</th>
-                        <th className="px-4 py-3.5 text-right font-semibold">Aksi</th>
+                        <th className="px-4 py-3 font-semibold">Karyawan</th>
+                        <th className="px-3 py-3 font-semibold">Departemen &amp; Jabatan</th>
+                        <th className="px-3 py-3 font-semibold">Shift &amp; Cuti</th>
+                        <th className="px-3 py-3 font-semibold">Metode Absen</th>
+                        <th className="px-3 py-3 font-semibold">Role Akses</th>
+                        <th className="px-3 py-3 font-semibold">Wajah</th>
+                        <th className="px-3 py-3 font-semibold">Admin Terminal</th>
+                        <th className="px-4 py-3 text-right font-semibold">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#EFECE4]">
@@ -2084,8 +2084,8 @@ export default function PortalPage({
                         })
                         .map((emp) => (
                           <tr key={emp.id} className="hover:bg-[#FAF9F6]">
-                            <td className="px-4 py-3.5">
-                              <div className="flex items-center gap-3">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2.5">
                                 <div className="relative shrink-0">
                                   {emp.face_photo ? (
                                     <img
@@ -2110,8 +2110,8 @@ export default function PortalPage({
                                     </span>
                                   )}
                                 </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 whitespace-nowrap font-bold text-[#1C1917]">
+                                <div>
+                                  <div className="flex items-center gap-1.5 font-bold text-[#1C1917]">
                                     <span>{emp.name}</span>
                                     {emp.face_enrolled && (
                                       <CheckCircle2
@@ -2120,20 +2120,20 @@ export default function PortalPage({
                                       />
                                     )}
                                   </div>
-                                  <div className="font-mono-num whitespace-nowrap text-[11px] text-[#78716C]">
+                                  <div className="font-mono-num text-[11px] text-[#78716C]">
                                     {emp.nik}{emp.email ? ` • ${emp.email}` : ''}
                                   </div>
                                 </div>
                               </div>
                             </td>
 
-                            <td className="px-4 py-3.5 whitespace-nowrap">
+                            <td className="px-3 py-3">
                               <div className="font-semibold text-[#1C1917]">{emp.role}</div>
                               <div className="text-[11px] text-[#78716C]">{emp.department}</div>
                             </td>
 
-                            <td className="px-4 py-3.5 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5 font-medium text-[#1C1917]">
+                            <td className="px-3 py-3">
+                              <div className="flex flex-wrap items-center gap-1 font-medium text-[#1C1917]">
                                 <span>{emp.shift_name}</span>
                                 {emp.is_flexible && (
                                   <span className="rounded bg-[#E26D2A]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#B85015]">
@@ -2152,8 +2152,8 @@ export default function PortalPage({
                               </div>
                             </td>
 
-                            <td className="px-4 py-3.5">
-                              <div className="w-[144px] space-y-1.5">
+                            <td className="px-3 py-3">
+                              <div className="w-[116px] space-y-1">
                                 <select
                                   value={emp.attendance_mode || 'TERMINAL_FACE'}
                                   onChange={(e) =>
@@ -2161,7 +2161,7 @@ export default function PortalPage({
                                       attendance_mode: e.target.value as AttendanceMode,
                                     })
                                   }
-                                  className={`h-8 w-full rounded-lg border px-2 text-[11px] font-bold ${
+                                  className={`w-full rounded-lg border px-2 py-1 text-[11px] font-bold ${
                                     emp.attendance_mode === 'MOBILE_GPS'
                                       ? 'border-sky-200 bg-sky-50 text-sky-900'
                                       : emp.attendance_mode === 'BOTH'
@@ -2169,9 +2169,9 @@ export default function PortalPage({
                                         : 'border-[#E6E1D6] bg-white text-[#1F1629]'
                                   }`}
                                 >
-                                  <option value="TERMINAL_FACE">Terminal Wajah</option>
-                                  <option value="MOBILE_GPS">GPS & Foto (HP)</option>
-                                  <option value="BOTH">Terminal + GPS HP</option>
+                                  <option value="TERMINAL_FACE">Terminal</option>
+                                  <option value="MOBILE_GPS">GPS HP</option>
+                                  <option value="BOTH">Terminal + HP</option>
                                 </select>
                                 {(emp.attendance_mode === 'MOBILE_GPS' ||
                                   emp.attendance_mode === 'BOTH') && (
@@ -2182,7 +2182,7 @@ export default function PortalPage({
                                         location_id: Number(e.target.value),
                                       })
                                     }
-                                    className="h-7 w-full rounded-lg border border-[#E6E1D6] bg-[#FAF9F6] px-2 text-[10px] font-semibold text-[#57534E]"
+                                    className="w-full rounded-lg border border-[#E6E1D6] bg-[#FAF9F6] px-2 py-0.5 text-[10px] font-semibold text-[#57534E]"
                                   >
                                     {locations.map((l) => (
                                       <option key={l.id} value={l.id}>
@@ -2194,7 +2194,7 @@ export default function PortalPage({
                               </div>
                             </td>
 
-                            <td className="px-4 py-3.5">
+                            <td className="px-3 py-3">
                               {isSuperAdmin && emp.nik !== 'A001' ? (
                                 <select
                                   value={emp.system_role || 'USER'}
@@ -2203,7 +2203,7 @@ export default function PortalPage({
                                       system_role: e.target.value as SystemRole,
                                     })
                                   }
-                                  className={`h-8 w-[124px] rounded-lg border px-2 text-[11px] font-bold ${
+                                  className={`w-[104px] rounded-lg border px-2 py-1 text-[11px] font-bold ${
                                     emp.system_role === 'SUPER_ADMIN'
                                       ? 'border-[#1F1629] bg-[#1F1629] text-white'
                                       : emp.system_role === 'HR_ADMIN'
@@ -2217,7 +2217,7 @@ export default function PortalPage({
                                 </select>
                               ) : (
                                 <span
-                                  className={`inline-flex h-8 w-[124px] items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                                  className={`inline-flex w-[104px] items-center justify-center whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-bold ${
                                     emp.system_role === 'SUPER_ADMIN'
                                       ? 'bg-[#1F1629] text-white'
                                       : emp.system_role === 'HR_ADMIN'
@@ -2234,21 +2234,21 @@ export default function PortalPage({
                               )}
                             </td>
 
-                            <td className="px-4 py-3.5 whitespace-nowrap">
+                            <td className="px-3 py-3 whitespace-nowrap">
                               {emp.face_enrolled ? (
-                                <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                                   Terdaftar
                                 </span>
                               ) : (
-                                <span className="inline-flex h-8 items-center rounded-lg bg-[#F5F3EE] px-2.5 text-[11px] font-semibold text-[#78716C]">
+                                <span className="inline-flex items-center rounded-full bg-[#F5F3EE] px-2 py-0.5 text-[10px] font-semibold text-[#78716C]">
                                   Belum Rekam
                                 </span>
                               )}
                             </td>
 
-                            <td className="px-4 py-3.5 whitespace-nowrap">
-                              <label className="inline-flex cursor-pointer items-center gap-2">
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              <label className="inline-flex cursor-pointer items-center gap-1.5">
                                 <input
                                   type="checkbox"
                                   checked={Boolean(emp.is_terminal_admin)}
@@ -2266,35 +2266,31 @@ export default function PortalPage({
                               </label>
                             </td>
 
-                            <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1.5">
+                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   onClick={() => setEnrollEmp(emp)}
-                                  className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F5F3EE] px-2.5 text-[11px] font-bold text-[#1F1629] hover:bg-[#EAE5DB]"
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#F5F3EE] px-2 py-1 text-[11px] font-bold text-[#1F1629] hover:bg-[#EAE5DB]"
                                 >
                                   <ScanFace className="h-3.5 w-3.5 text-[#E26D2A]" />
                                   {emp.face_enrolled ? 'Perbarui' : 'Daftar Wajah'}
                                 </button>
                                 <button
                                   onClick={() => setEditingEmp({ ...emp })}
-                                  className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E1D6] bg-white px-2.5 text-[11px] font-semibold text-[#57534E] hover:bg-[#FAF9F6]"
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E1D6] bg-white px-2 py-1 text-[11px] font-semibold text-[#57534E] hover:bg-[#FAF9F6]"
                                 >
                                   <Edit3 className="h-3 w-3" />
                                   Edit
                                 </button>
-                                {emp.nik !== 'A001' ? (
+                                {emp.nik !== 'A001' && (
                                   <button
                                     onClick={() => setDeletingEmp(emp)}
                                     title="Hapus Karyawan"
-                                    className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
                                   >
                                     <Trash2 className="h-3 w-3" />
                                     Hapus
                                   </button>
-                                ) : (
-                                  <span className="inline-flex h-8 w-[64px] items-center justify-center rounded-lg bg-[#FAF9F6] text-[10px] font-semibold text-[#A8A29E]">
-                                    Utama
-                                  </span>
                                 )}
                               </div>
                             </td>
