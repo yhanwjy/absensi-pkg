@@ -19,7 +19,7 @@ export interface ShiftRule {
   duration_minutes: number;
 }
 
-export type SystemRole = 'SUPER_ADMIN' | 'HR_ADMIN' | 'USER';
+export type SystemRole = 'SUPER_ADMIN' | 'HR_ADMIN' | 'ATASAN' | 'USER';
 
 export interface Employee {
   id: number;
@@ -148,6 +148,7 @@ export interface OvertimeLog {
   task_description: string;
   source: string;
   status: 'pending' | 'approved' | 'rejected';
+  submitted_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   created_at: string;
@@ -168,6 +169,7 @@ export interface LeaveRequest {
   reason: string;
   attachment_note?: string;
   status: 'pending' | 'approved' | 'rejected';
+  submitted_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   created_at: string;
@@ -183,6 +185,13 @@ export interface EmployeeBundle {
   today: string;
   todayRecord: AttendanceRecord | null;
   activeOvertime: OvertimeLog | null;
+  unclosedLock?: {
+    id: number;
+    date: string;
+    clock_in: string;
+    elapsed_minutes: number;
+    is_locked_20h: boolean;
+  } | null;
   history: AttendanceRecord[];
   overtimeLogs: OvertimeLog[];
   requests: LeaveRequest[];
@@ -215,6 +224,8 @@ export interface DashboardData {
     clockedOutCount: number;
     pendingRequests: number;
     pendingOvertime: number;
+    unclosedCount?: number;
+    overdueUnclosedCount?: number;
     faceEnrolledCount: number;
     attendanceRate: number;
   };
@@ -267,7 +278,15 @@ export interface AppSettings {
   qr_rotation_sec: string;
   lock_checkout_to_shift?: string;
   min_scan_gap_minutes: string;
-  work_days_per_week?: string;
   google_maps_api_key?: string;
   auto_update_enabled?: string;
+}
+
+export interface UnclosedAttendanceRecord extends AttendanceRecord {
+  start_time?: string;
+  end_time?: string;
+  elapsed_minutes: number;
+  is_locked_20h: boolean;
+  required_work_minutes: number;
+  overdue_hours: number;
 }

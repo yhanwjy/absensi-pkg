@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowUpRight,
   BarChart3,
   Calendar,
@@ -46,6 +47,7 @@ import {
   type Shift,
   type ShiftRule,
   type SystemRole,
+  type UnclosedAttendanceRecord,
   type WorkLocation,
   formatDurationMinutes,
   formatIndonesianDate,
@@ -68,6 +70,7 @@ import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
 type PortalTab =
   | 'overview'
   | 'attendance'
+  | 'unclosed'
   | 'monthly'
   | 'overtime'
   | 'employees'
@@ -257,10 +260,33 @@ export default function PortalPage({
     attUrl
   );
 
+  const { data: unclosedList = [], refresh: refreshUnclosed } = useFastQuery<UnclosedAttendanceRecord[]>(
+    'att:unclosed',
+    '/api/attendance/unclosed'
+  );
+  const [unclosedFilter, setUnclosedFilter] = useState<'ALL' | 'LOCKED_20H' | 'ACTIVE'>('ALL');
+  const [resolvingUnclosed, setResolvingUnclosed] = useState<UnclosedAttendanceRecord | null>(null);
+  const [resolveForm, setResolveForm] = useState({
+    clock_out: '17:30',
+    status: 'Hadir' as 'Hadir' | 'Terlambat',
+    notes: '',
+  });
+  const [resolveBusy, setResolveBusy] = useState(false);
+
   const { data: overtimeList = [], refresh: refreshOt } = useFastQuery<OvertimeLog[]>(
     'ot:all',
     '/api/overtime'
   );
+  const [showOtModal, setShowOtModal] = useState(false);
+  const [otBusy, setOtBusy] = useState(false);
+  const [otForm, setOtForm] = useState({
+    employee_id: '',
+    date: new Date().toISOString().slice(0, 10),
+    start_time: '17:30',
+    end_time: '19:30',
+    task_description: '',
+    status: 'approved' as 'approved' | 'pending',
+  });
 
   const { data: employees = [], refresh: refreshEmps } = useFastQuery<Employee[]>(
     'emp:all',
@@ -751,16 +777,88 @@ export default function PortalPage({
 
   const handleReviewOvertime = async (otId: number, status: 'approved' | 'rejected') => {
     setOptimisticData<OvertimeLog[]>('ot:all', (prev = []) =>
-      prev.map((o) => (o.id === otId ? { ...o, status, reviewed_by: 'HR Admin' } : o))
+      prev.map((o) => (o.id === otId ? { ...o, status, reviewed_by: currentUser.name || 'HR Admin' } : o))
     );
     await fetch(`/api/overtime/${otId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, reviewed_by: 'HR Admin' }),
+      body: JSON.stringify({ status, reviewed_by: currentUser.name || 'HR Admin' }),
     });
     showToast(status === 'approved' ? 'Lemburan disetujui' : 'Lemburan ditolak');
     void refreshOt();
+    void refreshAtt();
     void refreshDash();
+  };
+
+  const handleCreateOvertime = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otForm.employee_id || !otForm.task_description.trim()) {
+      showToast('Pilih karyawan dan isi uraian lembur');
+      return;
+    }
+    setOtBusy(true);
+    try {
+      const res = await fetch('/api/overtime', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employee_id: Number(otForm.employee_id),
+          date: otForm.date,
+          start_time: otForm.start_time,
+          end_time: otForm.end_time,
+          task_description: otForm.task_description.trim(),
+          status: otForm.status,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Gagal menyimpan data lembur');
+        return;
+      }
+      setShowOtModal(false);
+      setOtForm((f) => ({ ...f, task_description: '' }));
+      showToast('Data lemburan berhasil dicatat');
+      void refreshOt();
+      void refreshAtt();
+      void refreshDash();
+    } finally {
+      setOtBusy(false);
+    }
+  };
+
+  const handleDeleteOvertime = async (otId: number) => {
+    const res = await fetch(`/api/overtime/${otId}`, { method: 'DELETE' });
+    if (res.ok) {
+      showToast('Data lemburan dihapus');
+      void refreshOt();
+      void refreshAtt();
+      void refreshDash();
+    }
+  };
+
+  const handleResolveUnclosed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolvingUnclosed) return;
+    setResolveBusy(true);
+    try {
+      const res = await fetch(`/api/attendance/${resolvingUnclosed.id}/resolve-unclosed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(resolveForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Gagal mengonfirmasi jam pulang');
+        return;
+      }
+      showToast(`Jam pulang ${resolvingUnclosed.name} dikonfirmasi & akses absen dibuka`);
+      setResolvingUnclosed(null);
+      void refreshUnclosed();
+      void refreshAtt();
+      void refreshDash();
+    } finally {
+      setResolveBusy(false);
+    }
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -1153,6 +1251,12 @@ export default function PortalPage({
   }> = [
     { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional HR' },
     { id: 'attendance', label: 'Masa & Data Absen', icon: Calendar },
+    {
+      id: 'unclosed',
+      label: 'Belum Absen Pulang',
+      icon: AlertTriangle,
+      badge: dashboard?.kpi.overdueUnclosedCount || unclosedList.filter((u) => u.is_locked_20h).length || 0,
+    },
     { id: 'monthly', label: 'Rekap Bulanan', icon: BarChart3 },
     { id: 'overtime', label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 },
     { id: 'approvals', label: 'Cuti & Izin', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 },
@@ -1498,6 +1602,25 @@ export default function PortalPage({
                     </motion.div>
                   </div>
                 </div>
+
+                {(kpi?.overdueUnclosedCount || 0) > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-xs">
+                    <div className="flex items-center gap-2.5 text-rose-800">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                      <span>
+                        <b>{kpi?.overdueUnclosedCount} karyawan</b> belum absen pulang lebih dari 20 jam dan saat ini{' '}
+                        <b>terkunci dari absen masuk & keluar</b>.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTab('unclosed')}
+                      className="rounded-xl bg-rose-600 px-3.5 py-1.5 font-bold text-white hover:bg-rose-700"
+                    >
+                      Lihat & Konfirmasi →
+                    </button>
+                  </div>
+                )}
 
                 {/* Bottom Bento: Modern Spline Chart + Live Check-ins */}
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -1850,6 +1973,156 @@ export default function PortalPage({
               </motion.div>
             )}
 
+            {/* BELUM ABSEN PULANG (>20 JAM TERKUNCI) */}
+            {tab === 'unclosed' && (
+              <motion.div
+                key="unclosed"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#E2E8F0] bg-white p-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        { id: 'ALL', label: `Semua (${unclosedList.length})` },
+                        {
+                          id: 'LOCKED_20H',
+                          label: `Terkunci ≥20 Jam (${unclosedList.filter((u) => u.is_locked_20h).length})`,
+                        },
+                        {
+                          id: 'ACTIVE',
+                          label: `Aktif <20 Jam (${unclosedList.filter((u) => !u.is_locked_20h).length})`,
+                        },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        onClick={() => setUnclosedFilter(f.id)}
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                          unclosedFilter === f.id
+                            ? 'bg-[#0F172A] text-white'
+                            : 'border border-[#E2E8F0] bg-white text-[#57534E] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-[#78716C]">
+                      Karyawan yang lewat 20 jam tidak absen keluar wajib dikonfirmasi Admin.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void refreshUnclosed()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#E2E8F0]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Muat Ulang
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#78716C]">
+                        <tr>
+                          <th className="px-5 py-3.5 font-semibold">Karyawan</th>
+                          <th className="px-4 py-3.5 font-semibold">Tanggal & Jam Masuk</th>
+                          <th className="px-4 py-3.5 font-semibold">Durasi Berjalan</th>
+                          <th className="px-4 py-3.5 font-semibold">Status Akses</th>
+                          <th className="px-5 py-3.5 text-right font-semibold">Konfirmasi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E2E8F0]">
+                        {unclosedList
+                          .filter((u) =>
+                            unclosedFilter === 'LOCKED_20H'
+                              ? u.is_locked_20h
+                              : unclosedFilter === 'ACTIVE'
+                                ? !u.is_locked_20h
+                                : true
+                          )
+                          .map((item) => (
+                            <tr key={item.id} className={item.is_locked_20h ? 'bg-rose-50/40' : 'hover:bg-[#F8FAFC]'}>
+                              <td className="px-5 py-3.5">
+                                <div className="flex items-center gap-2.5">
+                                  <div
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                                    style={{ backgroundColor: item.avatar_color || '#0F172A' }}
+                                  >
+                                    {getInitials(item.name || 'K')}
+                                  </div>
+                                  <div>
+                                    <div className="font-bold text-[#0F172A]">{item.name}</div>
+                                    <div className="font-mono-num text-[11px] text-[#78716C]">
+                                      {item.nik} • {item.department}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="font-mono-num px-4 py-3.5 text-[#1C1917]">
+                                <div>{formatIndonesianDate(item.date)}</div>
+                                <div className="text-[11px] text-[#78716C]">
+                                  Masuk {item.clock_in} • {item.shift_name}
+                                </div>
+                              </td>
+                              <td className="font-mono-num px-4 py-3.5">
+                                <div className={`font-bold ${item.is_locked_20h ? 'text-rose-700' : 'text-[#0F172A]'}`}>
+                                  {formatDurationMinutes(item.elapsed_minutes)}
+                                </div>
+                                <div className="text-[10px] text-[#78716C]">
+                                  Target: {formatDurationMinutes(item.required_work_minutes)}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                {item.is_locked_20h ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800 ring-1 ring-rose-300">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    Terkunci (≥20 Jam)
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                                    Belum Absen Pulang
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-5 py-3.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setResolvingUnclosed(item);
+                                    setResolveForm({
+                                      clock_out: item.end_time || '17:30',
+                                      status: (item.status === 'Terlambat' ? 'Terlambat' : 'Hadir') as 'Hadir' | 'Terlambat',
+                                      notes: '',
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Konfirmasi Pulang
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        {unclosedList.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#78716C]">
+                              Tidak ada karyawan yang belum absen pulang.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
             {/* DATA LEMBURAN */}
             {tab === 'overtime' && (
               <motion.div
@@ -1882,9 +2155,25 @@ export default function PortalPage({
                       </button>
                     ))}
                   </div>
-                  <p className="text-xs text-[#78716C]">
-                    Semua persetujuan lemburan langsung masuk ke Aplikasi Karyawan.
-                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-xs text-[#78716C]">
+                      Lembur hanya tercatat dari input Atasan atau HR (tidak diajukan karyawan).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtForm((f) => ({
+                          ...f,
+                          employee_id: f.employee_id || (employees[0] ? String(employees[0].id) : ''),
+                        }));
+                        setShowOtModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Input Lembur
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -1910,6 +2199,11 @@ export default function PortalPage({
                             <span className="rounded-md bg-amber-50 px-2 py-0.5 font-mono-num text-[11px] font-bold text-amber-800">
                               {formatDurationMinutes(ot.duration_minutes)}
                             </span>
+                            {ot.submitted_by && (
+                              <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                                Input: {ot.submitted_by}
+                              </span>
+                            )}
                           </div>
                           <p className="mt-1.5 text-xs text-[#57534E]">{ot.task_description}</p>
                         </div>
@@ -1944,9 +2238,22 @@ export default function PortalPage({
                             {ot.status === 'approved' ? 'Disetujui' : 'Ditolak'}
                           </span>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteOvertime(ot.id)}
+                          title="Hapus data lembur"
+                          className="rounded-xl border border-slate-200 p-2 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                   ))}
+                  {filteredOvertime.length === 0 && (
+                    <div className="rounded-3xl border border-[#E2E8F0] bg-white p-10 text-center text-xs text-[#78716C]">
+                      Belum ada data lemburan yang diinput Atasan atau HR.
+                    </div>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -2217,7 +2524,8 @@ export default function PortalPage({
                             </td>
 
                             <td className="px-3 py-3">
-                              {isSuperAdmin && emp.nik !== 'A001' ? (
+                              {(isSuperAdmin && emp.nik !== 'A001') ||
+                              (!isSuperAdmin && (emp.system_role === 'USER' || emp.system_role === 'ATASAN' || !emp.system_role)) ? (
                                 <CustomSelect
                                   value={emp.system_role || 'USER'}
                                   onChange={(val) =>
@@ -2225,35 +2533,49 @@ export default function PortalPage({
                                       system_role: val as SystemRole,
                                     })
                                   }
-                                  className="w-[108px]"
+                                  className="w-[114px]"
                                   buttonClassName={
                                     emp.system_role === 'SUPER_ADMIN'
                                       ? '!border-slate-900 !bg-slate-900 !text-white !py-1 !text-[11px]'
                                       : emp.system_role === 'HR_ADMIN'
                                         ? '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
-                                        : '!py-1 !text-[11px]'
+                                        : emp.system_role === 'ATASAN'
+                                          ? '!border-indigo-200 !bg-indigo-50 !text-indigo-800 !py-1 !text-[11px]'
+                                          : '!py-1 !text-[11px]'
                                   }
-                                  options={[
-                                    { value: 'USER', label: 'Karyawan' },
-                                    { value: 'HR_ADMIN', label: 'Admin HR' },
-                                    { value: 'SUPER_ADMIN', label: 'Super Admin' },
-                                  ]}
+                                  options={
+                                    isSuperAdmin
+                                      ? [
+                                          { value: 'USER', label: 'Karyawan' },
+                                          { value: 'ATASAN', label: 'Atasan' },
+                                          { value: 'HR_ADMIN', label: 'Admin HR' },
+                                          { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                                        ]
+                                      : [
+                                          { value: 'USER', label: 'Karyawan' },
+                                          { value: 'ATASAN', label: 'Atasan' },
+                                        ]
+                                  }
                                 />
                               ) : (
                                 <span
-                                  className={`inline-flex w-[108px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${
+                                  className={`inline-flex w-[114px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${
                                     emp.system_role === 'SUPER_ADMIN'
                                       ? 'bg-slate-900 text-white'
                                       : emp.system_role === 'HR_ADMIN'
                                         ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
-                                        : 'bg-slate-100 text-slate-600'
+                                        : emp.system_role === 'ATASAN'
+                                          ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200'
+                                          : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
                                   {emp.system_role === 'SUPER_ADMIN'
                                     ? 'Super Admin'
                                     : emp.system_role === 'HR_ADMIN'
                                       ? 'Admin HR'
-                                      : 'Karyawan'}
+                                      : emp.system_role === 'ATASAN'
+                                        ? 'Atasan'
+                                        : 'Karyawan'}
                                 </span>
                               )}
                             </td>
@@ -2648,10 +2970,10 @@ export default function PortalPage({
                       <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
                         <div>
                           <div className="text-xs font-bold text-[#0F172A]">
-                            Kunci Jam Pulang Sesuai Shift Karyawan
+                            Kunci Jam Pulang & Durasi Kerja Shift
                           </div>
                           <div className="text-[11px] text-[#78716C]">
-                            Scan pulang mengikuti jam selesai shift masing-masing karyawan.
+                            Scan pulang terkunci sampai durasi & jam pulang shift karyawan tercapai.
                           </div>
                         </div>
                         <input
@@ -2680,47 +3002,8 @@ export default function PortalPage({
                         className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs text-[#1C1917]"
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="text-xs font-semibold text-[#57534E]">
-                        Standar Hari Kerja Kantor
-                      </label>
-                      <div className="mt-1.5 grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            { val: '5', title: '5 Hari Kerja', sub: 'Senin – Jumat' },
-                            { val: '6', title: '6 Hari Kerja', sub: 'Senin – Sabtu' },
-                          ] as const
-                        ).map((opt) => {
-                          const cur =
-                            settingsDraft.work_days_per_week ??
-                            settings?.work_days_per_week ??
-                            '5';
-                          const active = cur === opt.val;
-                          return (
-                            <button
-                              key={opt.val}
-                              type="button"
-                              onClick={() =>
-                                setSettingsDraft((s) => ({ ...s, work_days_per_week: opt.val }))
-                              }
-                              className={`rounded-xl border px-3 py-2 text-left transition ${
-                                active
-                                  ? 'border-blue-600 bg-blue-600 text-white'
-                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                              }`}
-                            >
-                              <div className="text-xs font-bold">{opt.title}</div>
-                              <div
-                                className={`text-[10px] ${
-                                  active ? 'text-white/80' : 'text-[#78716C]'
-                                }`}
-                              >
-                                {opt.sub}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                    <div className="rounded-2xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-[11px] text-blue-800 sm:col-span-2">
+                      Hari kerja dan durasi jam mengikuti aturan <b>Jadwal Shift</b> masing-masing karyawan. Batas lupa absen pulang terkunci otomatis setelah <b>20 jam</b>.
                     </div>
                   </div>
 
@@ -3222,21 +3505,27 @@ export default function PortalPage({
                   />
                 </div>
               </div>
-              {isSuperAdmin && (
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
-                  <CustomSelect
-                    value={newEmp.system_role}
-                    onChange={(val) => setNewEmp({ ...newEmp, system_role: val as SystemRole })}
-                    className="mt-1 w-full"
-                    options={[
-                      { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                      { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
-                      { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
-                    ]}
-                  />
-                </div>
-              )}
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
+                <CustomSelect
+                  value={newEmp.system_role}
+                  onChange={(val) => setNewEmp({ ...newEmp, system_role: val as SystemRole })}
+                  className="mt-1 w-full"
+                  options={
+                    isSuperAdmin
+                      ? [
+                          { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                          { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
+                          { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
+                          { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
+                        ]
+                      : [
+                          { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                          { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
+                        ]
+                  }
+                />
+              </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
@@ -3384,7 +3673,8 @@ export default function PortalPage({
                   />
                 </div>
               </div>
-              {isSuperAdmin && editingEmp.nik !== 'A001' && (
+              {((isSuperAdmin && editingEmp.nik !== 'A001') ||
+                (!isSuperAdmin && (editingEmp.system_role === 'USER' || editingEmp.system_role === 'ATASAN' || !editingEmp.system_role))) && (
                 <div>
                   <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
                   <CustomSelect
@@ -3393,11 +3683,19 @@ export default function PortalPage({
                       setEditingEmp({ ...editingEmp, system_role: val as SystemRole })
                     }
                     className="mt-1 w-full"
-                    options={[
-                      { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                      { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
-                      { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
-                    ]}
+                    options={
+                      isSuperAdmin
+                        ? [
+                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
+                            { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
+                            { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
+                          ]
+                        : [
+                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
+                          ]
+                    }
                   />
                 </div>
               )}
@@ -3757,6 +4055,210 @@ export default function PortalPage({
                   className="rounded-xl bg-[#0F172A] px-4 py-2 font-semibold text-white"
                 >
                   {locForm.id ? 'Simpan Perubahan' : 'Simpan Lokasi'}
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* MODAL: Konfirmasi Jam Pulang (Belum Absen Pulang / Terkunci >20 Jam) */}
+      <AnimatePresence>
+        {resolvingUnclosed && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
+          >
+            <motion.form
+              onSubmit={handleResolveUnclosed}
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-[#0F172A]">Konfirmasi Jam Pulang</h3>
+                <button
+                  type="button"
+                  onClick={() => setResolvingUnclosed(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3 text-[#57534E] ring-1 ring-slate-200/70">
+                <div className="font-bold text-[#0F172A]">
+                  {resolvingUnclosed.name} ({resolvingUnclosed.nik})
+                </div>
+                <div className="font-mono-num mt-0.5 text-[11px]">
+                  Masuk: {formatIndonesianDate(resolvingUnclosed.date)} pukul {resolvingUnclosed.clock_in}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-semibold text-[#57534E]">Jam Pulang Aktual</label>
+                  <input
+                    type="time"
+                    required
+                    value={resolveForm.clock_out}
+                    onChange={(e) => setResolveForm({ ...resolveForm, clock_out: e.target.value })}
+                    className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#57534E]">Status Hari Itu</label>
+                  <CustomSelect
+                    value={resolveForm.status}
+                    onChange={(val) =>
+                      setResolveForm({ ...resolveForm, status: val as 'Hadir' | 'Terlambat' })
+                    }
+                    className="mt-1 w-full"
+                    options={[
+                      { value: 'Hadir', label: 'Hadir' },
+                      { value: 'Terlambat', label: 'Terlambat' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#57534E]">Alasan / Catatan Konfirmasi</label>
+                <textarea
+                  rows={2}
+                  placeholder="Contoh: Lupa scan pulang, dikonfirmasi pulang jam 17:30..."
+                  value={resolveForm.notes}
+                  onChange={(e) => setResolveForm({ ...resolveForm, notes: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setResolvingUnclosed(null)}
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={resolveBusy}
+                  className="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {resolveBusy ? 'Menyimpan...' : 'Konfirmasi & Buka Kunci'}
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* MODAL: Input Lembur Karyawan (HR / Atasan) */}
+      <AnimatePresence>
+        {showOtModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs"
+          >
+            <motion.form
+              onSubmit={handleCreateOvertime}
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              className="w-full max-w-md space-y-3 rounded-3xl border border-[#E2E8F0] bg-white p-6 text-xs shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-[#0F172A]">Input Data Lembur</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowOtModal(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#57534E]">Pilih Karyawan</label>
+                <CustomSelect
+                  value={otForm.employee_id}
+                  onChange={(val) => setOtForm({ ...otForm, employee_id: val })}
+                  className="mt-1 w-full"
+                  placeholder="Pilih karyawan..."
+                  options={employees.map((e) => ({
+                    value: String(e.id),
+                    label: `${e.name} (${e.nik} • ${e.department})`,
+                  }))}
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[11px] font-semibold text-[#57534E]">Tanggal</label>
+                  <CustomDatePicker
+                    value={otForm.date}
+                    onChange={(val) => setOtForm({ ...otForm, date: val })}
+                    className="mt-1 w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#57534E]">Mulai</label>
+                  <input
+                    type="time"
+                    required
+                    value={otForm.start_time}
+                    onChange={(e) => setOtForm({ ...otForm, start_time: e.target.value })}
+                    className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#57534E]">Selesai</label>
+                  <input
+                    type="time"
+                    required
+                    value={otForm.end_time}
+                    onChange={(e) => setOtForm({ ...otForm, end_time: e.target.value })}
+                    className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#57534E]">Status Persetujuan</label>
+                <CustomSelect
+                  value={otForm.status}
+                  onChange={(val) => setOtForm({ ...otForm, status: val as 'approved' | 'pending' })}
+                  className="mt-1 w-full"
+                  options={[
+                    { value: 'approved', label: 'Langsung Disetujui (Terhitung Rekap)' },
+                    { value: 'pending', label: 'Menunggu Persetujuan HR' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#57534E]">Tugas / Pekerjaan Lembur</label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Contoh: Penyelesaian closing laporan bulanan atas instruksi atasan..."
+                  value={otForm.task_description}
+                  onChange={(e) => setOtForm({ ...otForm, task_description: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowOtModal(false)}
+                  className="rounded-xl border border-[#E2E8F0] px-4 py-2 font-semibold text-[#57534E]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={otBusy}
+                  className="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {otBusy ? 'Menyimpan...' : 'Simpan Data Lembur'}
                 </button>
               </div>
             </motion.form>

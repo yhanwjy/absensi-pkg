@@ -71,6 +71,7 @@ export default function App() {
 
   const [showOtSheet, setShowOtSheet] = useState(false);
   const [otForm, setOtForm] = useState({
+    employee_id: '',
     date: new Date().toISOString().slice(0, 10),
     start_time: '18:00',
     end_time: '20:30',
@@ -179,18 +180,47 @@ export default function App() {
     void refreshBundle();
   };
 
+  const activeEmpRole = bundle?.employee?.system_role || employee?.system_role || 'USER';
+  const canInputOvertime =
+    activeEmpRole === 'ATASAN' || activeEmpRole === 'HR_ADMIN' || activeEmpRole === 'SUPER_ADMIN';
+
+  const { data: teamEmployees = [] } = useFastQuery<
+    Array<{ id: number; nik: string; name: string; department: string; role: string }>
+  >(
+    canInputOvertime && employee ? `ot:team-emps:${employee.id}` : null,
+    canInputOvertime && employee ? '/api/overtime/team-employees' : null
+  );
+
+  const { data: teamOvertimeLogs = [], refresh: refreshTeamOt } = useFastQuery<EmployeeBundle['overtimeLogs']>(
+    canInputOvertime && employee ? `ot:team-logs:${employee.id}` : null,
+    canInputOvertime && employee ? '/api/overtime' : null
+  );
+
   const handleSubmitOvertime = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!employee || !otForm.task_description.trim()) return;
-    setShowOtSheet(false);
-    await fetch('/api/overtime', {
+    if (!employee || !canInputOvertime || !otForm.task_description.trim()) return;
+    const targetEmpId = Number(otForm.employee_id || employee.id);
+    const res = await fetch('/api/overtime', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ employee_id: employee.id, ...otForm }),
+      body: JSON.stringify({
+        employee_id: targetEmpId,
+        date: otForm.date,
+        start_time: otForm.start_time,
+        end_time: otForm.end_time,
+        task_description: otForm.task_description.trim(),
+      }),
     });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showNotice(false, data.error || 'Gagal menyimpan data lembur');
+      return;
+    }
+    setShowOtSheet(false);
     setOtForm((f) => ({ ...f, task_description: '' }));
-    showNotice(true, 'Pengajuan lemburan dikirim ke Portal HR');
+    showNotice(true, 'Data lembur tim berhasil dikirim');
     void refreshBundle();
+    void refreshTeamOt();
   };
 
   const filteredHistory = useMemo(() => {
@@ -202,8 +232,10 @@ export default function App() {
   }, [bundle?.history, masaFilter]);
 
   const rec = bundle?.todayRecord;
+  const openLock = bundle?.unclosedLock || null;
+  const isOverdueLocked = Boolean(openLock?.is_locked_20h);
+  const hasOpenShift = Boolean((rec?.clock_in && !rec?.clock_out) || (openLock && !openLock.is_locked_20h));
   const summary = bundle?.summary;
-  const settings = bundle?.settings;
   const activeEmp = bundle?.employee || employee;
   const canUseMobileGps =
     activeEmp?.attendance_mode === 'MOBILE_GPS' || activeEmp?.attendance_mode === 'BOTH';
@@ -374,7 +406,7 @@ export default function App() {
                       <div className="rounded-2xl bg-white/[0.07] p-3">
                         <div className="text-[10px] text-white/50">Scan #1 (Masuk)</div>
                         <div className="font-mono-num mt-0.5 text-sm font-bold text-white">
-                          {rec?.clock_in || '--:--:--'}
+                          {rec?.clock_in || openLock?.clock_in || '--:--:--'}
                         </div>
                       </div>
                       <div className="rounded-2xl bg-white/[0.07] p-3">
@@ -385,7 +417,15 @@ export default function App() {
                       </div>
                     </div>
 
-                    {canUseMobileGps && bundle?.workLocation ? (
+                    {isOverdueLocked && openLock ? (
+                      <div className="mt-3 rounded-2xl border border-rose-400/40 bg-rose-500/20 px-3.5 py-2.5 text-[11px] text-rose-100">
+                        <div className="font-bold text-white">Akses Absen Terkunci (&ge;20 Jam)</div>
+                        <p className="mt-0.5 leading-relaxed text-rose-100/90">
+                          Anda belum absen pulang sejak {formatIndonesianDate(openLock.date)} pukul{' '}
+                          {openLock.clock_in}. Konfirmasi ke Admin/HR untuk membuka akses masuk &amp; keluar.
+                        </p>
+                      </div>
+                    ) : canUseMobileGps && bundle?.workLocation ? (
                       <div className="mt-3 space-y-2">
                         <div className="flex items-center justify-between rounded-xl bg-white/[0.06] px-3 py-2 text-[10px] text-white/80">
                           <span className="flex items-center gap-1.5 truncate">
@@ -405,7 +445,7 @@ export default function App() {
                             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98]"
                           >
                             <Camera className="h-4 w-4" />
-                            {!rec?.clock_in ? 'Absen Masuk (GPS & Foto)' : 'Absen Pulang (GPS & Foto)'}
+                            {!hasOpenShift && !rec?.clock_in ? 'Absen Masuk (GPS & Foto)' : 'Absen Pulang (GPS & Foto)'}
                           </button>
                         )}
                       </div>
@@ -466,7 +506,7 @@ export default function App() {
                   {/* 2-MONTH INTERACTIVE CALENDAR (Bulan Ini & Bulan Lalu) */}
                   <TwoMonthCalendar
                     history={bundle?.history || []}
-                    workDays={employee.work_days || Number(bundle?.settings?.work_days_per_week || 5)}
+                    workDays={employee.work_days || 5}
                     workDaysMask={employee.work_days_mask}
                     holidayWork={Boolean(employee.holiday_work)}
                     holidays={bundle?.holidays || []}
@@ -584,15 +624,27 @@ export default function App() {
                   exit={{ opacity: 0 }}
                   className="space-y-3.5"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h2 className="font-serif-display text-2xl text-[#0F172A]">Data Lemburan</h2>
-                    <button
-                      onClick={() => setShowOtSheet(true)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-2 text-xs font-bold text-white"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-[#2563EB]" />
-                      Ajukan Lembur
-                    </button>
+                    {canInputOvertime ? (
+                      <button
+                        onClick={() => {
+                          setOtForm((f) => ({
+                            ...f,
+                            employee_id: f.employee_id || (teamEmployees[0] ? String(teamEmployees[0].id) : String(employee?.id || '')),
+                          }));
+                          setShowOtSheet(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-2 text-xs font-bold text-white"
+                      >
+                        <Plus className="h-3.5 w-3.5 text-[#2563EB]" />
+                        Input Lembur Tim
+                      </button>
+                    ) : (
+                      <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                        Diinput oleh Atasan / HR
+                      </span>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#0F172A] p-4 text-white">
@@ -615,13 +667,14 @@ export default function App() {
                   </div>
 
                   <div className="space-y-2.5">
-                    {(bundle?.overtimeLogs || []).map((ot) => (
+                    {(canInputOvertime && teamOvertimeLogs.length > 0 ? teamOvertimeLogs : bundle?.overtimeLogs || []).map((ot) => (
                       <div
                         key={ot.id}
                         className="rounded-2xl border border-[#E2E8F0] bg-white p-4"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="font-mono-num text-xs font-bold text-[#0F172A]">
+                            {ot.name && canInputOvertime ? `${ot.name} • ` : ''}
                             {formatIndonesianDate(ot.date)} • {ot.start_time}–
                             {ot.end_time || 'Aktif'}
                           </span>
@@ -643,10 +696,16 @@ export default function App() {
                         </div>
                         <p className="mt-1.5 text-xs text-[#57534E]">{ot.task_description}</p>
                         <div className="font-mono-num mt-1.5 text-[10px] text-[#78716C]">
-                          Durasi: {formatDurationMinutes(ot.duration_minutes)} • {ot.source}
+                          Durasi: {formatDurationMinutes(ot.duration_minutes)}
+                          {ot.submitted_by ? ` • Input: ${ot.submitted_by}` : ''}
                         </div>
                       </div>
                     ))}
+                    {(canInputOvertime ? teamOvertimeLogs : bundle?.overtimeLogs || []).length === 0 && (
+                      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-[#78716C]">
+                        Belum ada data lemburan yang diinput oleh Atasan atau HR.
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               )}
@@ -997,9 +1056,9 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {/* Bottom Sheet: Pengajuan Lembur */}
+          {/* Bottom Sheet: Input Lembur Tim (Hanya Atasan / HR) */}
           <AnimatePresence>
-            {showOtSheet && (
+            {showOtSheet && canInputOvertime && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -1015,7 +1074,7 @@ export default function App() {
                   className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-[#0F172A]">Ajukan Lemburan</h3>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Input Lembur Tim (Atasan / HR)</h3>
                     <button
                       type="button"
                       onClick={() => setShowOtSheet(false)}
@@ -1024,6 +1083,15 @@ export default function App() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
+                  <MobileSelect
+                    value={otForm.employee_id}
+                    onChange={(val) => setOtForm({ ...otForm, employee_id: val })}
+                    className="w-full"
+                    options={teamEmployees.map((empItem) => ({
+                      value: String(empItem.id),
+                      label: `${empItem.name} (${empItem.nik} • ${empItem.department})`,
+                    }))}
+                  />
                   <MobileDatePicker
                     value={otForm.date}
                     onChange={(val) => setOtForm({ ...otForm, date: val })}
@@ -1052,7 +1120,7 @@ export default function App() {
                   <textarea
                     required
                     rows={3}
-                    placeholder="Uraian pekerjaan lembur..."
+                    placeholder="Uraian pekerjaan lembur dari atasan..."
                     value={otForm.task_description}
                     onChange={(e) => setOtForm({ ...otForm, task_description: e.target.value })}
                     className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs outline-none"
@@ -1062,7 +1130,7 @@ export default function App() {
                     className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
                   >
                     <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
-                    Kirim Pengajuan Lembur
+                    Simpan Data Lembur Tim
                   </button>
                 </motion.form>
               </motion.div>
@@ -1075,7 +1143,7 @@ export default function App() {
               <MobileGpsClockModal
                 employee={activeEmp}
                 workLocation={bundle.workLocation}
-                actionType={!rec?.clock_in ? 'IN' : 'OUT'}
+                actionType={!hasOpenShift && !rec?.clock_in ? 'IN' : 'OUT'}
                 onClose={() => setShowGpsClockModal(false)}
                 onSuccess={(msg, motivation) => {
                   setShowGpsClockModal(false);

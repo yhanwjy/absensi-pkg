@@ -129,6 +129,46 @@ function formatDurationId(mins) {
   return m > 0 ? `${h} jam ${m} menit` : `${h} jam`;
 }
 
+const OVERDUE_LOCK_MINUTES = 20 * 60;
+
+function parseDateAndTimeMs(dateStr, timeStr) {
+  const cleanDate = String(dateStr || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return null;
+  const cleanTime = String(timeStr || '00:00:00').trim();
+  const hhmmss = cleanTime.length === 5 ? `${cleanTime}:00` : cleanTime.slice(0, 8);
+  const ms = new Date(`${cleanDate}T${hhmmss}`).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function calcElapsedMinutesFromDateTime(dateStr, timeStr, nowMs = Date.now()) {
+  const inMs = parseDateAndTimeMs(dateStr, timeStr);
+  if (inMs === null) return 0;
+  return Math.max(0, Math.floor((nowMs - inMs) / 60000));
+}
+
+function calcWorkMinutesBetween(inTime, outTime) {
+  if (!inTime || !outTime) return 0;
+  const inMins = parseHHMMToMinutes(String(inTime).slice(0, 5));
+  const outMins = parseHHMMToMinutes(String(outTime).slice(0, 5));
+  if (Number.isNaN(inMins) || Number.isNaN(outMins)) return 0;
+  let diff = outMins - inMins;
+  if (diff < 0) diff += 1440;
+  return Math.max(0, diff);
+}
+
+function syncAttendanceOvertimeMinutes(employeeId, dateStr) {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(duration_minutes), 0) as total FROM overtime_logs WHERE employee_id = ? AND date = ? AND status = 'approved'`
+    )
+    .get(Number(employeeId), dateStr);
+  const approvedOt = Number(row?.total || 0);
+  db.prepare(
+    `UPDATE attendance SET overtime_minutes = ?, updated_at = datetime('now') WHERE employee_id = ? AND date = ?`
+  ).run(approvedOt, Number(employeeId), dateStr);
+  return approvedOt;
+}
+
 function parseWorkDaysMask(mask, fallbackWorkDays = 5) {
   if (typeof mask === 'string' && mask.trim()) {
     const nums = mask
@@ -330,7 +370,7 @@ function pickMotivation(category, requiredWorkMinutes = 480) {
 
 export function createApiRouter() {
   const router = express.Router();
-  const { requireAuth, requireHrAdmin, requireSuperAdmin, requireTerminalOrHrAdmin } =
+  const { requireAuth, requireHrAdmin, requireSuperAdmin, requireSupervisorOrHr, requireTerminalOrHrAdmin } =
     createAuthMiddleware({
       db,
       getAuthSecret: () => getRawSetting('auth_secret', 'pkg-fallback-secret'),
@@ -695,13 +735,162 @@ export function createApiRouter() {
 
     const today = getTodayStr();
     const nowTime = getNowTimeStr();
+    const nowMs = Date.now();
     const nowMins = parseHHMMToMinutes(nowTime.slice(0, 5));
+
+    const hydratedShift = hydrateShiftFields(emp);
+    const officeLoc = locationLabel || settings.office_name || 'Graha PKG, Jakarta Selatan';
+
+    // Check any open (unclosed) attendance across ALL dates first
+    const openRecord = db
+      .prepare(`
+        SELECT * FROM attendance
+        WHERE employee_id = ? AND clock_in IS NOT NULL AND (clock_out IS NULL OR TRIM(clock_out) = '')
+        ORDER BY date DESC, id DESC
+        LIMIT 1
+      `)
+      .get(emp.id);
+
+    if (openRecord) {
+      const openInMs = parseDateAndTimeMs(openRecord.date, openRecord.clock_in);
+      const elapsedMinutes = openInMs !== null ? Math.max(0, Math.floor((nowMs - openInMs) / 60000)) : 0;
+
+      // 20-hour lock: blocks both clock-in and clock-out until confirmed by Admin/HR
+      if (elapsedMinutes >= OVERDUE_LOCK_MINUTES) {
+        const hrs = Math.floor(elapsedMinutes / 60);
+        return {
+          httpStatus: 423,
+          body: {
+            locked: true,
+            overdueLock: true,
+            error: `Akses absen terkunci: Anda belum absen pulang sejak ${openRecord.date} pukul ${openRecord.clock_in} (${hrs} jam lalu). Silakan konfirmasi ke Admin/HR terlebih dahulu.`,
+          },
+        };
+      }
+
+      if (elapsedMinutes < minGapMins) {
+        return {
+          httpStatus: 429,
+          body: {
+            locked: true,
+            error: `Scan Masuk baru saja tercatat (${openRecord.clock_in}). Jeda minimal ke scan Pulang adalah ${minGapMins} menit.`,
+          },
+        };
+      }
+
+      const openWeekday = new Date(`${openRecord.date}T00:00:00`).getDay();
+      const openHolidayRow = db.prepare('SELECT date, name FROM holidays WHERE date = ?').get(openRecord.date);
+      const openActiveWeekdays = new Set(parseWorkDaysMask(hydratedShift.work_days_mask, hydratedShift.work_days));
+      const isOpenScheduledOff =
+        !openActiveWeekdays.has(openWeekday) || (Boolean(openHolidayRow) && !hydratedShift.holiday_work);
+
+      const openRule = resolveRuleForWeekday(hydratedShift.rules, openWeekday) || {
+        is_flexible: hydratedShift.is_flexible,
+        start_time: hydratedShift.start_time,
+        end_time: hydratedShift.end_time,
+        grace_minutes: hydratedShift.grace_minutes,
+        duration_minutes: hydratedShift.required_work_minutes,
+      };
+      const isOpenFlexible = Boolean(openRule.is_flexible);
+      const openRequiredWorkMins = Math.max(30, Number(openRule.duration_minutes || 480));
+      const openRuleEndTime = openRule.end_time || emp.end_time;
+      const openShiftEndMins = parseHHMMToMinutes(openRuleEndTime);
+
+      // Required work duration MUST be achieved before clocking out
+      if (elapsedMinutes < openRequiredWorkMins) {
+        const remMins = openRequiredWorkMins - elapsedMinutes;
+        const targetOutDt = new Date((openInMs || nowMs) + openRequiredWorkMins * 60000);
+        const targetOutHHMM = `${String(targetOutDt.getHours()).padStart(2, '0')}:${String(targetOutDt.getMinutes()).padStart(2, '0')}`;
+        return {
+          httpStatus: 403,
+          body: {
+            locked: true,
+            durationIncomplete: true,
+            error: `Durasi kerja belum tercapai (${formatDurationId(elapsedMinutes)} dari target ${formatDurationId(openRequiredWorkMins)}). Kurang ${formatDurationId(remMins)} lagi (pulang mulai pukul ${targetOutHHMM}).`,
+          },
+        };
+      }
+
+      if (lockToShift && !isOpenFlexible && !isOpenScheduledOff && openRecord.date === today && nowMins < openShiftEndMins) {
+        return {
+          httpStatus: 403,
+          body: {
+            locked: true,
+            error: `Belum waktunya pulang. Jam pulang ${emp.shift_name} hari ini adalah pukul ${openRuleEndTime}.`,
+          },
+        };
+      }
+
+      const workMinutes = Math.max(0, elapsedMinutes);
+      const approvedOtMinutes = Number(
+        db
+          .prepare(
+            `SELECT COALESCE(SUM(duration_minutes), 0) as total FROM overtime_logs WHERE employee_id = ? AND date = ? AND status = 'approved'`
+          )
+          .get(emp.id, openRecord.date)?.total || 0
+      );
+
+      db.prepare(`
+        UPDATE attendance
+        SET clock_out = ?, method_out = ?, location_out = ?, work_minutes = ?, overtime_minutes = ?,
+            lat_out = COALESCE(?, lat_out), lng_out = COALESCE(?, lng_out),
+            gps_accuracy = COALESCE(?, gps_accuracy), gps_guard_status = COALESCE(?, gps_guard_status),
+            selfie_out = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(
+        nowTime,
+        method,
+        officeLoc,
+        workMinutes,
+        approvedOtMinutes,
+        lat,
+        lng,
+        gpsAccuracy,
+        gpsGuardStatus,
+        selfie_in || null,
+        openRecord.id
+      );
+
+      const record = db
+        .prepare(`
+          SELECT a.*, e.nik, e.name, e.department, e.role, e.avatar_color, s.name as shift_name
+          FROM attendance a
+          JOIN employees e ON e.id = a.employee_id
+          JOIN shifts s ON s.id = e.shift_id
+          WHERE a.id = ?
+        `)
+        .get(openRecord.id);
+
+      hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
+      broadcastEvent('attendance_updated', { action: 'OUT', record });
+
+      return {
+        httpStatus: 200,
+        body: {
+          ok: true,
+          action: 'OUT',
+          punctualityTier: 'OUT',
+          motivation: pickMotivation('OUT'),
+          message: `Scan 2 (Pulang) tercatat pukul ${nowTime}. Total durasi ${Math.floor(workMinutes / 60)}j ${workMinutes % 60}m.${approvedOtMinutes > 0 ? ` Lembur disetujui ${approvedOtMinutes}m.` : ''}`,
+          record,
+        },
+      };
+    }
 
     const existing = db
       .prepare('SELECT * FROM attendance WHERE employee_id = ? AND date = ?')
       .get(emp.id, today);
 
-    const hydratedShift = hydrateShiftFields(emp);
+    if (existing && existing.clock_out) {
+      return {
+        httpStatus: 409,
+        body: {
+          error: `${emp.name} sudah menyelesaikan Absen Masuk (${existing.clock_in}) & Pulang (${existing.clock_out}) hari ini.`,
+          record: existing,
+        },
+      };
+    }
+
     const holidayRow = db.prepare('SELECT date, name FROM holidays WHERE date = ?').get(today);
     const activeWeekdays = new Set(parseWorkDaysMask(hydratedShift.work_days_mask, hydratedShift.work_days));
     const todayWeekday = new Date(`${today}T00:00:00`).getDay();
@@ -718,166 +907,46 @@ export function createApiRouter() {
     const isFlexible = Boolean(todayRule.is_flexible);
     const requiredWorkMins = Math.max(30, Number(todayRule.duration_minutes || 480));
     const ruleStartTime = todayRule.start_time || emp.start_time;
-    const ruleEndTime = todayRule.end_time || emp.end_time;
     const ruleGrace = Number(todayRule.grace_minutes ?? emp.grace_minutes ?? 15);
-    const officeLoc = locationLabel || settings.office_name || 'Graha PKG, Jakarta Selatan';
 
-    if (!existing || !existing.clock_in) {
-      const shiftStartMinutes = parseHHMMToMinutes(ruleStartTime);
-      const lateMinutes =
-        isFlexible || isScheduledOff ? 0 : Math.max(0, nowMins - (shiftStartMinutes + ruleGrace));
-      const status = lateMinutes > 0 ? 'Terlambat' : 'Hadir';
-
-      const info = db
-        .prepare(`
-          INSERT INTO attendance (
-            employee_id, date, clock_in, work_mode, method_in, status,
-            late_minutes, face_confidence, location_in, distance_meters,
-            lat_in, lng_in, gps_accuracy, gps_guard_status, selfie_in, notes
-          ) VALUES (?, ?, ?, 'WFO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `)
-        .run(
-          emp.id,
-          today,
-          nowTime,
-          method,
-          status,
-          lateMinutes,
-          Number(face_confidence || 0),
-          officeLoc,
-          Math.round(Number(distanceMeters || 0)),
-          lat,
-          lng,
-          gpsAccuracy,
-          gpsGuardStatus,
-          selfie_in,
-          notes
-        );
-
-      const record = db
-        .prepare(`
-          SELECT a.*, e.nik, e.name, e.department, e.role, e.avatar_color, s.name as shift_name
-          FROM attendance a
-          JOIN employees e ON e.id = a.employee_id
-          JOIN shifts s ON s.id = e.shift_id
-          WHERE a.id = ?
-        `)
-        .get(info.lastInsertRowid);
-
-      hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
-      broadcastEvent('attendance_updated', { action: 'IN', record });
-
-      const tier = isFlexible
-        ? 'FLEX_IN'
-        : lateMinutes > 0
-          ? 'LATE'
-          : shiftStartMinutes - nowMins >= 15
-            ? 'EARLY'
-            : 'ON_TIME';
-
-      const flexOutHHMM = formatMinutesToHHMM(nowMins + requiredWorkMins);
-      const inMessage = isFlexible
-        ? `Scan 1 (Masuk Fleksibel) pukul ${nowTime}. Target ${formatDurationId(requiredWorkMins)} (pulang pukul ${flexOutHHMM}).`
-        : lateMinutes > 0
-          ? `Scan 1 (Masuk) tercatat pukul ${nowTime}, terlambat ${lateMinutes} menit.`
-          : `Scan 1 (Masuk) tepat waktu pukul ${nowTime}.`;
-
-      return {
-        httpStatus: 200,
-        body: {
-          ok: true,
-          action: 'IN',
-          punctualityTier: tier,
-          motivation: pickMotivation(tier, requiredWorkMins),
-          message: inMessage,
-          record,
-        },
-      };
-    }
-
-    if (existing.clock_out) {
-      return {
-        httpStatus: 409,
-        body: {
-          error: `${emp.name} sudah menyelesaikan Absen Masuk (${existing.clock_in}) & Pulang (${existing.clock_out}) hari ini.`,
-          record: existing,
-        },
-      };
-    }
-
-    const inMins = parseHHMMToMinutes(existing.clock_in.slice(0, 5));
-    const elapsedSinceIn = nowMins - inMins;
-
-    if (elapsedSinceIn < minGapMins) {
-      return {
-        httpStatus: 429,
-        body: {
-          locked: true,
-          error: `Scan Masuk baru saja tercatat (${existing.clock_in}). Jeda minimal ke scan Pulang adalah ${minGapMins} menit.`,
-        },
-      };
-    }
-
-    const shiftEndMins = parseHHMMToMinutes(ruleEndTime);
-    if (lockToShift && !isScheduledOff) {
-      if (isFlexible) {
-        if (elapsedSinceIn < requiredWorkMins) {
-          const remMins = requiredWorkMins - elapsedSinceIn;
-          const targetOutHHMM = formatMinutesToHHMM(inMins + requiredWorkMins);
-          return {
-            httpStatus: 403,
-            body: {
-              locked: true,
-              error: `Durasi kerja fleksibel belum cukup (${formatDurationId(requiredWorkMins)}). Kurang ${formatDurationId(remMins)} lagi (pulang pukul ${targetOutHHMM}).`,
-            },
-          };
-        }
-      } else if (nowMins < shiftEndMins) {
-        return {
-          httpStatus: 403,
-          body: {
-            locked: true,
-            error: `Belum waktunya pulang. Jam pulang ${emp.shift_name} hari ini adalah pukul ${ruleEndTime}.`,
-          },
-        };
-      }
-    }
-
-    const workMinutes = Math.max(0, nowMins - inMins);
-    const otMinutes = isFlexible
-      ? Math.max(0, workMinutes - requiredWorkMins)
-      : Math.max(0, nowMins - shiftEndMins);
-
-    db.prepare(`
-      UPDATE attendance
-      SET clock_out = ?, method_out = ?, location_out = ?, work_minutes = ?, overtime_minutes = ?,
-          lat_out = COALESCE(?, lat_out), lng_out = COALESCE(?, lng_out),
-          gps_accuracy = COALESCE(?, gps_accuracy), gps_guard_status = COALESCE(?, gps_guard_status),
-          selfie_out = ?, updated_at = datetime('now')
-      WHERE id = ?
-    `).run(
-      nowTime,
-      method,
-      officeLoc,
-      workMinutes,
-      otMinutes >= 30 ? otMinutes : 0,
-      lat,
-      lng,
-      gpsAccuracy,
-      gpsGuardStatus,
-      selfie_in || null,
-      existing.id
+    const shiftStartMinutes = parseHHMMToMinutes(ruleStartTime);
+    const lateMinutes =
+      isFlexible || isScheduledOff ? 0 : Math.max(0, nowMins - (shiftStartMinutes + ruleGrace));
+    const status = lateMinutes > 0 ? 'Terlambat' : 'Hadir';
+    const approvedTodayOt = Number(
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(duration_minutes), 0) as total FROM overtime_logs WHERE employee_id = ? AND date = ? AND status = 'approved'`
+        )
+        .get(emp.id, today)?.total || 0
     );
 
-    if (otMinutes >= 30) {
-      const otStartHHMM = isFlexible ? formatMinutesToHHMM(inMins + requiredWorkMins) : ruleEndTime;
-      db.prepare(`
-        INSERT INTO overtime_logs (employee_id, date, start_time, end_time, duration_minutes, task_description, source, status)
-        VALUES (?, ?, ?, ?, ?, 'Lembur otomatis dari jam pulang', ?, 'pending')
-      `).run(emp.id, today, otStartHHMM, nowTime.slice(0, 5), otMinutes, overtimeSource);
-      hotCache.invalidateTags(['overtime']);
-      broadcastEvent('overtime_updated', { action: 'AUTO_OT', employee_id: emp.id });
-    }
+    const info = db
+      .prepare(`
+        INSERT INTO attendance (
+          employee_id, date, clock_in, work_mode, method_in, status,
+          late_minutes, overtime_minutes, face_confidence, location_in, distance_meters,
+          lat_in, lng_in, gps_accuracy, gps_guard_status, selfie_in, notes
+        ) VALUES (?, ?, ?, 'WFO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        emp.id,
+        today,
+        nowTime,
+        method,
+        status,
+        lateMinutes,
+        approvedTodayOt,
+        Number(face_confidence || 0),
+        officeLoc,
+        Math.round(Number(distanceMeters || 0)),
+        lat,
+        lng,
+        gpsAccuracy,
+        gpsGuardStatus,
+        selfie_in,
+        notes
+      );
 
     const record = db
       .prepare(`
@@ -887,19 +956,34 @@ export function createApiRouter() {
         JOIN shifts s ON s.id = e.shift_id
         WHERE a.id = ?
       `)
-      .get(existing.id);
+      .get(info.lastInsertRowid);
 
     hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
-    broadcastEvent('attendance_updated', { action: 'OUT', record });
+    broadcastEvent('attendance_updated', { action: 'IN', record });
+
+    const tier = isFlexible
+      ? 'FLEX_IN'
+      : lateMinutes > 0
+        ? 'LATE'
+        : shiftStartMinutes - nowMins >= 15
+          ? 'EARLY'
+          : 'ON_TIME';
+
+    const flexOutHHMM = formatMinutesToHHMM(nowMins + requiredWorkMins);
+    const inMessage = isFlexible
+      ? `Scan 1 (Masuk Fleksibel) pukul ${nowTime}. Target ${formatDurationId(requiredWorkMins)} (pulang pukul ${flexOutHHMM}).`
+      : lateMinutes > 0
+        ? `Scan 1 (Masuk) tercatat pukul ${nowTime}, terlambat ${lateMinutes} menit.`
+        : `Scan 1 (Masuk) tepat waktu pukul ${nowTime}.`;
 
     return {
       httpStatus: 200,
       body: {
         ok: true,
-        action: 'OUT',
-        punctualityTier: 'OUT',
-        motivation: pickMotivation('OUT'),
-        message: `Scan 2 (Pulang) tercatat pukul ${nowTime}. Total durasi ${Math.floor(workMinutes / 60)}j ${workMinutes % 60}m.${otMinutes >= 30 ? ` Lembur ${otMinutes}m otomatis tercatat.` : ''}`,
+        action: 'IN',
+        punctualityTier: tier,
+        motivation: pickMotivation(tier, requiredWorkMins),
+        message: inMessage,
         record,
       },
     };
@@ -1074,6 +1158,24 @@ export function createApiRouter() {
           .prepare('SELECT * FROM attendance WHERE employee_id = ? AND date = ?')
           .get(empId, today);
 
+        const openRow = db
+          .prepare(`
+            SELECT id, date, clock_in FROM attendance
+            WHERE employee_id = ? AND clock_in IS NOT NULL AND (clock_out IS NULL OR TRIM(clock_out) = '')
+            ORDER BY date DESC, id DESC LIMIT 1
+          `)
+          .get(empId);
+        const openElapsed = openRow ? calcElapsedMinutesFromDateTime(openRow.date, openRow.clock_in) : 0;
+        const unclosedLock = openRow
+          ? {
+              id: openRow.id,
+              date: openRow.date,
+              clock_in: openRow.clock_in,
+              elapsed_minutes: openElapsed,
+              is_locked_20h: openElapsed >= OVERDUE_LOCK_MINUTES,
+            }
+          : null;
+
         const activeOvertime = db
           .prepare(`SELECT * FROM overtime_logs WHERE employee_id = ? AND end_time IS NULL ORDER BY id DESC LIMIT 1`)
           .get(empId);
@@ -1110,6 +1212,7 @@ export function createApiRouter() {
           today,
           todayRecord: todayRecord || null,
           activeOvertime: activeOvertime || null,
+          unclosedLock,
           history,
           overtimeLogs,
           requests,
@@ -1163,6 +1266,15 @@ export function createApiRouter() {
         const clockedOutCount = todayRows.filter((r) => Boolean(r.clock_out)).length;
         const pendingRequests = db.prepare(`SELECT COUNT(*) as c FROM requests WHERE status = 'pending'`).get().c;
         const pendingOvertime = db.prepare(`SELECT COUNT(*) as c FROM overtime_logs WHERE status = 'pending'`).get().c;
+        const openUnclosedRows = db
+          .prepare(
+            `SELECT date, clock_in FROM attendance WHERE clock_in IS NOT NULL AND (clock_out IS NULL OR TRIM(clock_out) = '')`
+          )
+          .all();
+        const unclosedCount = openUnclosedRows.length;
+        const overdueUnclosedCount = openUnclosedRows.filter(
+          (r) => calcElapsedMinutesFromDateTime(r.date, r.clock_in) >= OVERDUE_LOCK_MINUTES
+        ).length;
 
         const trend = db
           .prepare(`
@@ -1202,6 +1314,8 @@ export function createApiRouter() {
             clockedOutCount,
             pendingRequests,
             pendingOvertime,
+            unclosedCount,
+            overdueUnclosedCount,
             faceEnrolledCount,
             attendanceRate: totalEmployees > 0 ? Math.round((presentCount / totalEmployees) * 100) : 0,
           },
@@ -1332,6 +1446,71 @@ export function createApiRouter() {
 
     hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
     broadcastEvent('attendance_updated', { action: 'EDIT', id });
+    res.json({ ok: true });
+  });
+
+  // --- Unclosed Attendance (>20h Lock & Open Shifts) ---
+  router.get('/attendance/unclosed', requireHrAdmin, (req, res) => {
+    const nowMs = Date.now();
+    const rows = db
+      .prepare(`
+        SELECT a.*, e.nik, e.name, e.department, e.role, e.avatar_color,
+               s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
+               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
+        FROM attendance a
+        JOIN employees e ON e.id = a.employee_id
+        JOIN shifts s ON s.id = e.shift_id
+        WHERE a.clock_in IS NOT NULL AND (a.clock_out IS NULL OR TRIM(a.clock_out) = '')
+        ORDER BY a.date ASC, a.clock_in ASC
+      `)
+      .all();
+
+    const mapped = rows
+      .map((r) => {
+        const hydrated = hydrateShiftFields(r);
+        const wd = new Date(`${r.date}T00:00:00`).getDay();
+        const rule = resolveRuleForWeekday(hydrated.rules, wd);
+        const reqMins = Math.max(30, Number(rule?.duration_minutes ?? hydrated.required_work_minutes ?? 480));
+        const elapsed = calcElapsedMinutesFromDateTime(r.date, r.clock_in, nowMs);
+        return {
+          ...r,
+          required_work_minutes: reqMins,
+          elapsed_minutes: elapsed,
+          overdue_hours: Number((elapsed / 60).toFixed(1)),
+          is_locked_20h: elapsed >= OVERDUE_LOCK_MINUTES,
+        };
+      })
+      .sort((a, b) => Number(b.is_locked_20h) - Number(a.is_locked_20h) || b.elapsed_minutes - a.elapsed_minutes);
+
+    res.json(mapped);
+  });
+
+  router.post('/attendance/:id/resolve-unclosed', requireHrAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const { clock_out, status, notes } = req.body || {};
+    const existing = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Data absensi tidak ditemukan' });
+    if (!clock_out || !String(clock_out).trim()) {
+      return res.status(400).json({ error: 'Jam pulang konfirmasi wajib diisi (contoh: 17:30)' });
+    }
+
+    const cleanOut = String(clock_out).trim().length === 5 ? `${String(clock_out).trim()}:00` : String(clock_out).trim();
+    const workMinutes = calcWorkMinutesBetween(existing.clock_in, cleanOut);
+    const approver = req.authUser?.name ? `${req.authUser.name} (${req.authUser.nik})` : 'Admin HR';
+    const noteText = notes && String(notes).trim()
+      ? `${String(notes).trim()} [Konfirmasi Admin: ${approver}]`
+      : `Konfirmasi absen pulang oleh ${approver}`;
+
+    db.prepare(`
+      UPDATE attendance
+      SET clock_out = ?, method_out = 'ADMIN_CONFIRM', location_out = COALESCE(location_out, location_in),
+          work_minutes = ?, status = ?, notes = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(cleanOut, workMinutes, status || existing.status || 'Hadir', noteText, id);
+
+    syncAttendanceOvertimeMinutes(existing.employee_id, existing.date);
+    hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
+    broadcastEvent('attendance_updated', { action: 'RESOLVE_UNCLOSED', id });
     res.json({ ok: true });
   });
 
@@ -1548,15 +1727,33 @@ export function createApiRouter() {
     res.send('\uFEFF' + csvLines.join('\r\n'));
   });
 
-  // --- Overtime Logs ---
+  // --- Overtime Logs (Hanya Diinput oleh HR atau Atasan) ---
+  router.get('/overtime/team-employees', requireSupervisorOrHr, (req, res) => {
+    const rows = db
+      .prepare(`
+        SELECT id, nik, name, department, role, avatar_color, system_role
+        FROM employees
+        WHERE status = 'active'
+        ORDER BY name ASC
+      `)
+      .all();
+    res.json(rows);
+  });
+
   router.get('/overtime', requireAuth, (req, res) => {
-    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
+    const sysRole = req.authUser.system_role;
+    const isHr = sysRole === 'HR_ADMIN' || sysRole === 'SUPER_ADMIN';
+    const isAtasan = sysRole === 'ATASAN';
     const { employee_id, status } = req.query;
-    const scopedEmpId = isHr ? employee_id : req.authUser.id;
-    const key = `ot:${scopedEmpId || 'all'}:${status || 'all'}`;
+    const scopedEmpId = isHr ? employee_id : (isAtasan ? (employee_id || '') : req.authUser.id);
+    const key = `ot:${sysRole}:${req.authUser.id}:${scopedEmpId || 'all'}:${status || 'all'}`;
     cachedJson(req, res, { key, ttlMs: 15000, tags: ['overtime'] }, () => {
       const conds = ['1=1'];
       const params = [];
+      if (isAtasan && !isHr) {
+        conds.push('(e.department = ? OR o.employee_id = ?)');
+        params.push(req.authUser.department, req.authUser.id);
+      }
       if (scopedEmpId) {
         conds.push('o.employee_id = ?');
         params.push(Number(scopedEmpId));
@@ -1577,40 +1774,74 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/overtime', requireAuth, (req, res) => {
-    const { employee_id, date, start_time, end_time, task_description } = req.body || {};
+  router.post('/overtime', requireSupervisorOrHr, (req, res) => {
+    const { employee_id, date, start_time, end_time, task_description, status } = req.body || {};
     if (!employee_id || !date || !start_time || !end_time || !task_description) {
       return res.status(400).json({ error: 'Semua field lembur wajib diisi' });
     }
-    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
-    if (req.authUser.id !== Number(employee_id) && !isHr) {
-      return res.status(403).json({ error: 'Tidak dapat mengajukan lembur atas nama karyawan lain.' });
-    }
-    const duration = Math.max(1, parseHHMMToMinutes(end_time.slice(0, 5)) - parseHHMMToMinutes(start_time.slice(0, 5)));
+    const sysRole = req.authUser.system_role;
+    const isHr = sysRole === 'HR_ADMIN' || sysRole === 'SUPER_ADMIN';
+    const initialStatus = isHr && status === 'pending' ? 'pending' : (isHr ? 'approved' : 'pending');
+    const sourceLabel = isHr ? 'HR_INPUT' : 'ATASAN_INPUT';
+    const submittedBy = `${req.authUser.name} (${isHr ? 'HR' : 'Atasan'})`;
+    const reviewedBy = initialStatus === 'approved' ? submittedBy : null;
+
+    let duration = parseHHMMToMinutes(end_time.slice(0, 5)) - parseHHMMToMinutes(start_time.slice(0, 5));
+    if (duration <= 0) duration += 1440;
+    duration = Math.max(1, duration);
+
     const info = db
       .prepare(`
-        INSERT INTO overtime_logs (employee_id, date, start_time, end_time, duration_minutes, task_description, source, status)
-        VALUES (?, ?, ?, ?, ?, ?, 'REQUEST', 'pending')
+        INSERT INTO overtime_logs (employee_id, date, start_time, end_time, duration_minutes, task_description, source, status, submitted_by, reviewed_by, reviewed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${initialStatus === 'approved' ? "datetime('now')" : 'NULL'})
       `)
-      .run(Number(employee_id), date, start_time, end_time, duration, task_description);
+      .run(
+        Number(employee_id),
+        date,
+        start_time,
+        end_time,
+        duration,
+        String(task_description).trim(),
+        sourceLabel,
+        initialStatus,
+        submittedBy,
+        reviewedBy
+      );
 
-    hotCache.invalidateTags(['overtime', 'dashboard', 'bundle']);
+    syncAttendanceOvertimeMinutes(Number(employee_id), date);
+    hotCache.invalidateTags(['overtime', 'attendance', 'dashboard', 'bundle']);
     broadcastEvent('overtime_updated', { action: 'CREATE', id: info.lastInsertRowid });
-    res.status(201).json({ ok: true, id: info.lastInsertRowid });
+    res.status(201).json({ ok: true, id: info.lastInsertRowid, status: initialStatus });
   });
 
   router.patch('/overtime/:id', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
-    const { status, reviewed_by = 'HR Admin' } = req.body || {};
+    const { status, reviewed_by } = req.body || {};
     if (!['approved', 'rejected', 'pending'].includes(status)) {
       return res.status(400).json({ error: 'Status lembur tidak valid' });
     }
+    const existing = db.prepare('SELECT employee_id, date FROM overtime_logs WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Data lembur tidak ditemukan' });
+
+    const reviewer = reviewed_by || req.authUser?.name || 'HR Admin';
     db.prepare(`
       UPDATE overtime_logs SET status = ?, reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?
-    `).run(status, reviewed_by, id);
+    `).run(status, reviewer, id);
 
-    hotCache.invalidateTags(['overtime', 'dashboard', 'bundle']);
+    syncAttendanceOvertimeMinutes(existing.employee_id, existing.date);
+    hotCache.invalidateTags(['overtime', 'attendance', 'dashboard', 'bundle']);
     broadcastEvent('overtime_updated', { action: 'REVIEW', id, status });
+    res.json({ ok: true });
+  });
+
+  router.delete('/overtime/:id', requireHrAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT employee_id, date FROM overtime_logs WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Data lembur tidak ditemukan' });
+    db.prepare('DELETE FROM overtime_logs WHERE id = ?').run(id);
+    syncAttendanceOvertimeMinutes(existing.employee_id, existing.date);
+    hotCache.invalidateTags(['overtime', 'attendance', 'dashboard', 'bundle']);
+    broadcastEvent('overtime_updated', { action: 'DELETE', id });
     res.json({ ok: true });
   });
 
@@ -1665,11 +1896,15 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'NIK, Nama, Departemen, dan Jabatan wajib diisi' });
     }
     const requesterRole = req.authUser?.system_role;
-    const requestedSysRole = ['SUPER_ADMIN', 'HR_ADMIN', 'USER'].includes(system_role)
+    const requestedSysRole = ['SUPER_ADMIN', 'HR_ADMIN', 'ATASAN', 'USER'].includes(system_role)
       ? system_role
       : 'USER';
     const finalSysRole =
-      requesterRole === 'SUPER_ADMIN' ? requestedSysRole : 'USER';
+      requesterRole === 'SUPER_ADMIN'
+        ? requestedSysRole
+        : ['ATASAN', 'USER'].includes(requestedSysRole)
+          ? requestedSysRole
+          : 'USER';
 
     const cleanEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
     const cleanMode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
@@ -1741,13 +1976,17 @@ export function createApiRouter() {
 
     let nextSysRole = emp.system_role || 'USER';
     if (system_role !== undefined && system_role !== nextSysRole) {
-      if (req.authUser.system_role !== 'SUPER_ADMIN') {
-        return res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah role akun.' });
+      const canHrAssign =
+        req.authUser.system_role === 'HR_ADMIN' &&
+        ['USER', 'ATASAN'].includes(nextSysRole) &&
+        ['USER', 'ATASAN'].includes(system_role);
+      if (req.authUser.system_role !== 'SUPER_ADMIN' && !canHrAssign) {
+        return res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah role Admin HR / Super Admin.' });
       }
       if (emp.nik === 'A001' && system_role !== 'SUPER_ADMIN') {
         return res.status(400).json({ error: 'Akun Super User A001 harus tetap SUPER_ADMIN.' });
       }
-      if (['SUPER_ADMIN', 'HR_ADMIN', 'USER'].includes(system_role)) {
+      if (['SUPER_ADMIN', 'HR_ADMIN', 'ATASAN', 'USER'].includes(system_role)) {
         nextSysRole = system_role;
       }
     }
@@ -1964,7 +2203,7 @@ export function createApiRouter() {
     const empRow = db
       .prepare('SELECT s.work_days, s.work_days_mask, s.holiday_work FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ?')
       .get(Number(employee_id));
-    const mask = normalizeWorkDaysMask(empRow?.work_days_mask, empRow?.work_days || getSettingsMap().work_days_per_week || 5);
+    const mask = normalizeWorkDaysMask(empRow?.work_days_mask, empRow?.work_days || 5);
     const daysCount = calcDaysInclusive(start_date, end_date, mask, Boolean(empRow?.holiday_work));
     const info = db
       .prepare(`

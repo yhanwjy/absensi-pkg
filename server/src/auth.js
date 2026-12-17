@@ -99,6 +99,17 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
     return next();
   };
 
+  const requireSupervisorOrHr = (req, res, next) => {
+    const user = loadActiveUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Silakan login terlebih dahulu.' });
+    }
+    if (!['SUPER_ADMIN', 'HR_ADMIN', 'ATASAN'].includes(user.system_role)) {
+      return res.status(403).json({ error: 'Akses ditolak: hanya Atasan atau Admin HR yang dapat menginput lembur.' });
+    }
+    return next();
+  };
+
   const requireTerminalOrHrAdmin = (req, res, next) => {
     const user = loadActiveUser(req);
     if (user && (user.system_role === 'HR_ADMIN' || user.system_role === 'SUPER_ADMIN')) {
@@ -123,6 +134,7 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
     requireAuth,
     requireHrAdmin,
     requireSuperAdmin,
+    requireSupervisorOrHr,
     requireTerminalOrHrAdmin,
   };
 }

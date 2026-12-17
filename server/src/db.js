@@ -256,10 +256,14 @@ function ensureMigrations() {
     upsertHoliday.run(d, n);
   }
 
+  const otCols = db.prepare(`PRAGMA table_info(overtime_logs)`).all().map((c) => c.name);
+  if (!otCols.includes('submitted_by')) {
+    db.exec(`ALTER TABLE overtime_logs ADD COLUMN submitted_by TEXT DEFAULT NULL`);
+  }
+
   const upsertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   upsertSetting.run('lock_checkout_to_shift', 'true');
   upsertSetting.run('min_scan_gap_minutes', '30');
-  upsertSetting.run('work_days_per_week', '5');
 }
 
 function ensurePostSeedDefaults() {

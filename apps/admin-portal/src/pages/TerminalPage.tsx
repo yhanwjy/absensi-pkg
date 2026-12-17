@@ -213,7 +213,11 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
       if (!res.ok) {
         showResult({
           ok: false,
-          title: data.locked ? 'Di Luar Jam Absen Terkunci' : 'Informasi Absensi',
+          title: data.overdueLock
+            ? 'Akses Terkunci (>20 Jam)'
+            : data.locked
+              ? 'Durasi Kerja Belum Tercapai'
+              : 'Informasi Absensi',
           subtitle: data.error || 'Tidak dapat mencatat absensi',
           photo: opts.selfie_in,
         });
