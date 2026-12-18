@@ -7,7 +7,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import { hotCache, cachedJson } from './cache.js';
-import { signAuthToken, createAuthMiddleware } from './auth.js';
+import {
+  signAuthToken,
+  createAuthMiddleware,
+  JOB_LEVELS,
+  JOB_RANK,
+  ALL_PORTAL_PERMS,
+  isSuperAdminUser,
+  isDirectorUser,
+  parsePortalPermissions,
+  canOpenPortal,
+  hasPortalPermission,
+  canAccessSalaryOf,
+} from './auth.js';
 import {
   voiceManager,
   parseGeminiKeys,
@@ -370,11 +382,193 @@ function pickMotivation(category, requiredWorkMinutes = 480) {
 
 export function createApiRouter() {
   const router = express.Router();
-  const { requireAuth, requireHrAdmin, requireSuperAdmin, requireSupervisorOrHr, requireTerminalOrHrAdmin } =
-    createAuthMiddleware({
-      db,
-      getAuthSecret: () => getRawSetting('auth_secret', 'pkg-fallback-secret'),
-    });
+  const {
+    requireAuth,
+    requireHrAdmin,
+    requirePortalPermission,
+    requireDirectorOrSuperAdmin,
+    requireSuperAdmin,
+    requireSupervisorOrHr,
+    requireTerminalOrHrAdmin,
+  } = createAuthMiddleware({
+    db,
+    getAuthSecret: () => getRawSetting('auth_secret', 'pkg-fallback-secret'),
+  });
+
+  function countSubordinates(employeeId) {
+    return db
+      .prepare("SELECT COUNT(*) as c FROM employees WHERE supervisor_id = ? AND status = 'active'")
+      .get(Number(employeeId)).c;
+  }
+
+  function serializeEmployeeSelf(emp) {
+    const isSuper = isSuperAdminUser(emp);
+    const isDir = isDirectorUser(emp);
+    const perms =
+      isSuper || isDir
+        ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
+        : parsePortalPermissions(emp.portal_permissions);
+    return {
+      ...emp,
+      ...hydrateShiftFields(emp),
+      system_role: isSuper ? 'SUPER_ADMIN' : (emp.system_role || 'USER'),
+      job_level: emp.job_level || 'KARYAWAN',
+      payroll_type: emp.payroll_type || 'BULANAN',
+      attendance_mode: emp.attendance_mode || 'TERMINAL_FACE',
+      can_access_portal: Boolean(emp.can_access_portal || isSuper || isDir),
+      portal_permissions: perms,
+      is_super_admin: isSuper,
+      has_subordinates: countSubordinates(emp.id) > 0 || (JOB_RANK[emp.job_level || 'KARYAWAN'] || 1) >= JOB_RANK.PIMPINAN_DEPT,
+      is_terminal_admin: Boolean(emp.is_terminal_admin),
+      face_enrolled: Boolean(emp.face_enrolled || emp.face_descriptor),
+    };
+  }
+
+  // Stealth & RBAC masking for directory views:
+  // 1) A001 appears as an ordinary employee to everyone else (even Directors)
+  // 2) Portal access indicators (can_access_portal, portal_permissions) are hidden from non-Director/non-SuperAdmin
+  function serializeEmployeeForViewer(emp, viewer) {
+    const viewerIsSuper = isSuperAdminUser(viewer);
+    const viewerCanSeePortalGrant = viewerIsSuper || isDirectorUser(viewer);
+    const targetIsSuper = isSuperAdminUser(emp);
+    const perms = parsePortalPermissions(emp.portal_permissions);
+
+    const base = {
+      ...emp,
+      ...hydrateShiftFields(emp),
+      job_level: emp.job_level || 'KARYAWAN',
+      payroll_type: emp.payroll_type || 'BULANAN',
+      attendance_mode: emp.attendance_mode || 'TERMINAL_FACE',
+      is_terminal_admin: Boolean(emp.is_terminal_admin),
+      face_enrolled: Boolean(emp.face_enrolled),
+    };
+
+    if (targetIsSuper && !viewerIsSuper) {
+      base.system_role = 'USER';
+      base.is_super_admin = false;
+      if (viewerCanSeePortalGrant) {
+        base.can_access_portal = false;
+        base.portal_permissions = {};
+      } else {
+        delete base.can_access_portal;
+        delete base.portal_permissions;
+      }
+      return base;
+    }
+
+    base.is_super_admin = targetIsSuper && viewerIsSuper;
+    if (viewerCanSeePortalGrant) {
+      base.can_access_portal = Boolean(emp.can_access_portal || targetIsSuper || isDirectorUser(emp));
+      base.portal_permissions = targetIsSuper || isDirectorUser(emp)
+        ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
+        : perms;
+    } else {
+      delete base.can_access_portal;
+      delete base.portal_permissions;
+    }
+    return base;
+  }
+
+  function resolveDepartmentFields({ department_id, department }) {
+    if (department_id) {
+      const dRow = db.prepare('SELECT id, name, head_employee_id FROM departments WHERE id = ?').get(Number(department_id));
+      if (dRow) return dRow;
+    }
+    if (department && String(department).trim()) {
+      const clean = String(department).trim();
+      let dRow = db.prepare('SELECT id, name, head_employee_id FROM departments WHERE LOWER(name) = LOWER(?)').get(clean);
+      if (!dRow) {
+        const code = clean.replace(/[^A-Za-z0-9]+/g, '').slice(0, 6).toUpperCase() || 'DEPT';
+        const info = db.prepare('INSERT INTO departments (name, code) VALUES (?, ?)').run(clean, code);
+        dRow = { id: Number(info.lastInsertRowid), name: clean, head_employee_id: null };
+      }
+      return dRow;
+    }
+    return null;
+  }
+
+  function computeMonthMetricsForEmployee(emp, monthStr) {
+    const today = getTodayStr();
+    const targetMonth = /^\d{4}-\d{2}$/.test(monthStr) ? monthStr : today.slice(0, 7);
+    const [yr, mo] = targetMonth.split('-').map(Number);
+    const lastDayNum = new Date(yr, mo, 0).getDate();
+    const monthStart = `${targetMonth}-01`;
+    const monthLast = `${targetMonth}-${String(lastDayNum).padStart(2, '0')}`;
+    const effectiveEnd = targetMonth === today.slice(0, 7) && today < monthLast ? today : monthLast;
+
+    const attRows = db
+      .prepare('SELECT date, status, late_minutes, work_minutes FROM attendance WHERE employee_id = ? AND date >= ? AND date <= ?')
+      .all(emp.id, monthStart, monthLast);
+
+    const otTotal = Number(
+      db
+        .prepare("SELECT COALESCE(SUM(duration_minutes), 0) as total FROM overtime_logs WHERE employee_id = ? AND date >= ? AND date <= ? AND status = 'approved'")
+        .get(emp.id, monthStart, monthLast)?.total || 0
+    );
+
+    const reqRows = db
+      .prepare("SELECT type, start_date, end_date FROM requests WHERE employee_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?")
+      .all(emp.id, monthLast, monthStart);
+
+    const hydrated = hydrateShiftFields(emp);
+    const mask = normalizeWorkDaysMask(hydrated.work_days_mask, hydrated.work_days || 5);
+    const expectedDays =
+      effectiveEnd >= monthStart
+        ? calcDaysInclusive(monthStart, effectiveEnd, mask, Boolean(hydrated.holiday_work))
+        : 0;
+
+    let presentDays = 0;
+    let onTimeDays = 0;
+    let lateDays = 0;
+    let totalLateMins = 0;
+    let totalWorkMins = 0;
+    for (const a of attRows) {
+      if (a.status === 'Hadir' || a.status === 'Terlambat') {
+        presentDays++;
+        if (a.status === 'Terlambat') {
+          lateDays++;
+          totalLateMins += Number(a.late_minutes || 0);
+        } else {
+          onTimeDays++;
+        }
+        totalWorkMins += Number(a.work_minutes || 0);
+      }
+    }
+
+    let leaveDays = 0;
+    for (const rq of reqRows) {
+      const s = rq.start_date > monthStart ? rq.start_date : monthStart;
+      const e = rq.end_date < effectiveEnd ? rq.end_date : effectiveEnd;
+      if (e >= s) {
+        leaveDays += calcDaysInclusive(s, e, mask, Boolean(hydrated.holiday_work));
+      }
+    }
+
+    const alphaDays = Math.max(0, expectedDays - presentDays - leaveDays);
+    const totalApprovedCutiDays = Number(
+      db
+        .prepare("SELECT COALESCE(SUM(days_count), 0) as total FROM requests WHERE employee_id = ? AND type = 'Cuti Tahunan' AND status = 'approved'")
+        .get(emp.id)?.total || 0
+    );
+    const quota = Number(emp.leave_quota ?? 12);
+    const isBulanan = (emp.payroll_type || 'BULANAN') === 'BULANAN';
+    // Bulanan: alpha deducts from leave quota (can become negative)
+    const leaveBalance = isBulanan ? quota - totalApprovedCutiDays - alphaDays : quota - totalApprovedCutiDays;
+
+    return {
+      targetMonth,
+      expectedDays,
+      presentDays,
+      onTimeDays,
+      lateDays,
+      totalLateMins,
+      totalWorkMins,
+      approvedOtMins: otTotal,
+      leaveDays,
+      alphaDays,
+      leaveBalance,
+    };
+  }
 
   // --- SSE Stream ---
   router.get('/events', (req, res) => {
@@ -494,10 +688,10 @@ export function createApiRouter() {
 
   router.delete('/employees/:id/face', requireHrAdmin, (req, res) => {
     const id = Number(req.params.id);
-    const target = db.prepare('SELECT id, system_role FROM employees WHERE id = ?').get(id);
+    const target = db.prepare('SELECT id, nik, system_role FROM employees WHERE id = ?').get(id);
     if (!target) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
-    if (target.system_role === 'SUPER_ADMIN' && req.authUser.system_role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Admin HR tidak diizinkan mengubah wajah Super Admin.' });
+    if (isSuperAdminUser(target) && !isSuperAdminUser(req.authUser)) {
+      return res.status(403).json({ error: 'Data akun ini tidak dapat diubah.' });
     }
     db.prepare(`
       UPDATE employees SET face_descriptor = NULL, face_photo = NULL, face_enrolled_at = NULL WHERE id = ?
@@ -558,10 +752,10 @@ export function createApiRouter() {
       return res.status(401).json({ error: 'NIK/Email atau PIN tidak sesuai' });
     }
 
-    const sysRole = emp.system_role || 'USER';
-    if (requirePortalRole && sysRole !== 'SUPER_ADMIN' && sysRole !== 'HR_ADMIN') {
+    const sysRole = isSuperAdminUser(emp) ? 'SUPER_ADMIN' : (emp.system_role || 'USER');
+    if (requirePortalRole && !canOpenPortal({ ...emp, system_role: sysRole })) {
       return res.status(403).json({
-        error: 'Akun Anda berstatus Karyawan biasa. Hanya Admin HR / Super Admin yang dapat membuka Portal HR.',
+        error: 'Akun Anda belum diberikan hak akses Portal.',
       });
     }
 
@@ -573,14 +767,7 @@ export function createApiRouter() {
     const { pin: _hidden, face_descriptor: fd, ...safeEmp } = emp;
     res.json({
       token,
-      employee: {
-        ...safeEmp,
-        ...hydrateShiftFields(safeEmp),
-        system_role: sysRole,
-        attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
-        is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
-        face_enrolled: Boolean(fd),
-      },
+      employee: serializeEmployeeSelf({ ...safeEmp, face_enrolled: Boolean(fd) }),
     });
   });
 
@@ -621,10 +808,10 @@ export function createApiRouter() {
       return res.status(401).json({ error: 'Wajah tidak dikenali atau belum terdaftar.' });
     }
 
-    const sysRole = bestMatch.system_role || 'USER';
-    if (requirePortalRole && sysRole !== 'SUPER_ADMIN' && sysRole !== 'HR_ADMIN') {
+    const sysRole = isSuperAdminUser(bestMatch) ? 'SUPER_ADMIN' : (bestMatch.system_role || 'USER');
+    if (requirePortalRole && !canOpenPortal({ ...bestMatch, system_role: sysRole })) {
       return res.status(403).json({
-        error: `${bestMatch.name} (${bestMatch.nik}) tidak memiliki akses Portal HR.`,
+        error: `${bestMatch.name} (${bestMatch.nik}) belum memiliki hak akses Portal.`,
       });
     }
 
@@ -638,14 +825,7 @@ export function createApiRouter() {
     return res.json({
       token,
       confidencePct,
-      employee: {
-        ...safeEmp,
-        ...hydrateShiftFields(safeEmp),
-        system_role: sysRole,
-        attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
-        is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
-        face_enrolled: true,
-      },
+      employee: serializeEmployeeSelf({ ...safeEmp, face_enrolled: true }),
     });
   });
 
@@ -664,14 +844,7 @@ export function createApiRouter() {
     if (!emp) return res.status(401).json({ error: 'Akun tidak ditemukan' });
     const { pin: _hidden, face_descriptor: fd, ...safeEmp } = emp;
     res.json({
-      employee: {
-        ...safeEmp,
-        ...hydrateShiftFields(safeEmp),
-        system_role: safeEmp.system_role || 'USER',
-        attendance_mode: safeEmp.attendance_mode || 'TERMINAL_FACE',
-        is_terminal_admin: Boolean(safeEmp.is_terminal_admin),
-        face_enrolled: Boolean(fd),
-      },
+      employee: serializeEmployeeSelf({ ...safeEmp, face_enrolled: Boolean(fd) }),
     });
   });
 
@@ -1115,23 +1288,22 @@ export function createApiRouter() {
   router.get('/employee/bundle/:employeeId', requireAuth, (req, res) => {
     const empId = Number(req.params.employeeId);
     const requester = req.authUser;
-    if (
-      requester.id !== empId &&
-      requester.system_role !== 'HR_ADMIN' &&
-      requester.system_role !== 'SUPER_ADMIN'
-    ) {
+    if (requester.id !== empId && !canOpenPortal(requester)) {
       return res.status(403).json({ error: 'Tidak diizinkan melihat data karyawan lain.' });
     }
     const today = getTodayStr();
     cachedJson(
       req,
       res,
-      { key: `bundle:${empId}:${today}`, ttlMs: 15000, tags: ['bundle', 'attendance', 'overtime', 'requests', 'employees', 'settings'] },
+      { key: `bundle:${empId}:${today}`, ttlMs: 15000, tags: ['bundle', 'attendance', 'overtime', 'requests', 'employees', 'settings', 'payroll'] },
       () => {
         const emp = db
           .prepare(`
-            SELECT e.id, e.nik, e.name, e.email, e.department, e.role, e.shift_id, e.avatar_color,
-                   e.phone, e.leave_quota, e.is_terminal_admin, e.system_role, COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
+            SELECT e.id, e.nik, e.name, e.email, e.department, e.department_id, e.role, e.shift_id, e.avatar_color,
+                   e.phone, e.leave_quota, e.is_terminal_admin, e.system_role, e.job_level, e.supervisor_id,
+                   sup.name as supervisor_name, sup.nik as supervisor_nik,
+                   e.can_access_portal, e.portal_permissions,
+                   COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
                    e.face_photo, e.face_enrolled_at, e.status,
                    CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
                    s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,
@@ -1139,6 +1311,7 @@ export function createApiRouter() {
                    l.name as location_name, l.lat as location_lat, l.lng as location_lng, l.radius_meters as location_radius
             FROM employees e
             JOIN shifts s ON s.id = e.shift_id
+            LEFT JOIN employees sup ON sup.id = e.supervisor_id
             LEFT JOIN locations l ON l.id = e.location_id
             WHERE e.id = ?
           `)
@@ -1197,18 +1370,47 @@ export function createApiRouter() {
           .filter((r) => r.type === 'Cuti Tahunan' && r.status === 'approved')
           .reduce((acc, r) => acc + (r.days_count || 1), 0);
 
+        const monthMetrics = computeMonthMetricsForEmployee(emp, today.slice(0, 7));
         const leaveQuota = emp.leave_quota || 12;
         const totalOtMins = overtimeLogs.reduce((acc, o) => acc + (o.duration_minutes || 0), 0);
         const approvedOtMins = overtimeLogs
           .filter((o) => o.status === 'approved')
           .reduce((acc, o) => acc + (o.duration_minutes || 0), 0);
 
+        const reqRank = JOB_RANK[emp.job_level || 'KARYAWAN'] || 1;
+        const allActiveEmps = db
+          .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id FROM employees WHERE status = 'active' ORDER BY name ASC")
+          .all();
+        const teamEmployees = allActiveEmps.filter((other) => {
+          if (other.id === empId) return false;
+          if (other.supervisor_id === empId) return true;
+          if (reqRank >= JOB_RANK.DIREKTUR_OPS && (JOB_RANK[other.job_level || 'KARYAWAN'] || 1) < reqRank) return true;
+          if (emp.job_level === 'PIMPINAN_DEPT' && other.department === emp.department && (JOB_RANK[other.job_level || 'KARYAWAN'] || 1) < reqRank) return true;
+          return false;
+        });
+        const subIds = teamEmployees.map((t) => t.id);
+        const teamRequests =
+          subIds.length > 0
+            ? db
+                .prepare(`
+                  SELECT r.*, e.nik, e.name, e.department, e.role, e.avatar_color
+                  FROM requests r
+                  JOIN employees e ON e.id = r.employee_id
+                  WHERE r.employee_id IN (${subIds.map(() => '?').join(',')})
+                  ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.id DESC
+                  LIMIT 60
+                `)
+                .all(...subIds)
+            : [];
+
+        const payslips = db
+          .prepare("SELECT p.*, e.nik, e.name, e.department, e.role, e.job_level FROM payslips p JOIN employees e ON e.id = p.employee_id WHERE p.employee_id = ? AND p.status = 'published' ORDER BY p.month DESC LIMIT 24")
+          .all(empId);
+
+        const selfSerialized = requester.id === empId ? serializeEmployeeSelf(emp) : serializeEmployeeForViewer(emp, requester);
+
         return {
-          employee: {
-            ...emp,
-            is_terminal_admin: Boolean(emp.is_terminal_admin),
-            face_enrolled: Boolean(emp.face_enrolled),
-          },
+          employee: selfSerialized,
           today,
           todayRecord: todayRecord || null,
           activeOvertime: activeOvertime || null,
@@ -1219,6 +1421,10 @@ export function createApiRouter() {
           holidays,
           workLocation,
           settings: settingsMap,
+          subordinatesCount: teamEmployees.length,
+          teamEmployees,
+          teamRequests,
+          payslips,
           summary: {
             presentDays: history.length,
             onTimeDays: history.filter((h) => h.status === 'Hadir').length,
@@ -1227,8 +1433,8 @@ export function createApiRouter() {
             totalOvertimeHours: Number((totalOtMins / 60).toFixed(1)),
             approvedOvertimeHours: Number((approvedOtMins / 60).toFixed(1)),
             leaveQuota,
-            leaveUsed: approvedLeaveDays,
-            leaveRemaining: Math.max(0, leaveQuota - approvedLeaveDays),
+            leaveUsed: approvedLeaveDays + ((emp.payroll_type || 'BULANAN') === 'BULANAN' ? monthMetrics.alphaDays : 0),
+            leaveRemaining: monthMetrics.leaveBalance,
           },
         };
       }
@@ -1553,8 +1759,9 @@ export function createApiRouter() {
 
     const emps = db
       .prepare(`
-        SELECT e.id, e.nik, e.name, e.department, e.role, COALESCE(e.payroll_type, 'BULANAN') as payroll_type,
-               s.name as shift_name, s.work_days, s.work_days_mask, s.holiday_work
+        SELECT e.id, e.nik, e.name, e.department, e.role, e.job_level, e.leave_quota,
+               COALESCE(e.payroll_type, 'BULANAN') as payroll_type,
+               s.name as shift_name, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
         FROM employees e
         JOIN shifts s ON s.id = e.shift_id
         WHERE ${whereConds.join(' AND ')}
@@ -1638,12 +1845,21 @@ export function createApiRouter() {
       }
 
       const alphaDays = Math.max(0, expectedDays - presentDays - leaveDays);
+      const totalCutiAll = Number(
+        db
+          .prepare("SELECT COALESCE(SUM(days_count), 0) as total FROM requests WHERE employee_id = ? AND type = 'Cuti Tahunan' AND status = 'approved'")
+          .get(emp.id)?.total || 0
+      );
+      const quota = Number(emp.leave_quota ?? 12);
+      const leaveBalance =
+        (emp.payroll_type || 'BULANAN') === 'BULANAN' ? quota - totalCutiAll - alphaDays : quota - totalCutiAll;
       return {
         employee_id: emp.id,
         nik: emp.nik,
         name: emp.name,
         department: emp.department,
         role: emp.role,
+        job_level: emp.job_level || 'KARYAWAN',
         payroll_type: emp.payroll_type || 'BULANAN',
         shift_name: emp.shift_name,
         present_days: presentDays,
@@ -1654,6 +1870,8 @@ export function createApiRouter() {
         approved_overtime_minutes: otMap.get(emp.id) || 0,
         leave_days: leaveDays,
         alpha_days: alphaDays,
+        leave_quota: quota,
+        leave_balance: leaveBalance,
       };
     });
 
@@ -1747,30 +1965,40 @@ export function createApiRouter() {
 
   // --- Overtime Logs (Hanya Diinput oleh HR atau Atasan) ---
   router.get('/overtime/team-employees', requireSupervisorOrHr, (req, res) => {
-    const rows = db
-      .prepare(`
-        SELECT id, nik, name, department, role, avatar_color, system_role
-        FROM employees
-        WHERE status = 'active'
-        ORDER BY name ASC
-      `)
+    const reqUser = req.authUser;
+    const reqRank = JOB_RANK[reqUser.job_level || 'KARYAWAN'] || 1;
+    const all = db
+      .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id, avatar_color FROM employees WHERE status = 'active' ORDER BY name ASC")
       .all();
-    res.json(rows);
+
+    if (isSuperAdminUser(reqUser) || hasPortalPermission(reqUser, 'overtime') || isDirectorUser(reqUser)) {
+      return res.json(all.filter((e) => e.id !== reqUser.id || isSuperAdminUser(reqUser)));
+    }
+    const filtered = all.filter((e) => {
+      if (e.id === reqUser.id) return false;
+      if (e.supervisor_id === reqUser.id) return true;
+      if (reqUser.job_level === 'PIMPINAN_DEPT' && e.department === reqUser.department) {
+        return (JOB_RANK[e.job_level || 'KARYAWAN'] || 1) < reqRank;
+      }
+      return false;
+    });
+    res.json(filtered);
   });
 
   router.get('/overtime', requireAuth, (req, res) => {
-    const sysRole = req.authUser.system_role;
-    const isHr = sysRole === 'HR_ADMIN' || sysRole === 'SUPER_ADMIN';
-    const isAtasan = sysRole === 'ATASAN';
+    const reqUser = req.authUser;
+    const canSeePortalOt = isSuperAdminUser(reqUser) || isDirectorUser(reqUser) || hasPortalPermission(reqUser, 'overtime');
+    const reqRank = JOB_RANK[reqUser.job_level || 'KARYAWAN'] || 1;
+    const isSupervisor = reqRank >= JOB_RANK.PIMPINAN_DEPT || countSubordinates(reqUser.id) > 0;
     const { employee_id, status } = req.query;
-    const scopedEmpId = isHr ? employee_id : (isAtasan ? (employee_id || '') : req.authUser.id);
-    const key = `ot:${sysRole}:${req.authUser.id}:${scopedEmpId || 'all'}:${status || 'all'}`;
+    const scopedEmpId = canSeePortalOt ? employee_id : (isSupervisor ? (employee_id || '') : reqUser.id);
+    const key = `ot:${reqUser.id}:${canSeePortalOt ? 'portal' : (isSupervisor ? 'sup' : 'self')}:${scopedEmpId || 'all'}:${status || 'all'}`;
     cachedJson(req, res, { key, ttlMs: 15000, tags: ['overtime'] }, () => {
       const conds = ['1=1'];
       const params = [];
-      if (isAtasan && !isHr) {
-        conds.push('(e.department = ? OR o.employee_id = ?)');
-        params.push(req.authUser.department, req.authUser.id);
+      if (!canSeePortalOt && isSupervisor) {
+        conds.push('(e.supervisor_id = ? OR e.department = ? OR o.employee_id = ?)');
+        params.push(reqUser.id, reqUser.department, reqUser.id);
       }
       if (scopedEmpId) {
         conds.push('o.employee_id = ?');
@@ -1792,16 +2020,34 @@ export function createApiRouter() {
     });
   });
 
+  function isAllowedToAssignOvertimeFor(requester, targetEmp) {
+    if (!targetEmp) return false;
+    if (isSuperAdminUser(requester) || isDirectorUser(requester) || hasPortalPermission(requester, 'overtime')) {
+      return true;
+    }
+    if (targetEmp.supervisor_id === requester.id) return true;
+    const reqRank = JOB_RANK[requester.job_level || 'KARYAWAN'] || 1;
+    const tgtRank = JOB_RANK[targetEmp.job_level || 'KARYAWAN'] || 1;
+    return requester.job_level === 'PIMPINAN_DEPT' && targetEmp.department === requester.department && tgtRank < reqRank;
+  }
+
   router.post('/overtime', requireSupervisorOrHr, (req, res) => {
     const { employee_id, date, start_time, end_time, task_description, status } = req.body || {};
     if (!employee_id || !date || !start_time || !end_time || !task_description) {
       return res.status(400).json({ error: 'Semua field lembur wajib diisi' });
     }
-    const sysRole = req.authUser.system_role;
-    const isHr = sysRole === 'HR_ADMIN' || sysRole === 'SUPER_ADMIN';
-    const initialStatus = isHr && status === 'pending' ? 'pending' : (isHr ? 'approved' : 'pending');
-    const sourceLabel = isHr ? 'HR_INPUT' : 'ATASAN_INPUT';
-    const submittedBy = `${req.authUser.name} (${isHr ? 'HR' : 'Atasan'})`;
+    const targetEmp = db
+      .prepare("SELECT id, nik, name, department, job_level, supervisor_id FROM employees WHERE id = ? AND status = 'active'")
+      .get(Number(employee_id));
+    if (!isAllowedToAssignOvertimeFor(req.authUser, targetEmp)) {
+      return res.status(403).json({ error: 'Anda hanya dapat menginput lembur untuk karyawan di bawah koordinasi Anda.' });
+    }
+
+    const canReview = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
+    // Atasan langsung mengajukan lembur => otomatis ter-approve!
+    const initialStatus = status === 'pending' && canReview ? 'pending' : 'approved';
+    const sourceLabel = canReview ? 'PORTAL_INPUT' : 'ATASAN_MOBILE';
+    const submittedBy = `${req.authUser.name} (${req.authUser.job_level || 'Atasan'})`;
     const reviewedBy = initialStatus === 'approved' ? submittedBy : null;
 
     let duration = parseHHMMToMinutes(end_time.slice(0, 5)) - parseHHMMToMinutes(start_time.slice(0, 5));
@@ -1830,6 +2076,61 @@ export function createApiRouter() {
     hotCache.invalidateTags(['overtime', 'attendance', 'dashboard', 'bundle']);
     broadcastEvent('overtime_updated', { action: 'CREATE', id: info.lastInsertRowid });
     res.status(201).json({ ok: true, id: info.lastInsertRowid, status: initialStatus });
+  });
+
+  // Multi-employee Overtime Batch Submission (Auto-Approved by Atasan)
+  router.post('/overtime/batch', requireSupervisorOrHr, (req, res) => {
+    const { items } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Pilih minimal 1 karyawan lembur.' });
+    }
+    const canReview = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
+    const sourceLabel = canReview ? 'PORTAL_INPUT' : 'ATASAN_MOBILE';
+    const submittedBy = `${req.authUser.name} (${req.authUser.job_level || 'Atasan'})`;
+
+    const validated = [];
+    for (const item of items) {
+      const empId = Number(item.employee_id);
+      if (!empId || !item.date || !item.start_time || !item.end_time || !String(item.task_description || '').trim()) {
+        return res.status(400).json({ error: 'Semua karyawan yang dipilih wajib memiliki tanggal, jam mulai, jam selesai, dan uraian.' });
+      }
+      const targetEmp = db
+        .prepare("SELECT id, nik, name, department, job_level, supervisor_id FROM employees WHERE id = ? AND status = 'active'")
+        .get(empId);
+      if (!isAllowedToAssignOvertimeFor(req.authUser, targetEmp)) {
+        return res.status(403).json({ error: `Tidak berwenang menginput lembur untuk ${targetEmp?.name || empId}.` });
+      }
+      let duration = parseHHMMToMinutes(String(item.end_time).slice(0, 5)) - parseHHMMToMinutes(String(item.start_time).slice(0, 5));
+      if (duration <= 0) duration += 1440;
+      validated.push({
+        employee_id: empId,
+        date: String(item.date),
+        start_time: String(item.start_time),
+        end_time: String(item.end_time),
+        duration: Math.max(1, duration),
+        task_description: String(item.task_description).trim(),
+      });
+    }
+
+    const ins = db.prepare(`
+      INSERT INTO overtime_logs (employee_id, date, start_time, end_time, duration_minutes, task_description, source, status, submitted_by, reviewed_by, reviewed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, datetime('now'))
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const v of validated) {
+        ins.run(v.employee_id, v.date, v.start_time, v.end_time, v.duration, v.task_description, sourceLabel, submittedBy, submittedBy);
+        syncAttendanceOvertimeMinutes(v.employee_id, v.date);
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(500).json({ error: err?.message || 'Gagal menyimpan data lembur tim' });
+    }
+
+    hotCache.invalidateTags(['overtime', 'attendance', 'dashboard', 'bundle']);
+    broadcastEvent('overtime_updated', { action: 'BATCH_CREATE', count: validated.length });
+    res.status(201).json({ ok: true, count: validated.length, status: 'approved' });
   });
 
   router.patch('/overtime/:id', requireHrAdmin, (req, res) => {
@@ -1863,13 +2164,152 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  // --- Employees CRUD ---
-  router.get('/employees', requireHrAdmin, (req, res) => {
-    cachedJson(req, res, { key: 'employees:all', ttlMs: 30000, tags: ['employees'] }, () => {
+  // --- Master Departemen ---
+  router.get('/departments', requireHrAdmin, (req, res) => {
+    cachedJson(req, res, { key: 'departments:all', ttlMs: 30000, tags: ['departments', 'employees'] }, () => {
       return db
         .prepare(`
-          SELECT e.id, e.nik, e.name, e.email, e.department, e.role, e.pin, e.shift_id,
-                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.system_role, COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
+          SELECT d.*, e.name as head_name, e.nik as head_nik,
+                 (SELECT COUNT(*) FROM employees emp WHERE (emp.department_id = d.id OR LOWER(emp.department) = LOWER(d.name)) AND emp.status = 'active') as employee_count
+          FROM departments d
+          LEFT JOIN employees e ON e.id = d.head_employee_id
+          ORDER BY d.name ASC
+        `)
+        .all();
+    });
+  });
+
+  router.post('/departments', requirePortalPermission('employees'), (req, res) => {
+    const { name, code, description = '', head_employee_id = null } = req.body || {};
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return res.status(400).json({ error: 'Nama departemen wajib diisi.' });
+    const cleanCode = String(code || '').trim().toUpperCase() || cleanName.replace(/[^A-Za-z0-9]+/g, '').slice(0, 6).toUpperCase() || 'DEPT';
+    try {
+      const info = db
+        .prepare('INSERT INTO departments (name, code, description, head_employee_id) VALUES (?, ?, ?, ?)')
+        .run(cleanName, cleanCode, String(description || ''), head_employee_id ? Number(head_employee_id) : null);
+      hotCache.invalidateTags(['departments', 'employees', 'bundle']);
+      res.status(201).json({ ok: true, id: info.lastInsertRowid });
+    } catch {
+      res.status(409).json({ error: 'Departemen dengan nama tersebut sudah ada.' });
+    }
+  });
+
+  router.patch('/departments/:id', requirePortalPermission('employees'), (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM departments WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Departemen tidak ditemukan' });
+    const { name, code, description, head_employee_id } = req.body || {};
+    const nextName = name !== undefined && String(name).trim() ? String(name).trim() : existing.name;
+    const nextCode = code !== undefined && String(code).trim() ? String(code).trim().toUpperCase() : existing.code;
+    const nextHead = head_employee_id !== undefined ? (head_employee_id ? Number(head_employee_id) : null) : existing.head_employee_id;
+
+    try {
+      db.exec('BEGIN');
+      db.prepare('UPDATE departments SET name = ?, code = ?, description = ?, head_employee_id = ? WHERE id = ?')
+        .run(nextName, nextCode, description ?? existing.description, nextHead, id);
+      if (nextName !== existing.name) {
+        db.prepare('UPDATE employees SET department = ?, department_id = ? WHERE department_id = ? OR LOWER(department) = LOWER(?)')
+          .run(nextName, id, id, existing.name);
+      }
+      if (nextHead) {
+        db.prepare('UPDATE employees SET supervisor_id = ? WHERE (department_id = ? OR LOWER(department) = LOWER(?)) AND id != ? AND supervisor_id IS NULL')
+          .run(nextHead, id, nextName, nextHead);
+      }
+      db.exec('COMMIT');
+    } catch {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(409).json({ error: 'Nama departemen sudah digunakan.' });
+    }
+
+    hotCache.invalidateTags(['departments', 'employees', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'DEPT_UPDATED', id });
+    res.json({ ok: true });
+  });
+
+  router.delete('/departments/:id', requirePortalPermission('employees'), (req, res) => {
+    const id = Number(req.params.id);
+    const dept = db.prepare('SELECT * FROM departments WHERE id = ?').get(id);
+    if (!dept) return res.status(404).json({ error: 'Departemen tidak ditemukan' });
+    const count = db.prepare("SELECT COUNT(*) as c FROM employees WHERE (department_id = ? OR LOWER(department) = LOWER(?)) AND status = 'active'").get(id, dept.name).c;
+    if (count > 0) {
+      return res.status(400).json({ error: `Masih ada ${count} karyawan aktif di departemen ini.` });
+    }
+    db.prepare('DELETE FROM departments WHERE id = ?').run(id);
+    hotCache.invalidateTags(['departments', 'employees', 'bundle']);
+    res.json({ ok: true });
+  });
+
+  // --- Portal Access & Permissions (Hanya Direktur & Super User A001) ---
+  router.get('/portal-access', requireDirectorOrSuperAdmin, (req, res) => {
+    const viewerIsSuper = isSuperAdminUser(req.authUser);
+    const rows = db
+      .prepare(`
+        SELECT id, nik, name, department, role, job_level, system_role, can_access_portal, portal_permissions, avatar_color, status
+        FROM employees
+        WHERE status = 'active'
+        ORDER BY id ASC
+      `)
+      .all();
+    const mapped = rows
+      .filter((e) => viewerIsSuper || !isSuperAdminUser(e))
+      .map((e) => ({
+        id: e.id,
+        nik: e.nik,
+        name: e.name,
+        department: e.department,
+        role: e.role,
+        job_level: e.job_level || 'KARYAWAN',
+        avatar_color: e.avatar_color,
+        is_director: isDirectorUser(e),
+        can_access_portal: Boolean(e.can_access_portal || isDirectorUser(e) || (viewerIsSuper && isSuperAdminUser(e))),
+        portal_permissions: isDirectorUser(e) || (viewerIsSuper && isSuperAdminUser(e))
+          ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
+          : parsePortalPermissions(e.portal_permissions),
+      }));
+    res.json(mapped);
+  });
+
+  router.patch('/portal-access/:employeeId', requireDirectorOrSuperAdmin, (req, res) => {
+    const empId = Number(req.params.employeeId);
+    const target = db.prepare('SELECT * FROM employees WHERE id = ?').get(empId);
+    if (!target) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+    if (isSuperAdminUser(target) && !isSuperAdminUser(req.authUser)) {
+      return res.status(403).json({ error: 'Tidak dapat mengubah hak akses karyawan ini.' });
+    }
+    const { can_access_portal, portal_permissions } = req.body || {};
+    const nextAccess = isSuperAdminUser(target) || isDirectorUser(target)
+      ? 1
+      : can_access_portal !== undefined
+        ? (can_access_portal ? 1 : 0)
+        : (target.can_access_portal ? 1 : 0);
+    const nextPerms =
+      portal_permissions !== undefined
+        ? parsePortalPermissions(portal_permissions)
+        : parsePortalPermissions(target.portal_permissions);
+
+    db.prepare('UPDATE employees SET can_access_portal = ?, portal_permissions = ? WHERE id = ?')
+      .run(nextAccess, JSON.stringify(nextPerms), empId);
+
+    hotCache.invalidateTags(['employees', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'PORTAL_ACCESS', id: empId });
+    res.json({ ok: true });
+  });
+
+  // --- Employees CRUD ---
+  router.get('/employees', requireHrAdmin, (req, res) => {
+    const viewerIsSuper = isSuperAdminUser(req.authUser);
+    const viewerCanSeePortalGrant = viewerIsSuper || isDirectorUser(req.authUser);
+    const key = `employees:v2:${viewerIsSuper ? 'sa' : (viewerCanSeePortalGrant ? 'dir' : 'staff')}`;
+    cachedJson(req, res, { key, ttlMs: 30000, tags: ['employees', 'departments'] }, () => {
+      return db
+        .prepare(`
+          SELECT e.id, e.nik, e.name, e.email, e.department, e.department_id, e.role, e.pin, e.shift_id,
+                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.system_role,
+                 COALESCE(e.job_level, 'KARYAWAN') as job_level, e.supervisor_id,
+                 sup.name as supervisor_name, sup.nik as supervisor_nik,
+                 e.can_access_portal, e.portal_permissions,
+                 COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
                  e.face_photo, e.face_enrolled_at, e.status,
                  CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
                  s.name as shift_name, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
@@ -1877,19 +2317,12 @@ export function createApiRouter() {
                  l.name as location_name, l.lat as location_lat, l.lng as location_lng, l.radius_meters as location_radius
           FROM employees e
           JOIN shifts s ON s.id = e.shift_id
+          LEFT JOIN employees sup ON sup.id = e.supervisor_id
           LEFT JOIN locations l ON l.id = e.location_id
           ORDER BY e.id ASC
         `)
         .all()
-        .map((e) => ({
-          ...e,
-          ...hydrateShiftFields(e),
-          system_role: e.system_role || 'USER',
-          payroll_type: e.payroll_type || 'BULANAN',
-          attendance_mode: e.attendance_mode || 'TERMINAL_FACE',
-          is_terminal_admin: Boolean(e.is_terminal_admin),
-          face_enrolled: Boolean(e.face_enrolled),
-        }));
+        .map((e) => serializeEmployeeForViewer(e, req.authUser));
     });
   });
 
@@ -1899,6 +2332,7 @@ export function createApiRouter() {
       name,
       email,
       department,
+      department_id,
       role,
       pin = '1234',
       shift_id = 1,
@@ -1907,43 +2341,46 @@ export function createApiRouter() {
       gender = 'L',
       leave_quota = 12,
       is_terminal_admin = false,
-      system_role = 'USER',
+      job_level = 'KARYAWAN',
+      supervisor_id = null,
       payroll_type = 'BULANAN',
       attendance_mode = 'TERMINAL_FACE',
       location_id = 1,
     } = req.body || {};
-    if (!nik || !name || !department || !role) {
+    if (!nik || !name || (!department && !department_id) || !role) {
       return res.status(400).json({ error: 'NIK, Nama, Departemen, dan Jabatan wajib diisi' });
     }
-    const requesterRole = req.authUser?.system_role;
-    const requestedSysRole = ['SUPER_ADMIN', 'HR_ADMIN', 'ATASAN', 'USER'].includes(system_role)
-      ? system_role
-      : 'USER';
-    const finalSysRole =
-      requesterRole === 'SUPER_ADMIN'
-        ? requestedSysRole
-        : ['ATASAN', 'USER'].includes(requestedSysRole)
-          ? requestedSysRole
-          : 'USER';
+    const deptObj = resolveDepartmentFields({ department_id, department });
+    const cleanJobLevel = JOB_LEVELS.includes(job_level) ? job_level : 'KARYAWAN';
+    const resolvedSupervisorId =
+      supervisor_id !== undefined && supervisor_id !== null && supervisor_id !== ''
+        ? Number(supervisor_id)
+        : (deptObj?.head_employee_id || null);
 
     const cleanEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
     const cleanMode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
       ? attendance_mode
       : 'TERMINAL_FACE';
-    const cleanPayroll = ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)
+    const cleanPayroll = ['BULANAN', 'HARIAN'].includes(payroll_type)
       ? payroll_type
       : 'BULANAN';
+    const initialPortal = isDirectorUser({ job_level: cleanJobLevel }) ? 1 : 0;
+    const initialPerms = initialPortal
+      ? JSON.stringify(Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true])))
+      : '{}';
+
     try {
       const info = db
         .prepare(`
-          INSERT INTO employees (nik, name, email, department, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, system_role, payroll_type, attendance_mode, location_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO employees (nik, name, email, department, department_id, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, system_role, job_level, supervisor_id, can_access_portal, portal_permissions, payroll_type, attendance_mode, location_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USER', ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           nik.trim().toUpperCase(),
           name.trim(),
           cleanEmail,
-          department,
+          deptObj ? deptObj.name : department,
+          deptObj ? deptObj.id : null,
           role,
           String(pin),
           Number(shift_id),
@@ -1952,13 +2389,16 @@ export function createApiRouter() {
           gender === 'P' ? 'P' : 'L',
           Number(leave_quota),
           is_terminal_admin ? 1 : 0,
-          finalSysRole,
+          cleanJobLevel,
+          resolvedSupervisorId,
+          initialPortal,
+          initialPerms,
           cleanPayroll,
           cleanMode,
           location_id ? Number(location_id) : 1
         );
 
-      hotCache.invalidateTags(['employees', 'dashboard', 'bundle']);
+      hotCache.invalidateTags(['employees', 'departments', 'dashboard', 'bundle']);
       broadcastEvent('employee_updated', { action: 'CREATE', id: info.lastInsertRowid });
       const newEmp = db.prepare('SELECT * FROM employees WHERE id = ?').get(info.lastInsertRowid);
       const ttsKeys = parseGeminiKeys(getRawSetting('gemini_tts_keys'));
@@ -1977,14 +2417,15 @@ export function createApiRouter() {
     const emp = db.prepare('SELECT * FROM employees WHERE id = ?').get(id);
     if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
 
-    if (emp.system_role === 'SUPER_ADMIN' && req.authUser.system_role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah data Super Admin.' });
+    if (isSuperAdminUser(emp) && !isSuperAdminUser(req.authUser)) {
+      return res.status(403).json({ error: 'Data akun ini tidak dapat diubah.' });
     }
 
     const {
       name,
       email,
       department,
+      department_id,
       role,
       pin,
       shift_id,
@@ -1993,37 +2434,42 @@ export function createApiRouter() {
       gender,
       leave_quota,
       is_terminal_admin,
-      system_role,
+      job_level,
+      supervisor_id,
       payroll_type,
       attendance_mode,
       location_id,
     } = req.body || {};
 
-    let nextSysRole = emp.system_role || 'USER';
-    if (system_role !== undefined && system_role !== nextSysRole) {
-      const canHrAssign =
-        req.authUser.system_role === 'HR_ADMIN' &&
-        ['USER', 'ATASAN'].includes(nextSysRole) &&
-        ['USER', 'ATASAN'].includes(system_role);
-      if (req.authUser.system_role !== 'SUPER_ADMIN' && !canHrAssign) {
-        return res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah role Admin HR / Super Admin.' });
-      }
-      if (emp.nik === 'A001' && system_role !== 'SUPER_ADMIN') {
-        return res.status(400).json({ error: 'Akun Super User A001 harus tetap SUPER_ADMIN.' });
-      }
-      if (['SUPER_ADMIN', 'HR_ADMIN', 'ATASAN', 'USER'].includes(system_role)) {
-        nextSysRole = system_role;
-      }
+    const deptObj =
+      department_id !== undefined || department !== undefined
+        ? resolveDepartmentFields({ department_id, department: department ?? emp.department })
+        : null;
+    const nextJobLevel = job_level && JOB_LEVELS.includes(job_level) ? job_level : (emp.job_level || 'KARYAWAN');
+    // Only Super Admin or Director can promote someone to Director level
+    if (
+      job_level !== undefined &&
+      job_level !== emp.job_level &&
+      isDirectorUser({ job_level: nextJobLevel }) &&
+      !isSuperAdminUser(req.authUser) &&
+      !isDirectorUser(req.authUser)
+    ) {
+      return res.status(403).json({ error: 'Hanya Direktur atau Super User yang dapat menetapkan level Direktur.' });
     }
+
+    const nextSupervisor =
+      supervisor_id !== undefined
+        ? (supervisor_id ? Number(supervisor_id) : null)
+        : emp.supervisor_id;
 
     const nextMode =
       attendance_mode && ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
         ? attendance_mode
         : emp.attendance_mode || 'TERMINAL_FACE';
     const nextPayroll =
-      payroll_type && ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)
+      payroll_type && ['BULANAN', 'HARIAN'].includes(payroll_type)
         ? payroll_type
-        : emp.payroll_type || 'BULANAN';
+        : (emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN');
     const nextEmail =
       email !== undefined
         ? String(email || '').trim()
@@ -2033,21 +2479,26 @@ export function createApiRouter() {
 
     try {
       db.prepare(`
-        UPDATE employees SET name = ?, email = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, system_role = ?, payroll_type = ?, attendance_mode = ?, location_id = ?
+        UPDATE employees
+        SET name = ?, email = ?, department = ?, department_id = ?, role = ?, pin = ?, shift_id = ?, status = ?,
+            phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, job_level = ?, supervisor_id = ?,
+            payroll_type = ?, attendance_mode = ?, location_id = ?
         WHERE id = ?
       `).run(
         name ?? emp.name,
         nextEmail,
-        department ?? emp.department,
+        deptObj ? deptObj.name : (department ?? emp.department),
+        deptObj ? deptObj.id : emp.department_id,
         role ?? emp.role,
         pin !== undefined && String(pin).trim() ? String(pin).trim() : emp.pin,
         shift_id !== undefined ? Number(shift_id) : emp.shift_id,
-        emp.nik === 'A001' ? 'active' : (status ?? emp.status),
+        isSuperAdminUser(emp) ? 'active' : (status ?? emp.status),
         phone ?? emp.phone,
         gender ? (gender === 'P' ? 'P' : 'L') : emp.gender,
         leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
         is_terminal_admin !== undefined ? (is_terminal_admin ? 1 : 0) : emp.is_terminal_admin,
-        nextSysRole,
+        nextJobLevel,
+        nextSupervisor === id ? null : nextSupervisor,
         nextPayroll,
         nextMode,
         location_id !== undefined ? Number(location_id) : (emp.location_id ?? 1),
@@ -2057,20 +2508,20 @@ export function createApiRouter() {
       return res.status(409).json({ error: 'Email sudah digunakan karyawan lain' });
     }
 
-    hotCache.invalidateTags(['employees', 'face', 'dashboard', 'bundle']);
+    hotCache.invalidateTags(['employees', 'departments', 'face', 'dashboard', 'bundle']);
     broadcastEvent('employee_updated', { action: 'UPDATE', id });
     res.json({ ok: true });
   });
 
-  router.delete('/employees/:id', requireHrAdmin, (req, res) => {
+  router.delete('/employees/:id', requirePortalPermission('employees'), (req, res) => {
     const id = Number(req.params.id);
-    const emp = db.prepare('SELECT id, nik, name, system_role FROM employees WHERE id = ?').get(id);
+    const emp = db.prepare('SELECT id, nik, name, job_level, system_role FROM employees WHERE id = ?').get(id);
     if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
-    if (emp.nik === 'A001') {
-      return res.status(400).json({ error: 'Akun Super User utama (A001) tidak dapat dihapus.' });
+    if (isSuperAdminUser(emp)) {
+      return res.status(400).json({ error: 'Akun ini tidak dapat dihapus.' });
     }
-    if (emp.system_role === 'SUPER_ADMIN' && req.authUser.system_role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Hanya Super Admin yang dapat menghapus akun Super Admin.' });
+    if (isDirectorUser(emp) && !isSuperAdminUser(req.authUser) && !isDirectorUser(req.authUser)) {
+      return res.status(403).json({ error: 'Hanya Direktur atau atasan berwenang yang dapat menghapus level Direktur.' });
     }
 
     try {
@@ -2078,6 +2529,10 @@ export function createApiRouter() {
       db.prepare('DELETE FROM attendance WHERE employee_id = ?').run(id);
       db.prepare('DELETE FROM overtime_logs WHERE employee_id = ?').run(id);
       db.prepare('DELETE FROM requests WHERE employee_id = ?').run(id);
+      db.prepare('DELETE FROM employee_salaries WHERE employee_id = ?').run(id);
+      db.prepare('DELETE FROM payslips WHERE employee_id = ?').run(id);
+      db.prepare('UPDATE departments SET head_employee_id = NULL WHERE head_employee_id = ?').run(id);
+      db.prepare('UPDATE employees SET supervisor_id = NULL WHERE supervisor_id = ?').run(id);
       db.prepare('DELETE FROM employees WHERE id = ?').run(id);
       db.exec('COMMIT');
     } catch (err) {
@@ -2192,18 +2647,20 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  // --- Requests (Cuti / Izin / Sakit / Koreksi Absen) ---
+  // --- Requests (Cuti / Izin / Sakit / Koreksi Absen -> ke Atasan Langsung & Portal) ---
   router.get('/requests', requireAuth, (req, res) => {
-    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
+    const canSeeAll = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'requests');
     const { employee_id, status } = req.query;
-    const scopedEmpId = isHr ? employee_id : req.authUser.id;
-    const key = `req:${scopedEmpId || 'all'}:${status || 'all'}`;
+    const key = `req:${req.authUser.id}:${canSeeAll ? 'portal' : 'self'}:${employee_id || 'all'}:${status || 'all'}`;
     cachedJson(req, res, { key, ttlMs: 15000, tags: ['requests'] }, () => {
       const conds = ['1=1'];
       const params = [];
-      if (scopedEmpId) {
+      if (!canSeeAll) {
+        conds.push('(r.employee_id = ? OR r.supervisor_id = ? OR e.supervisor_id = ?)');
+        params.push(req.authUser.id, req.authUser.id, req.authUser.id);
+      } else if (employee_id) {
         conds.push('r.employee_id = ?');
-        params.push(Number(scopedEmpId));
+        params.push(Number(employee_id));
       }
       if (status && status !== 'ALL') {
         conds.push('r.status = ?');
@@ -2211,9 +2668,11 @@ export function createApiRouter() {
       }
       return db
         .prepare(`
-          SELECT r.*, e.nik, e.name, e.department, e.role, e.avatar_color
+          SELECT r.*, e.nik, e.name, e.department, e.role, e.avatar_color,
+                 sup.name as supervisor_name
           FROM requests r
           JOIN employees e ON e.id = r.employee_id
+          LEFT JOIN employees sup ON sup.id = COALESCE(r.supervisor_id, e.supervisor_id)
           WHERE ${conds.join(' AND ')}
           ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.id DESC
         `)
@@ -2226,40 +2685,322 @@ export function createApiRouter() {
     if (!employee_id || !type || !start_date || !end_date || !reason) {
       return res.status(400).json({ error: 'Semua field pengajuan wajib diisi' });
     }
-    const isHr = req.authUser.system_role === 'HR_ADMIN' || req.authUser.system_role === 'SUPER_ADMIN';
-    if (req.authUser.id !== Number(employee_id) && !isHr) {
+    const canSeeAll = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'requests');
+    if (req.authUser.id !== Number(employee_id) && !canSeeAll) {
       return res.status(403).json({ error: 'Tidak dapat mengajukan izin/cuti atas nama karyawan lain.' });
     }
     const empRow = db
-      .prepare('SELECT s.work_days, s.work_days_mask, s.holiday_work FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ?')
+      .prepare(`
+        SELECT e.supervisor_id, d.head_employee_id, s.work_days, s.work_days_mask, s.holiday_work
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        LEFT JOIN departments d ON d.id = e.department_id
+        WHERE e.id = ?
+      `)
       .get(Number(employee_id));
+    const supervisorId = empRow?.supervisor_id || (empRow?.head_employee_id && empRow.head_employee_id !== Number(employee_id) ? empRow.head_employee_id : null);
     const mask = normalizeWorkDaysMask(empRow?.work_days_mask, empRow?.work_days || 5);
     const daysCount = calcDaysInclusive(start_date, end_date, mask, Boolean(empRow?.holiday_work));
     const info = db
       .prepare(`
-        INSERT INTO requests (employee_id, type, start_date, end_date, days_count, reason, attachment_note)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO requests (employee_id, supervisor_id, type, start_date, end_date, days_count, reason, attachment_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      .run(Number(employee_id), type, start_date, end_date, daysCount, reason, attachment_note);
+      .run(Number(employee_id), supervisorId, type, start_date, end_date, daysCount, reason, attachment_note);
 
     hotCache.invalidateTags(['requests', 'dashboard', 'bundle']);
     broadcastEvent('request_updated', { action: 'CREATE', id: info.lastInsertRowid });
-    res.status(201).json({ ok: true, id: info.lastInsertRowid });
+    res.status(201).json({ ok: true, id: info.lastInsertRowid, supervisor_id: supervisorId });
   });
 
-  router.patch('/requests/:id', requireHrAdmin, (req, res) => {
+  router.patch('/requests/:id', requireAuth, (req, res) => {
     const id = Number(req.params.id);
-    const { status, reviewed_by = 'HR Admin' } = req.body || {};
+    const { status, reviewed_by } = req.body || {};
     if (!['approved', 'rejected', 'pending'].includes(status)) {
       return res.status(400).json({ error: 'Status tidak valid' });
     }
+    const existing = db
+      .prepare(`
+        SELECT r.*, e.supervisor_id as emp_supervisor_id, e.department, e.job_level
+        FROM requests r JOIN employees e ON e.id = r.employee_id WHERE r.id = ?
+      `)
+      .get(id);
+    if (!existing) return res.status(404).json({ error: 'Pengajuan tidak ditemukan' });
+
+    const reqUser = req.authUser;
+    const isDirectSupervisor = existing.supervisor_id === reqUser.id || existing.emp_supervisor_id === reqUser.id;
+    const isDeptHead = reqUser.job_level === 'PIMPINAN_DEPT' && reqUser.department === existing.department && reqUser.id !== existing.employee_id;
+    const canPortalReview = isSuperAdminUser(reqUser) || isDirectorUser(reqUser) || hasPortalPermission(reqUser, 'requests');
+
+    if (!isDirectSupervisor && !isDeptHead && !canPortalReview) {
+      return res.status(403).json({ error: 'Hanya atasan langsung atau petugas Portal berwenang yang dapat memproses pengajuan ini.' });
+    }
+
+    const reviewer = reviewed_by || `${reqUser.name} (${reqUser.job_level || 'Atasan'})`;
     db.prepare(`
       UPDATE requests SET status = ?, reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?
-    `).run(status, reviewed_by, id);
+    `).run(status, reviewer, id);
 
     hotCache.invalidateTags(['requests', 'dashboard', 'bundle']);
     broadcastEvent('request_updated', { action: 'REVIEW', id, status });
     res.json({ ok: true });
+  });
+
+  // --- Salary Config & Monthly Payslips (Ketat: Target Level < Requester Level, kecuali Direktur Utama / A001) ---
+  router.get('/salaries', requirePortalPermission('payroll'), (req, res) => {
+    const rows = db
+      .prepare(`
+        SELECT e.id as employee_id, e.nik, e.name, e.department, e.role,
+               COALESCE(e.job_level, 'KARYAWAN') as job_level,
+               COALESCE(e.payroll_type, 'BULANAN') as payroll_type,
+               COALESCE(es.base_salary, 0) as base_salary,
+               COALESCE(es.transport_allowance, 0) as transport_allowance,
+               COALESCE(es.meal_allowance, 0) as meal_allowance,
+               COALESCE(es.incentive_allowance, 0) as incentive_allowance,
+               COALESCE(es.other_allowance, 0) as other_allowance,
+               COALESCE(es.overtime_hourly_rate, 0) as overtime_hourly_rate,
+               es.updated_by, es.updated_at
+        FROM employees e
+        LEFT JOIN employee_salaries es ON es.employee_id = e.id
+        WHERE e.status = 'active'
+        ORDER BY e.id ASC
+      `)
+      .all()
+      .filter((r) => canAccessSalaryOf(req.authUser, r));
+    res.json(rows);
+  });
+
+  router.put('/salaries/:employeeId', requirePortalPermission('payroll'), (req, res) => {
+    const empId = Number(req.params.employeeId);
+    const target = db.prepare("SELECT id, nik, name, job_level, payroll_type FROM employees WHERE id = ? AND status = 'active'").get(empId);
+    if (!target) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+    if (!canAccessSalaryOf(req.authUser, target)) {
+      return res.status(403).json({ error: 'Akses ditolak: Anda hanya berwenang mengatur gaji jabatan di bawah level Anda.' });
+    }
+
+    const {
+      base_salary = 0,
+      transport_allowance = 0,
+      meal_allowance = 0,
+      incentive_allowance = 0,
+      other_allowance = 0,
+      overtime_hourly_rate = 0,
+      payroll_type,
+    } = req.body || {};
+
+    const updatedBy = `${req.authUser.name} (${req.authUser.nik})`;
+    db.prepare(`
+      INSERT INTO employee_salaries (employee_id, base_salary, transport_allowance, meal_allowance, incentive_allowance, other_allowance, overtime_hourly_rate, updated_by, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(employee_id) DO UPDATE SET
+        base_salary = excluded.base_salary,
+        transport_allowance = excluded.transport_allowance,
+        meal_allowance = excluded.meal_allowance,
+        incentive_allowance = excluded.incentive_allowance,
+        other_allowance = excluded.other_allowance,
+        overtime_hourly_rate = excluded.overtime_hourly_rate,
+        updated_by = excluded.updated_by,
+        updated_at = datetime('now')
+    `).run(
+      empId,
+      Math.max(0, Math.round(Number(base_salary || 0))),
+      Math.max(0, Math.round(Number(transport_allowance || 0))),
+      Math.max(0, Math.round(Number(meal_allowance || 0))),
+      Math.max(0, Math.round(Number(incentive_allowance || 0))),
+      Math.max(0, Math.round(Number(other_allowance || 0))),
+      Math.max(0, Math.round(Number(overtime_hourly_rate || 0))),
+      updatedBy
+    );
+
+    if (payroll_type && ['BULANAN', 'HARIAN'].includes(payroll_type)) {
+      db.prepare('UPDATE employees SET payroll_type = ? WHERE id = ?').run(payroll_type, empId);
+    }
+
+    hotCache.invalidateTags(['employees', 'payroll', 'bundle']);
+    res.json({ ok: true });
+  });
+
+  router.get('/payslips', requirePortalPermission('payroll'), (req, res) => {
+    const today = getTodayStr();
+    const targetMonth = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : today.slice(0, 7);
+    const rows = db
+      .prepare(`
+        SELECT p.*, e.nik, e.name, e.department, e.role, COALESCE(e.job_level, 'KARYAWAN') as job_level
+        FROM payslips p
+        JOIN employees e ON e.id = p.employee_id
+        WHERE p.month = ?
+        ORDER BY e.nik ASC
+      `)
+      .all(targetMonth)
+      .filter((r) => canAccessSalaryOf(req.authUser, r));
+    res.json(rows);
+  });
+
+  router.post('/payslips/generate', requirePortalPermission('payroll'), (req, res) => {
+    const today = getTodayStr();
+    const monthParam = String(req.body?.month || '').slice(0, 7);
+    const targetMonth = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    const empIdsFilter = Array.isArray(req.body?.employee_ids) ? req.body.employee_ids.map(Number) : null;
+
+    const emps = db
+      .prepare(`
+        SELECT e.*, s.name as shift_name, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json,
+               COALESCE(es.base_salary, 0) as base_salary,
+               COALESCE(es.transport_allowance, 0) as transport_allowance,
+               COALESCE(es.meal_allowance, 0) as meal_allowance,
+               COALESCE(es.incentive_allowance, 0) as incentive_allowance,
+               COALESCE(es.other_allowance, 0) as other_allowance,
+               COALESCE(es.overtime_hourly_rate, 0) as overtime_hourly_rate
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        LEFT JOIN employee_salaries es ON es.employee_id = e.id
+        WHERE e.status = 'active'
+        ORDER BY e.nik ASC
+      `)
+      .all()
+      .filter((e) => (!empIdsFilter || empIdsFilter.includes(e.id)) && canAccessSalaryOf(req.authUser, e));
+
+    const upsertSlip = db.prepare(`
+      INSERT INTO payslips (
+        employee_id, month, payroll_type, work_days_expected, present_days, leave_days, alpha_days,
+        approved_overtime_minutes, base_pay, transport_pay, meal_pay, incentive_pay, other_allowance_pay,
+        overtime_pay, deduction_pay, total_pay, leave_balance_after, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'draft')
+      ON CONFLICT(employee_id, month) DO UPDATE SET
+        payroll_type = excluded.payroll_type,
+        work_days_expected = excluded.work_days_expected,
+        present_days = excluded.present_days,
+        leave_days = excluded.leave_days,
+        alpha_days = excluded.alpha_days,
+        approved_overtime_minutes = excluded.approved_overtime_minutes,
+        base_pay = excluded.base_pay,
+        transport_pay = excluded.transport_pay,
+        meal_pay = excluded.meal_pay,
+        incentive_pay = excluded.incentive_pay,
+        other_allowance_pay = excluded.other_allowance_pay,
+        overtime_pay = excluded.overtime_pay,
+        total_pay = excluded.base_pay + excluded.transport_pay + excluded.meal_pay + excluded.incentive_pay + excluded.other_allowance_pay + excluded.overtime_pay - payslips.deduction_pay,
+        leave_balance_after = excluded.leave_balance_after
+    `);
+
+    db.exec('BEGIN');
+    try {
+      for (const emp of emps) {
+        const m = computeMonthMetricsForEmployee(emp, targetMonth);
+        const pType = emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN';
+        const basePay = pType === 'HARIAN' ? Number(emp.base_salary) * m.presentDays : Number(emp.base_salary);
+        // Allowances calculated per attendance day
+        const transportPay = Number(emp.transport_allowance) * m.presentDays;
+        const mealPay = Number(emp.meal_allowance) * m.presentDays;
+        const incentivePay = Number(emp.incentive_allowance) * m.presentDays;
+        const otherPay = Number(emp.other_allowance) * m.presentDays;
+        const overtimePay = Math.round((m.approvedOtMins / 60) * Number(emp.overtime_hourly_rate));
+        const totalPay = Math.max(0, basePay + transportPay + mealPay + incentivePay + otherPay + overtimePay);
+
+        upsertSlip.run(
+          emp.id,
+          targetMonth,
+          pType,
+          m.expectedDays,
+          m.presentDays,
+          m.leaveDays,
+          m.alphaDays,
+          m.approvedOtMins,
+          basePay,
+          transportPay,
+          mealPay,
+          incentivePay,
+          otherPay,
+          overtimePay,
+          totalPay,
+          m.leaveBalance
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(500).json({ error: err?.message || 'Gagal menghitung slip gaji' });
+    }
+
+    hotCache.invalidateTags(['payroll', 'bundle']);
+    res.json({ ok: true, count: emps.length, month: targetMonth });
+  });
+
+  router.patch('/payslips/:id', requirePortalPermission('payroll'), (req, res) => {
+    const id = Number(req.params.id);
+    const slip = db
+      .prepare('SELECT p.*, e.job_level, e.nik FROM payslips p JOIN employees e ON e.id = p.employee_id WHERE p.id = ?')
+      .get(id);
+    if (!slip) return res.status(404).json({ error: 'Slip gaji tidak ditemukan' });
+    if (!canAccessSalaryOf(req.authUser, slip)) {
+      return res.status(403).json({ error: 'Tidak berwenang mengubah slip gaji level ini.' });
+    }
+    const { incentive_pay, other_allowance_pay, deduction_pay, notes } = req.body || {};
+    const nextInc = incentive_pay !== undefined ? Math.max(0, Math.round(Number(incentive_pay))) : slip.incentive_pay;
+    const nextOther = other_allowance_pay !== undefined ? Math.max(0, Math.round(Number(other_allowance_pay))) : slip.other_allowance_pay;
+    const nextDed = deduction_pay !== undefined ? Math.max(0, Math.round(Number(deduction_pay))) : slip.deduction_pay;
+    const totalPay = Math.max(
+      0,
+      slip.base_pay + slip.transport_pay + slip.meal_pay + nextInc + nextOther + slip.overtime_pay - nextDed
+    );
+
+    db.prepare('UPDATE payslips SET incentive_pay = ?, other_allowance_pay = ?, deduction_pay = ?, total_pay = ?, notes = ? WHERE id = ?')
+      .run(nextInc, nextOther, nextDed, totalPay, notes ?? slip.notes, id);
+    hotCache.invalidateTags(['payroll', 'bundle']);
+    res.json({ ok: true });
+  });
+
+  router.post('/payslips/:id/publish', requirePortalPermission('payroll'), (req, res) => {
+    const id = Number(req.params.id);
+    const slip = db
+      .prepare('SELECT p.*, e.job_level, e.nik FROM payslips p JOIN employees e ON e.id = p.employee_id WHERE p.id = ?')
+      .get(id);
+    if (!slip) return res.status(404).json({ error: 'Slip gaji tidak ditemukan' });
+    if (!canAccessSalaryOf(req.authUser, slip)) {
+      return res.status(403).json({ error: 'Tidak berwenang menerbitkan slip gaji level ini.' });
+    }
+    const publisher = `${req.authUser.name} (${req.authUser.nik})`;
+    db.prepare("UPDATE payslips SET status = 'published', published_by = ?, published_at = datetime('now') WHERE id = ?")
+      .run(publisher, id);
+    hotCache.invalidateTags(['payroll', 'bundle']);
+    broadcastEvent('payslip_published', { month: slip.month, employee_id: slip.employee_id });
+    res.json({ ok: true });
+  });
+
+  router.post('/payslips/publish-month', requirePortalPermission('payroll'), (req, res) => {
+    const targetMonth = String(req.body?.month || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(targetMonth)) {
+      return res.status(400).json({ error: 'Format bulan wajib YYYY-MM' });
+    }
+    const rows = db
+      .prepare('SELECT p.id, p.employee_id, e.job_level, e.nik FROM payslips p JOIN employees e ON e.id = p.employee_id WHERE p.month = ?')
+      .all(targetMonth)
+      .filter((r) => canAccessSalaryOf(req.authUser, r));
+
+    const publisher = `${req.authUser.name} (${req.authUser.nik})`;
+    const upd = db.prepare("UPDATE payslips SET status = 'published', published_by = ?, published_at = datetime('now') WHERE id = ?");
+    db.exec('BEGIN');
+    for (const r of rows) {
+      upd.run(publisher, r.id);
+    }
+    db.exec('COMMIT');
+
+    hotCache.invalidateTags(['payroll', 'bundle']);
+    broadcastEvent('payslip_published', { month: targetMonth });
+    res.json({ ok: true, count: rows.length });
+  });
+
+  router.get('/my/payslips', requireAuth, (req, res) => {
+    const rows = db
+      .prepare(`
+        SELECT p.*, e.nik, e.name, e.department, e.role, e.job_level
+        FROM payslips p
+        JOIN employees e ON e.id = p.employee_id
+        WHERE p.employee_id = ? AND p.status = 'published'
+        ORDER BY p.month DESC
+      `)
+      .all(req.authUser.id);
+    res.json(rows);
   });
 
   // --- Settings ---

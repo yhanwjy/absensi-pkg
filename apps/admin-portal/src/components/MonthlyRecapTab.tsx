@@ -96,7 +96,6 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
               { value: 'ALL', label: 'Semua Penggajian' },
               { value: 'BULANAN', label: 'Bulanan' },
               { value: 'HARIAN', label: 'Harian' },
-              { value: 'BORONGAN', label: 'Borongan' },
             ]}
           />
           <button
@@ -158,19 +157,20 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
                 <th className="px-4 py-3.5">Lembur</th>
                 <th className="px-4 py-3.5 text-center">Cuti/Izin</th>
                 <th className="px-4 py-3.5 text-center">Alpa</th>
+                <th className="px-4 py-3.5 text-center">Sisa Cuti</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading && rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
+                  <td colSpan={11} className="px-5 py-10 text-center text-slate-400">
                     <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-blue-600" />
                     Memuat rekap...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
+                  <td colSpan={11} className="px-5 py-10 text-center text-slate-400">
                     Belum ada data karyawan aktif.
                   </td>
                 </tr>
@@ -221,6 +221,11 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
                     </td>
                     <td className="font-mono-num px-4 py-3.5 text-center font-bold text-rose-600">
                       {r.alpha_days}
+                    </td>
+                    <td className="font-mono-num px-4 py-3.5 text-center font-bold">
+                      <span className={(r.leave_balance ?? 0) < 0 ? 'text-rose-600' : 'text-slate-700'}>
+                        {r.leave_balance ?? r.leave_quota ?? 12} hr
+                      </span>
                     </td>
                   </tr>
                 ))

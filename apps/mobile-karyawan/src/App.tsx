@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Banknote,
   Calendar,
   CalendarPlus,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
+  Download,
   FileText,
   History,
   Home,
@@ -19,11 +22,13 @@ import {
   ShieldCheck,
   Timer,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import {
   type Employee,
   type EmployeeBundle,
+  type Payslip,
   formatDurationMinutes,
   formatIndonesianDate,
   getAuthToken,
@@ -39,8 +44,30 @@ import { TwoMonthCalendar } from './components/TwoMonthCalendar';
 import { MobileGpsClockModal } from './components/MobileGpsClockModal';
 import { MobileDatePicker, MobileSelect } from './components/MobileControls';
 
-type MobileTab = 'home' | 'history' | 'overtime' | 'leave' | 'profile';
+type MobileTab = 'home' | 'history' | 'overtime' | 'leave' | 'payslip' | 'profile';
 type MasaFilter = '30d' | '60d' | 'all';
+
+function formatRp(n: number) {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Number(n || 0));
+}
+
+function downloadPayslipHtml(slip: Payslip) {
+  const tunjHadir = slip.transport_pay + slip.meal_pay + slip.incentive_pay + slip.other_allowance_pay;
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slip Gaji ${slip.name} (${slip.month})</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;padding:24px}.card{max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px}h1{margin:0;font-size:20px}p{margin:4px 0;color:#475569;font-size:13px}.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:13px}.total{display:flex;justify-content:space-between;padding-top:14px;font-size:16px;font-weight:800;color:#15803d}.btn{margin-top:16px;width:100%;padding:10px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body><div class="card"><h1>SLIP GAJI KARYAWAN — PKG</h1><p>Periode: ${slip.month} • Jenis: ${slip.payroll_type}</p><hr style="border:0;border-top:1px solid #e2e8f0;margin:12px 0"><div class="row"><span>Nama / NIK</span><b>${slip.name || ''} (${slip.nik || ''})</b></div><div class="row"><span>Departemen / Jabatan</span><b>${slip.department || ''} • ${slip.role || ''}</b></div><div class="row"><span>Kehadiran / Alpa / Sisa Cuti</span><b>${slip.present_days} hr hadir • ${slip.alpha_days} alpa • Sisa cuti: ${slip.leave_balance_after} hr</b></div><div class="row"><span>Gaji Dasar</span><b>${formatRp(slip.base_pay)}</b></div><div class="row"><span>Tunjangan Transport (${slip.present_days} hr)</span><b>${formatRp(slip.transport_pay)}</b></div><div class="row"><span>Uang Makan (${slip.present_days} hr)</span><b>${formatRp(slip.meal_pay)}</b></div><div class="row"><span>Insentif (${slip.present_days} hr)</span><b>${formatRp(slip.incentive_pay)}</b></div><div class="row"><span>Tunjangan Lain</span><b>${formatRp(slip.other_allowance_pay)}</b></div><div class="row"><span>Total Tunjangan</span><b>${formatRp(tunjHadir)}</b></div><div class="row"><span>Lembur (${(slip.approved_overtime_minutes / 60).toFixed(1)} jam)</span><b>${formatRp(slip.overtime_pay)}</b></div><div class="row"><span>Potongan</span><b>-${formatRp(slip.deduction_pay)}</b></div><div class="total"><span>TOTAL DITERIMA</span><span>${formatRp(slip.total_pay)}</span></div>${slip.notes ? `<p style="margin-top:10px">Catatan: ${slip.notes}</p>` : ''}<p style="margin-top:12px;font-size:11px;color:#64748b">Diterbitkan oleh: ${slip.published_by || 'Portal PKG'}</p><button class="btn" onclick="window.print()">Cetak / Simpan sebagai PDF</button></div></body></html>`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Slip-Gaji-${slip.nik || slip.employee_id}-${slip.month}.html`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 export default function App() {
   const [employee, setEmployee] = useState<Employee | null>(() => {
@@ -71,12 +98,15 @@ export default function App() {
 
   const [showOtSheet, setShowOtSheet] = useState(false);
   const [otForm, setOtForm] = useState({
-    employee_id: '',
     date: new Date().toISOString().slice(0, 10),
     start_time: '18:00',
     end_time: '20:30',
     task_description: '',
+    mode: 'uniform' as 'uniform' | 'per_person',
+    selectedIds: [] as number[],
+    perPerson: {} as Record<number, { start_time: string; end_time: string }>,
   });
+  const [selectedSlip, setSelectedSlip] = useState<Payslip | null>(null);
 
   const { connected } = useRealtimeEvents('');
 
@@ -176,19 +206,29 @@ export default function App() {
       body: JSON.stringify({ employee_id: employee.id, ...leaveForm }),
     });
     setLeaveForm((f) => ({ ...f, reason: '' }));
-    showNotice(true, 'Pengajuan dikirim ke Portal HR');
+    showNotice(true, 'Pengajuan dikirim ke Atasan Langsung & Portal');
     void refreshBundle();
   };
 
-  const activeEmpRole = bundle?.employee?.system_role || employee?.system_role || 'USER';
-  const canInputOvertime =
-    activeEmpRole === 'ATASAN' || activeEmpRole === 'HR_ADMIN' || activeEmpRole === 'SUPER_ADMIN';
+  const activeJobLevel = bundle?.employee?.job_level || employee?.job_level || 'KARYAWAN';
+  const canInputOvertime = Boolean(
+    bundle?.subordinatesCount ||
+      employee?.has_subordinates ||
+      activeJobLevel === 'PIMPINAN_DEPT' ||
+      activeJobLevel === 'DIREKTUR_OPS' ||
+      activeJobLevel === 'DIREKTUR_UTAMA' ||
+      employee?.is_super_admin
+  );
 
-  const { data: teamEmployees = [] } = useFastQuery<
+  const { data: fetchedTeamEmployees = [] } = useFastQuery<
     Array<{ id: number; nik: string; name: string; department: string; role: string }>
   >(
     canInputOvertime && employee ? `ot:team-emps:${employee.id}` : null,
     canInputOvertime && employee ? '/api/overtime/team-employees' : null
+  );
+  const teamEmployees = useMemo(
+    () => (bundle?.teamEmployees && bundle.teamEmployees.length > 0 ? bundle.teamEmployees : fetchedTeamEmployees),
+    [bundle?.teamEmployees, fetchedTeamEmployees]
   );
 
   const { data: teamOvertimeLogs = [], refresh: refreshTeamOt } = useFastQuery<EmployeeBundle['overtimeLogs']>(
@@ -199,17 +239,24 @@ export default function App() {
   const handleSubmitOvertime = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!employee || !canInputOvertime || !otForm.task_description.trim()) return;
-    const targetEmpId = Number(otForm.employee_id || employee.id);
-    const res = await fetch('/api/overtime', {
+    if (otForm.selectedIds.length === 0) {
+      showNotice(false, 'Centang minimal 1 karyawan lembur');
+      return;
+    }
+    const items = otForm.selectedIds.map((empId) => {
+      const custom = otForm.perPerson[empId];
+      return {
+        employee_id: empId,
+        date: otForm.date,
+        start_time: otForm.mode === 'per_person' && custom?.start_time ? custom.start_time : otForm.start_time,
+        end_time: otForm.mode === 'per_person' && custom?.end_time ? custom.end_time : otForm.end_time,
+        task_description: otForm.task_description.trim(),
+      };
+    });
+    const res = await fetch('/api/overtime/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        employee_id: targetEmpId,
-        date: otForm.date,
-        start_time: otForm.start_time,
-        end_time: otForm.end_time,
-        task_description: otForm.task_description.trim(),
-      }),
+      body: JSON.stringify({ items }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -217,10 +264,25 @@ export default function App() {
       return;
     }
     setShowOtSheet(false);
-    setOtForm((f) => ({ ...f, task_description: '' }));
-    showNotice(true, 'Data lembur tim berhasil dikirim');
+    setOtForm((f) => ({ ...f, task_description: '', selectedIds: [] }));
+    showNotice(true, `${data.count || items.length} data lembur tim langsung disetujui`);
     void refreshBundle();
     void refreshTeamOt();
+  };
+
+  const handleReviewTeamRequest = async (reqId: number, status: 'approved' | 'rejected') => {
+    const res = await fetch(`/api/requests/${reqId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showNotice(false, data.error || 'Gagal memproses pengajuan');
+      return;
+    }
+    showNotice(true, status === 'approved' ? 'Pengajuan bawahan disetujui' : 'Pengajuan bawahan ditolak');
+    void refreshBundle();
   };
 
   const filteredHistory = useMemo(() => {
@@ -281,11 +343,14 @@ export default function App() {
     return `Pulang ≥ ${String(Math.floor(target / 60)).padStart(2, '0')}:${String(target % 60).padStart(2, '0')}`;
   }, [todayRule, employee?.end_time, rec?.clock_in]);
 
-  const navItems: Array<{ id: MobileTab; label: string; icon: typeof Home }> = [
+  const pendingTeamReqCount = (bundle?.teamRequests || []).filter((r) => r.status === 'pending').length;
+
+  const navItems: Array<{ id: MobileTab; label: string; icon: typeof Home; badge?: number }> = [
     { id: 'home', label: 'Beranda', icon: Home },
     { id: 'history', label: 'Absensi', icon: History },
-    { id: 'overtime', label: 'Lemburan', icon: Timer },
-    { id: 'leave', label: 'Cuti/Izin', icon: FileText },
+    { id: 'overtime', label: 'Lembur', icon: Timer },
+    { id: 'leave', label: 'Cuti/Izin', icon: FileText, badge: pendingTeamReqCount || undefined },
+    { id: 'payslip', label: 'Slip Gaji', icon: Banknote },
     { id: 'profile', label: 'Profil', icon: User },
   ];
 
@@ -631,7 +696,7 @@ export default function App() {
                         onClick={() => {
                           setOtForm((f) => ({
                             ...f,
-                            employee_id: f.employee_id || (teamEmployees[0] ? String(teamEmployees[0].id) : String(employee?.id || '')),
+                            selectedIds: f.selectedIds.length > 0 ? f.selectedIds : (teamEmployees[0] ? [teamEmployees[0].id] : []),
                           }));
                           setShowOtSheet(true);
                         }}
@@ -749,6 +814,64 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Persetujuan Cuti/Izin/Sakit Bawahan (khusus Atasan) */}
+                  {canInputOvertime && (bundle?.teamRequests?.length || 0) > 0 && (
+                    <div className="space-y-2 rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-900">
+                          <Users className="h-3.5 w-3.5 text-blue-600" />
+                          Persetujuan Bawahan ({pendingTeamReqCount} menunggu)
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {(bundle?.teamRequests || []).slice(0, 12).map((tr) => (
+                          <div key={tr.id} className="rounded-xl bg-white p-3 ring-1 ring-blue-100">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="text-xs font-bold text-[#0F172A]">
+                                  {tr.name} <span className="font-mono-num text-[10px] text-slate-400">({tr.nik})</span>
+                                </div>
+                                <div className="font-mono-num text-[10px] text-slate-500">
+                                  {tr.type} • {tr.start_date} s/d {tr.end_date} ({tr.days_count || 1} hr)
+                                </div>
+                              </div>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  tr.status === 'approved'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : tr.status === 'rejected'
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {tr.status === 'approved' ? 'Disetujui' : tr.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] text-slate-600">{tr.reason}</p>
+                            {tr.status === 'pending' && (
+                              <div className="mt-2 flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleReviewTeamRequest(tr.id, 'rejected')}
+                                  className="flex-1 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-[11px] font-bold text-rose-700"
+                                >
+                                  Tolak
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleReviewTeamRequest(tr.id, 'approved')}
+                                  className="flex-1 rounded-lg bg-blue-600 py-1.5 text-[11px] font-bold text-white"
+                                >
+                                  Setujui
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-2.5">
                     {(bundle?.requests || []).map((r) => (
                       <div
@@ -782,6 +905,109 @@ export default function App() {
                       </div>
                     ))}
                   </div>
+                </motion.div>
+              )}
+
+              {/* SLIP GAJI */}
+              {tab === 'payslip' && (
+                <motion.div
+                  key="payslip"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="space-y-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-serif-display text-2xl text-[#0F172A]">Slip Gaji</h2>
+                    <button
+                      type="button"
+                      onClick={() => void refreshBundle()}
+                      className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {(bundle?.payslips || []).length === 0 ? (
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-[#78716C]">
+                      Belum ada slip gaji yang diterbitkan untuk akun Anda.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {(bundle?.payslips || []).map((sl) => {
+                        const isOpen = selectedSlip?.id === sl.id;
+                        const tunj = sl.transport_pay + sl.meal_pay + sl.incentive_pay + sl.other_allowance_pay;
+                        return (
+                          <div key={sl.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="font-mono-num text-xs font-bold text-[#0F172A]">
+                                  Periode {sl.month}
+                                </div>
+                                <div className="text-[10px] text-[#78716C]">
+                                  {sl.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan'} • Hadir {sl.present_days} hr
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="font-mono-num text-sm font-extrabold text-emerald-700">
+                                  {formatRp(sl.total_pay)}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedSlip(isOpen ? null : sl)}
+                                  className="text-[10px] font-bold text-blue-600"
+                                >
+                                  {isOpen ? 'Tutup Rincian' : 'Lihat Rincian'}
+                                </button>
+                              </div>
+                            </div>
+
+                            {isOpen && (
+                              <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-[11px]">
+                                <div className="flex justify-between">
+                                  <span className="text-slate-500">Gaji Dasar</span>
+                                  <span className="font-mono-num font-semibold">{formatRp(sl.base_pay)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-slate-500">Tunjangan ({sl.present_days} hr hadir)</span>
+                                  <span className="font-mono-num font-semibold">{formatRp(tunj)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-slate-500">
+                                    Lembur ({(sl.approved_overtime_minutes / 60).toFixed(1)} jam)
+                                  </span>
+                                  <span className="font-mono-num font-semibold text-blue-700">
+                                    {formatRp(sl.overtime_pay)}
+                                  </span>
+                                </div>
+                                {sl.deduction_pay > 0 && (
+                                  <div className="flex justify-between text-rose-600">
+                                    <span>Potongan</span>
+                                    <span className="font-mono-num font-semibold">-{formatRp(sl.deduction_pay)}</span>
+                                  </div>
+                                )}
+                                <div className="flex justify-between">
+                                  <span className="text-slate-500">Alpa / Sisa Cuti</span>
+                                  <span className="font-mono-num font-semibold">
+                                    {sl.alpha_days} alpa / {sl.leave_balance_after} hr
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => downloadPayslipHtml(sl)}
+                              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2 text-xs font-bold text-white hover:bg-blue-700"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Download Slip Gaji
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </motion.div>
               )}
 
@@ -837,13 +1063,15 @@ export default function App() {
                       <div className="flex justify-between">
                         <span className="text-white/60">Jenis Penggajian</span>
                         <span className="font-semibold">
-                          {employee.payroll_type === 'HARIAN'
-                            ? 'Harian'
-                            : employee.payroll_type === 'BORONGAN'
-                              ? 'Borongan'
-                              : 'Bulanan'}
+                          {employee.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan'}
                         </span>
                       </div>
+                      {employee.supervisor_name && (
+                        <div className="flex justify-between">
+                          <span className="text-white/60">Atasan Langsung</span>
+                          <span className="font-semibold">{employee.supervisor_name}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between">
                         <span className="text-white/60">Hari Kerja</span>
                         <span className="font-semibold">
@@ -991,6 +1219,11 @@ export default function App() {
                   <span className={`text-[10px] ${active ? 'font-bold' : 'font-medium'}`}>
                     {item.label}
                   </span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="absolute right-2 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1066,7 +1299,7 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {/* Bottom Sheet: Input Lembur Tim (Hanya Atasan / HR) */}
+          {/* Bottom Sheet: Input Lembur Tim Multi-Karyawan (Auto-Approved Atasan) */}
           <AnimatePresence>
             {showOtSheet && canInputOvertime && (
               <motion.div
@@ -1081,10 +1314,13 @@ export default function App() {
                   animate={{ y: 0 }}
                   exit={{ y: '100%' }}
                   transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                  className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl"
+                  className="max-h-[88dvh] w-full space-y-3 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-[#0F172A]">Input Lembur Tim (Atasan / HR)</h3>
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0F172A]">Input Lembur Tim (Langsung Disetujui)</h3>
+                      <p className="text-[10px] text-slate-500">Pilih 1 atau lebih anggota tim &amp; atur jam lembur.</p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setShowOtSheet(false)}
@@ -1093,43 +1329,148 @@ export default function App() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <MobileSelect
-                    value={otForm.employee_id}
-                    onChange={(val) => setOtForm({ ...otForm, employee_id: val })}
-                    className="w-full"
-                    options={teamEmployees.map((empItem) => ({
-                      value: String(empItem.id),
-                      label: `${empItem.name} (${empItem.nik} • ${empItem.department})`,
-                    }))}
-                  />
+
                   <MobileDatePicker
                     value={otForm.date}
                     onChange={(val) => setOtForm({ ...otForm, date: val })}
                     className="w-full"
                   />
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="text-[10px] text-[#78716C]">Jam Mulai</label>
-                      <input
-                        type="time"
-                        value={otForm.start_time}
-                        onChange={(e) => setOtForm({ ...otForm, start_time: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs"
-                      />
+
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setOtForm({ ...otForm, mode: 'uniform' })}
+                      className={`rounded-lg py-1.5 transition ${
+                        otForm.mode === 'uniform' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
+                      }`}
+                    >
+                      Jam Sama Semua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOtForm({ ...otForm, mode: 'per_person' })}
+                      className={`rounded-lg py-1.5 transition ${
+                        otForm.mode === 'per_person' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
+                      }`}
+                    >
+                      Atur Jam Per Orang
+                    </button>
+                  </div>
+
+                  {otForm.mode === 'uniform' && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="text-[10px] text-[#78716C]">Jam Mulai</label>
+                        <input
+                          type="time"
+                          value={otForm.start_time}
+                          onChange={(e) => setOtForm({ ...otForm, start_time: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-[#78716C]">Jam Selesai</label>
+                        <input
+                          type="time"
+                          value={otForm.end_time}
+                          onChange={(e) => setOtForm({ ...otForm, end_time: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="text-[10px] text-[#78716C]">Jam Selesai</label>
-                      <input
-                        type="time"
-                        value={otForm.end_time}
-                        onChange={(e) => setOtForm({ ...otForm, end_time: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs"
-                      />
+                  )}
+
+                  <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5">
+                    <div className="flex items-center justify-between px-1 text-[10px] font-bold text-slate-600">
+                      <span>Pilih Karyawan ({otForm.selectedIds.length} dipilih)</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOtForm((f) => ({
+                            ...f,
+                            selectedIds:
+                              f.selectedIds.length === teamEmployees.length ? [] : teamEmployees.map((t) => t.id),
+                          }))
+                        }
+                        className="text-blue-600"
+                      >
+                        {otForm.selectedIds.length === teamEmployees.length ? 'Batal Semua' : 'Pilih Semua'}
+                      </button>
+                    </div>
+                    <div className="max-h-40 space-y-1.5 overflow-y-auto">
+                      {teamEmployees.map((empItem) => {
+                        const checked = otForm.selectedIds.includes(empItem.id);
+                        const custom = otForm.perPerson[empItem.id] || {
+                          start_time: otForm.start_time,
+                          end_time: otForm.end_time,
+                        };
+                        return (
+                          <div key={empItem.id} className="rounded-xl bg-white p-2 ring-1 ring-slate-200/70">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOtForm((f) => ({
+                                  ...f,
+                                  selectedIds: checked
+                                    ? f.selectedIds.filter((id) => id !== empItem.id)
+                                    : [...f.selectedIds, empItem.id],
+                                }))
+                              }
+                              className="flex w-full items-center justify-between text-left text-xs"
+                            >
+                              <span className="font-semibold text-[#0F172A]">
+                                {empItem.name}{' '}
+                                <span className="font-mono-num text-[10px] text-slate-400">({empItem.nik})</span>
+                              </span>
+                              <span
+                                className={`flex h-4 w-4 items-center justify-center rounded ${
+                                  checked ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white'
+                                }`}
+                              >
+                                {checked && <Check className="h-3 w-3" />}
+                              </span>
+                            </button>
+                            {checked && otForm.mode === 'per_person' && (
+                              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+                                <input
+                                  type="time"
+                                  value={custom.start_time}
+                                  onChange={(e) =>
+                                    setOtForm((f) => ({
+                                      ...f,
+                                      perPerson: {
+                                        ...f.perPerson,
+                                        [empItem.id]: { ...custom, start_time: e.target.value },
+                                      },
+                                    }))
+                                  }
+                                  className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]"
+                                />
+                                <input
+                                  type="time"
+                                  value={custom.end_time}
+                                  onChange={(e) =>
+                                    setOtForm((f) => ({
+                                      ...f,
+                                      perPerson: {
+                                        ...f.perPerson,
+                                        [empItem.id]: { ...custom, end_time: e.target.value },
+                                      },
+                                    }))
+                                  }
+                                  className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
+
                   <textarea
                     required
-                    rows={3}
+                    rows={2}
                     placeholder="Uraian pekerjaan lembur dari atasan..."
                     value={otForm.task_description}
                     onChange={(e) => setOtForm({ ...otForm, task_description: e.target.value })}
@@ -1140,7 +1481,7 @@ export default function App() {
                     className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
                   >
                     <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
-                    Simpan Data Lembur Tim
+                    Simpan &amp; Setujui Lembur Tim
                   </button>
                 </motion.form>
               </motion.div>

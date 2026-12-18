@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Banknote,
   BarChart3,
+  Building2,
   Calendar,
   CalendarOff,
   Check,
@@ -40,14 +42,16 @@ import {
   type AttendanceMode,
   type AttendanceRecord,
   type DashboardData,
+  type Department,
   type Employee,
   type HolidayItem,
+  type JobLevel,
   type LeaveRequest,
   type OvertimeLog,
   type PayrollType,
+  type PortalPermissionKey,
   type Shift,
   type ShiftRule,
-  type SystemRole,
   type UnclosedAttendanceRecord,
   type WorkLocation,
   formatDurationMinutes,
@@ -67,6 +71,9 @@ import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
 import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
+import { DepartmentsTab } from '../components/DepartmentsTab';
+import { PortalAccessTab } from '../components/PortalAccessTab';
+import { PayrollTab } from '../components/PayrollTab';
 
 type PortalTab =
   | 'overview'
@@ -75,11 +82,22 @@ type PortalTab =
   | 'monthly'
   | 'overtime'
   | 'employees'
+  | 'departments'
+  | 'payroll'
+  | 'portal_access'
   | 'approvals'
   | 'shifts'
   | 'locations'
   | 'settings'
   | 'testing';
+
+const JOB_LEVEL_LABEL: Record<JobLevel, string> = {
+  KARYAWAN: 'Karyawan',
+  STAFF: 'Staff',
+  PIMPINAN_DEPT: 'Pimpinan Dept',
+  DIREKTUR_OPS: 'Direktur Ops',
+  DIREKTUR_UTAMA: 'Direktur Utama',
+};
 
 interface PortalPageProps {
   sseConnected: boolean;
@@ -96,9 +114,14 @@ export default function PortalPage({
   currentUser,
   onLogout,
 }: PortalPageProps) {
-  const isSuperAdmin = currentUser.system_role === 'SUPER_ADMIN';
+  const isSuperAdmin = Boolean(currentUser.is_super_admin || currentUser.nik === 'A001');
+  const isDirector =
+    currentUser.job_level === 'DIREKTUR_UTAMA' || currentUser.job_level === 'DIREKTUR_OPS';
+  const canGrantPortal = isSuperAdmin || isDirector;
+  const hasPerm = (perm: PortalPermissionKey) =>
+    isSuperAdmin || isDirector || Boolean(currentUser.portal_permissions?.[perm]);
   const [tab, setTab] = useState<PortalTab>(
-    initialTab === 'testing' && currentUser.system_role !== 'SUPER_ADMIN' ? 'overview' : initialTab
+    initialTab === 'testing' && !isSuperAdmin ? 'overview' : initialTab
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -137,13 +160,15 @@ export default function PortalPage({
     name: '',
     email: '',
     department: 'Teknologi & Sistem',
+    department_id: '' as string,
     role: '',
+    job_level: 'KARYAWAN' as JobLevel,
+    supervisor_id: '' as string,
     gender: 'L' as 'L' | 'P',
     pin: '1234',
     shift_id: 1,
     attendance_mode: 'TERMINAL_FACE' as AttendanceMode,
     location_id: 1,
-    system_role: 'USER' as SystemRole,
     payroll_type: 'BULANAN' as PayrollType,
     phone: '',
     leave_quota: 12,
@@ -294,6 +319,11 @@ export default function PortalPage({
   const { data: employees = [], refresh: refreshEmps } = useFastQuery<Employee[]>(
     'emp:all',
     '/api/employees'
+  );
+
+  const { data: departmentsList = [], refresh: refreshDepts } = useFastQuery<Department[]>(
+    'departments:all',
+    '/api/departments'
   );
 
   const { data: requests = [], refresh: refreshReqs } = useFastQuery<LeaveRequest[]>(
@@ -555,7 +585,11 @@ export default function PortalPage({
     const res = await fetch('/api/employees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newEmp),
+      body: JSON.stringify({
+        ...newEmp,
+        department_id: newEmp.department_id ? Number(newEmp.department_id) : undefined,
+        supervisor_id: newEmp.supervisor_id ? Number(newEmp.supervisor_id) : null,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -567,20 +601,23 @@ export default function PortalPage({
       nik: '',
       name: '',
       email: '',
-      department: 'Teknologi & Sistem',
+      department: departmentsList[0]?.name || 'Teknologi & Sistem',
+      department_id: departmentsList[0]?.id ? String(departmentsList[0].id) : '',
       role: '',
+      job_level: 'KARYAWAN',
+      supervisor_id: departmentsList[0]?.head_employee_id ? String(departmentsList[0].head_employee_id) : '',
       gender: 'L',
       pin: '1234',
       shift_id: 1,
       attendance_mode: 'TERMINAL_FACE',
       location_id: 1,
-      system_role: 'USER',
       payroll_type: 'BULANAN',
       phone: '',
       leave_quota: 12,
     });
     showToast('Karyawan baru berhasil didaftarkan');
     void refreshEmps();
+    void refreshDepts();
     void refreshDash();
   };
 
@@ -594,14 +631,16 @@ export default function PortalPage({
         name: editingEmp.name,
         email: editingEmp.email || '',
         department: editingEmp.department,
+        department_id: editingEmp.department_id ?? undefined,
         role: editingEmp.role,
+        job_level: editingEmp.job_level || 'KARYAWAN',
+        supervisor_id: editingEmp.supervisor_id ?? null,
         pin: editingEmp.pin,
         gender: editingEmp.gender,
         shift_id: editingEmp.shift_id,
         attendance_mode: editingEmp.attendance_mode || 'TERMINAL_FACE',
         location_id: editingEmp.location_id ?? 1,
-        system_role: isSuperAdmin ? (editingEmp.system_role || 'USER') : undefined,
-        payroll_type: editingEmp.payroll_type || 'BULANAN',
+        payroll_type: editingEmp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN',
         phone: editingEmp.phone,
         leave_quota: editingEmp.leave_quota,
         status: editingEmp.status,
@@ -615,6 +654,7 @@ export default function PortalPage({
     setEditingEmp(null);
     showToast('Data karyawan diperbarui');
     void refreshEmps();
+    void refreshDepts();
     void refreshDash();
   };
 
@@ -642,7 +682,7 @@ export default function PortalPage({
 
   const handlePatchEmployeeAccess = async (
     emp: Employee,
-    patch: { attendance_mode?: AttendanceMode; location_id?: number; system_role?: SystemRole; payroll_type?: PayrollType }
+    patch: { attendance_mode?: AttendanceMode; location_id?: number; job_level?: JobLevel; payroll_type?: PayrollType }
   ) => {
     setOptimisticData<Employee[]>('emp:all', (prev = []) =>
       prev.map((item) => (item.id === emp.id ? { ...item, ...patch } : item))
@@ -1254,21 +1294,54 @@ export default function PortalPage({
     badge?: number;
     section?: string;
   }> = [
-    { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional HR' },
-    { id: 'attendance', label: 'Masa & Data Absen', icon: Calendar },
-    {
-      id: 'unclosed',
-      label: 'Belum Absen Pulang',
-      icon: AlertTriangle,
-      badge: dashboard?.kpi.overdueUnclosedCount || unclosedList.filter((u) => u.is_locked_20h).length || 0,
-    },
-    { id: 'monthly', label: 'Rekap Bulanan', icon: BarChart3 },
-    { id: 'overtime', label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 },
-    { id: 'approvals', label: 'Cuti & Izin', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 },
-    { id: 'employees', label: 'Karyawan & Wajah', icon: Users },
-    { id: 'shifts', label: 'Jadwal Shift', icon: Clock, section: 'Konfigurasi' },
-    { id: 'locations', label: 'Lokasi & GPS', icon: MapPin },
-    { id: 'settings', label: 'Pengaturan', icon: Settings },
+    { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional' },
+    ...(hasPerm('attendance')
+      ? [
+          { id: 'attendance' as PortalTab, label: 'Masa & Data Absen', icon: Calendar },
+          {
+            id: 'unclosed' as PortalTab,
+            label: 'Belum Absen Pulang',
+            icon: AlertTriangle,
+            badge:
+              dashboard?.kpi.overdueUnclosedCount ||
+              unclosedList.filter((u) => u.is_locked_20h).length ||
+              0,
+          },
+          { id: 'monthly' as PortalTab, label: 'Rekap Bulanan', icon: BarChart3 },
+        ]
+      : []),
+    ...(hasPerm('overtime')
+      ? [{ id: 'overtime' as PortalTab, label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 }]
+      : []),
+    ...(hasPerm('requests')
+      ? [{ id: 'approvals' as PortalTab, label: 'Cuti, Izin & Sakit', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 }]
+      : []),
+    ...(hasPerm('employees')
+      ? [
+          { id: 'employees' as PortalTab, label: 'Karyawan & Wajah', icon: Users },
+          { id: 'departments' as PortalTab, label: 'Master Departemen', icon: Building2 },
+        ]
+      : []),
+    ...(hasPerm('payroll')
+      ? [{ id: 'payroll' as PortalTab, label: 'Gaji & Slip Gaji', icon: Banknote, section: 'Penggajian' }]
+      : []),
+    ...(hasPerm('shifts_locations')
+      ? [
+          { id: 'shifts' as PortalTab, label: 'Jadwal Shift', icon: Clock, section: 'Konfigurasi' },
+          { id: 'locations' as PortalTab, label: 'Lokasi & GPS', icon: MapPin },
+          { id: 'settings' as PortalTab, label: 'Pengaturan', icon: Settings },
+        ]
+      : []),
+    ...(canGrantPortal
+      ? [
+          {
+            id: 'portal_access' as PortalTab,
+            label: 'Akses & Role Portal',
+            icon: ShieldCheck,
+            section: 'Otorisasi',
+          },
+        ]
+      : []),
     ...(isSuperAdmin
       ? [{ id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench, section: 'Super Admin' }]
       : []),
@@ -1397,7 +1470,8 @@ export default function PortalPage({
             <div className="min-w-0">
               <div className="truncate text-[11px] font-bold text-[#0F172A]">{currentUser.name}</div>
               <div className="font-mono-num truncate text-[10px] text-[#78716C]">
-                {currentUser.nik} • {currentUser.system_role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin HR'}
+                {currentUser.nik} • {JOB_LEVEL_LABEL[currentUser.job_level || 'KARYAWAN']}
+                {isSuperAdmin ? ' (Super)' : ''}
               </div>
             </div>
             <button
@@ -2319,6 +2393,7 @@ export default function PortalPage({
                           <p className="mt-1 text-xs text-[#57534E]">{r.reason}</p>
                           <p className="font-mono-num mt-1.5 text-[11px] text-[#A8A29E]">
                             {r.start_date} s/d {r.end_date}
+                            {r.supervisor_name ? ` • Atasan: ${r.supervisor_name}` : ''}
                           </p>
                         </div>
                       </div>
@@ -2387,7 +2462,6 @@ export default function PortalPage({
                         { value: 'ALL', label: 'Semua Penggajian' },
                         { value: 'BULANAN', label: 'Bulanan' },
                         { value: 'HARIAN', label: 'Harian' },
-                        { value: 'BORONGAN', label: 'Borongan' },
                       ]}
                     />
                   </div>
@@ -2406,11 +2480,11 @@ export default function PortalPage({
                     <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#78716C]">
                       <tr>
                         <th className="px-4 py-3 font-semibold">Karyawan</th>
-                        <th className="px-3 py-3 font-semibold">Departemen &amp; Jabatan</th>
+                        <th className="px-3 py-3 font-semibold">Departemen &amp; Atasan</th>
                         <th className="px-3 py-3 font-semibold">Penggajian</th>
                         <th className="px-3 py-3 font-semibold">Shift &amp; Cuti</th>
                         <th className="px-3 py-3 font-semibold">Metode Absen</th>
-                        <th className="px-3 py-3 font-semibold">Role Akses</th>
+                        <th className="px-3 py-3 font-semibold">Level Jabatan</th>
                         <th className="px-3 py-3 font-semibold">Wajah</th>
                         <th className="px-3 py-3 font-semibold">Admin Terminal</th>
                         <th className="px-4 py-3 text-right font-semibold">Aksi</th>
@@ -2431,7 +2505,7 @@ export default function PortalPage({
                           );
                         })
                         .map((emp) => {
-                          const canModifyEmp = isSuperAdmin || emp.system_role !== 'SUPER_ADMIN';
+                          const canModifyEmp = isSuperAdmin || emp.nik !== 'A001';
                           return (
                           <tr key={emp.id} className="hover:bg-slate-50/70">
                             <td className="px-4 py-3">
@@ -2480,29 +2554,31 @@ export default function PortalPage({
                             <td className="px-3 py-3">
                               <div className="font-semibold text-[#1C1917]">{emp.role}</div>
                               <div className="text-[11px] text-[#78716C]">{emp.department}</div>
+                              {emp.supervisor_name && (
+                                <div className="text-[10px] text-slate-400">
+                                  Atasan: {emp.supervisor_name}
+                                </div>
+                              )}
                             </td>
 
                             <td className="px-3 py-3">
                               <CustomSelect
-                                value={emp.payroll_type || 'BULANAN'}
+                                value={emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
                                 disabled={!canModifyEmp}
                                 onChange={(val) =>
                                   void handlePatchEmployeeAccess(emp, {
                                     payroll_type: val as PayrollType,
                                   })
                                 }
-                                className="w-[104px]"
+                                className="w-[98px]"
                                 buttonClassName={
                                   emp.payroll_type === 'HARIAN'
                                     ? '!border-amber-200 !bg-amber-50 !text-amber-800 !py-1 !text-[11px]'
-                                    : emp.payroll_type === 'BORONGAN'
-                                      ? '!border-purple-200 !bg-purple-50 !text-purple-800 !py-1 !text-[11px]'
-                                      : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
+                                    : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
                                 }
                                 options={[
                                   { value: 'BULANAN', label: 'Bulanan' },
                                   { value: 'HARIAN', label: 'Harian' },
-                                  { value: 'BORONGAN', label: 'Borongan' },
                                 ]}
                               />
                             </td>
@@ -2571,58 +2647,55 @@ export default function PortalPage({
                             </td>
 
                             <td className="px-3 py-3">
-                              {(isSuperAdmin && emp.nik !== 'A001') ||
-                              (!isSuperAdmin && (emp.system_role === 'USER' || emp.system_role === 'ATASAN' || !emp.system_role)) ? (
+                              {canModifyEmp &&
+                              (canGrantPortal ||
+                                (emp.job_level !== 'DIREKTUR_UTAMA' && emp.job_level !== 'DIREKTUR_OPS')) ? (
                                 <CustomSelect
-                                  value={emp.system_role || 'USER'}
+                                  value={emp.job_level || 'KARYAWAN'}
                                   onChange={(val) =>
                                     void handlePatchEmployeeAccess(emp, {
-                                      system_role: val as SystemRole,
+                                      job_level: val as JobLevel,
                                     })
                                   }
-                                  className="w-[114px]"
+                                  className="w-[126px]"
                                   buttonClassName={
-                                    emp.system_role === 'SUPER_ADMIN'
+                                    emp.job_level === 'DIREKTUR_UTAMA'
                                       ? '!border-slate-900 !bg-slate-900 !text-white !py-1 !text-[11px]'
-                                      : emp.system_role === 'HR_ADMIN'
+                                      : emp.job_level === 'DIREKTUR_OPS'
                                         ? '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
-                                        : emp.system_role === 'ATASAN'
+                                        : emp.job_level === 'PIMPINAN_DEPT'
                                           ? '!border-indigo-200 !bg-indigo-50 !text-indigo-800 !py-1 !text-[11px]'
                                           : '!py-1 !text-[11px]'
                                   }
                                   options={
-                                    isSuperAdmin
+                                    canGrantPortal
                                       ? [
-                                          { value: 'USER', label: 'Karyawan' },
-                                          { value: 'ATASAN', label: 'Atasan' },
-                                          { value: 'HR_ADMIN', label: 'Admin HR' },
-                                          { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                                          { value: 'KARYAWAN', label: 'Karyawan' },
+                                          { value: 'STAFF', label: 'Staff' },
+                                          { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept' },
+                                          { value: 'DIREKTUR_OPS', label: 'Direktur Ops' },
+                                          { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
                                         ]
                                       : [
-                                          { value: 'USER', label: 'Karyawan' },
-                                          { value: 'ATASAN', label: 'Atasan' },
+                                          { value: 'KARYAWAN', label: 'Karyawan' },
+                                          { value: 'STAFF', label: 'Staff' },
+                                          { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept' },
                                         ]
                                   }
                                 />
                               ) : (
                                 <span
-                                  className={`inline-flex w-[114px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${
-                                    emp.system_role === 'SUPER_ADMIN'
+                                  className={`inline-flex w-[126px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${
+                                    emp.job_level === 'DIREKTUR_UTAMA'
                                       ? 'bg-slate-900 text-white'
-                                      : emp.system_role === 'HR_ADMIN'
+                                      : emp.job_level === 'DIREKTUR_OPS'
                                         ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
-                                        : emp.system_role === 'ATASAN'
+                                        : emp.job_level === 'PIMPINAN_DEPT'
                                           ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200'
                                           : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
-                                  {emp.system_role === 'SUPER_ADMIN'
-                                    ? 'Super Admin'
-                                    : emp.system_role === 'HR_ADMIN'
-                                      ? 'Admin HR'
-                                      : emp.system_role === 'ATASAN'
-                                        ? 'Atasan'
-                                        : 'Karyawan'}
+                                  {JOB_LEVEL_LABEL[emp.job_level || 'KARYAWAN']}
                                 </span>
                               )}
                             </td>
@@ -3208,6 +3281,50 @@ export default function PortalPage({
               </motion.div>
             )}
 
+            {/* MASTER DEPARTEMEN */}
+            {tab === 'departments' && hasPerm('employees') && (
+              <motion.div
+                key="departments"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <DepartmentsTab
+                  departments={departmentsList}
+                  employees={employees}
+                  onRefresh={() => {
+                    void refreshDepts();
+                    void refreshEmps();
+                  }}
+                  onToast={showToast}
+                />
+              </motion.div>
+            )}
+
+            {/* PENGGAJIAN & SLIP GAJI */}
+            {tab === 'payroll' && hasPerm('payroll') && (
+              <motion.div
+                key="payroll"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <PayrollTab onToast={showToast} />
+              </motion.div>
+            )}
+
+            {/* HAK AKSES & BATASAN PORTAL (DIREKTUR & SUPER USER) */}
+            {tab === 'portal_access' && canGrantPortal && (
+              <motion.div
+                key="portal_access"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <PortalAccessTab onToast={showToast} />
+              </motion.div>
+            )}
+
             {/* KHUSUS SUPER ADMIN: HAPUS & ATUR DATA ABSEN (TESTING) */}
             {tab === 'testing' && isSuperAdmin && (
               <motion.div
@@ -3484,20 +3601,72 @@ export default function PortalPage({
                 className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               <div className="grid grid-cols-2 gap-3">
-                <input
-                  required
-                  placeholder="Departemen"
-                  value={newEmp.department}
-                  onChange={(e) => setNewEmp({ ...newEmp, department: e.target.value })}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
-                <input
-                  required
-                  placeholder="Jabatan"
-                  value={newEmp.role}
-                  onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value })}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Departemen</label>
+                  <CustomSelect
+                    value={newEmp.department_id || (departmentsList.find((d) => d.name === newEmp.department)?.id ? String(departmentsList.find((d) => d.name === newEmp.department)!.id) : '')}
+                    onChange={(val) => {
+                      const d = departmentsList.find((x) => String(x.id) === val);
+                      setNewEmp({
+                        ...newEmp,
+                        department_id: val,
+                        department: d?.name || newEmp.department,
+                        supervisor_id: d?.head_employee_id ? String(d.head_employee_id) : newEmp.supervisor_id,
+                      });
+                    }}
+                    className="mt-1 w-full"
+                    options={departmentsList.map((d) => ({ value: String(d.id), label: d.name }))}
+                  />
+                </div>
+                <div className="flex flex-col justify-end">
+                  <input
+                    required
+                    placeholder="Jabatan (mis. Staff Keuangan)"
+                    value={newEmp.role}
+                    onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value })}
+                    className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Level Jabatan</label>
+                  <CustomSelect
+                    value={newEmp.job_level}
+                    onChange={(val) => setNewEmp({ ...newEmp, job_level: val as JobLevel })}
+                    className="mt-1 w-full"
+                    options={
+                      canGrantPortal
+                        ? [
+                            { value: 'KARYAWAN', label: 'Karyawan' },
+                            { value: 'STAFF', label: 'Staff' },
+                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                            { value: 'DIREKTUR_OPS', label: 'Direktur Operasional' },
+                            { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
+                          ]
+                        : [
+                            { value: 'KARYAWAN', label: 'Karyawan' },
+                            { value: 'STAFF', label: 'Staff' },
+                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                          ]
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Atasan Langsung</label>
+                  <CustomSelect
+                    value={newEmp.supervisor_id}
+                    onChange={(val) => setNewEmp({ ...newEmp, supervisor_id: val })}
+                    className="mt-1 w-full"
+                    options={[
+                      { value: '', label: '— Tidak Ada / Top Level —' },
+                      ...employees.map((sup) => ({
+                        value: String(sup.id),
+                        label: `${sup.name} (${JOB_LEVEL_LABEL[sup.job_level || 'KARYAWAN']})`,
+                      })),
+                    ]}
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -3552,41 +3721,17 @@ export default function PortalPage({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
-                  <CustomSelect
-                    value={newEmp.payroll_type}
-                    onChange={(val) => setNewEmp({ ...newEmp, payroll_type: val as PayrollType })}
-                    className="mt-1 w-full"
-                    options={[
-                      { value: 'BULANAN', label: 'Bulanan' },
-                      { value: 'HARIAN', label: 'Harian' },
-                      { value: 'BORONGAN', label: 'Borongan' },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
-                  <CustomSelect
-                    value={newEmp.system_role}
-                    onChange={(val) => setNewEmp({ ...newEmp, system_role: val as SystemRole })}
-                    className="mt-1 w-full"
-                    options={
-                      isSuperAdmin
-                        ? [
-                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
-                            { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
-                            { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
-                          ]
-                        : [
-                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
-                          ]
-                    }
-                  />
-                </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
+                <CustomSelect
+                  value={newEmp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
+                  onChange={(val) => setNewEmp({ ...newEmp, payroll_type: val as PayrollType })}
+                  className="mt-1 w-full"
+                  options={[
+                    { value: 'BULANAN', label: 'Bulanan' },
+                    { value: 'HARIAN', label: 'Harian' },
+                  ]}
+                />
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button
@@ -3640,18 +3785,81 @@ export default function PortalPage({
                 className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
               <div className="grid grid-cols-2 gap-3">
-                <input
-                  required
-                  value={editingEmp.department}
-                  onChange={(e) => setEditingEmp({ ...editingEmp, department: e.target.value })}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
-                <input
-                  required
-                  value={editingEmp.role}
-                  onChange={(e) => setEditingEmp({ ...editingEmp, role: e.target.value })}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Departemen</label>
+                  <CustomSelect
+                    value={
+                      editingEmp.department_id
+                        ? String(editingEmp.department_id)
+                        : departmentsList.find((d) => d.name === editingEmp.department)?.id
+                          ? String(departmentsList.find((d) => d.name === editingEmp.department)!.id)
+                          : ''
+                    }
+                    onChange={(val) => {
+                      const d = departmentsList.find((x) => String(x.id) === val);
+                      setEditingEmp({
+                        ...editingEmp,
+                        department_id: val ? Number(val) : null,
+                        department: d?.name || editingEmp.department,
+                      });
+                    }}
+                    className="mt-1 w-full"
+                    options={departmentsList.map((d) => ({ value: String(d.id), label: d.name }))}
+                  />
+                </div>
+                <div className="flex flex-col justify-end">
+                  <input
+                    required
+                    value={editingEmp.role}
+                    onChange={(e) => setEditingEmp({ ...editingEmp, role: e.target.value })}
+                    className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Level Jabatan</label>
+                  <CustomSelect
+                    value={editingEmp.job_level || 'KARYAWAN'}
+                    disabled={!canGrantPortal && (editingEmp.job_level === 'DIREKTUR_UTAMA' || editingEmp.job_level === 'DIREKTUR_OPS')}
+                    onChange={(val) => setEditingEmp({ ...editingEmp, job_level: val as JobLevel })}
+                    className="mt-1 w-full"
+                    options={
+                      canGrantPortal
+                        ? [
+                            { value: 'KARYAWAN', label: 'Karyawan' },
+                            { value: 'STAFF', label: 'Staff' },
+                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                            { value: 'DIREKTUR_OPS', label: 'Direktur Operasional' },
+                            { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
+                          ]
+                        : [
+                            { value: 'KARYAWAN', label: 'Karyawan' },
+                            { value: 'STAFF', label: 'Staff' },
+                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                          ]
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Atasan Langsung</label>
+                  <CustomSelect
+                    value={editingEmp.supervisor_id ? String(editingEmp.supervisor_id) : ''}
+                    onChange={(val) =>
+                      setEditingEmp({ ...editingEmp, supervisor_id: val ? Number(val) : null })
+                    }
+                    className="mt-1 w-full"
+                    options={[
+                      { value: '', label: '— Tidak Ada / Top Level —' },
+                      ...employees
+                        .filter((sup) => sup.id !== editingEmp.id)
+                        .map((sup) => ({
+                          value: String(sup.id),
+                          label: `${sup.name} (${JOB_LEVEL_LABEL[sup.job_level || 'KARYAWAN']})`,
+                        })),
+                    ]}
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <CustomSelect
@@ -3738,7 +3946,7 @@ export default function PortalPage({
               <div>
                 <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
                 <CustomSelect
-                  value={editingEmp.payroll_type || 'BULANAN'}
+                  value={editingEmp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
                   onChange={(val) =>
                     setEditingEmp({ ...editingEmp, payroll_type: val as PayrollType })
                   }
@@ -3746,36 +3954,9 @@ export default function PortalPage({
                   options={[
                     { value: 'BULANAN', label: 'Bulanan' },
                     { value: 'HARIAN', label: 'Harian' },
-                    { value: 'BORONGAN', label: 'Borongan' },
                   ]}
                 />
               </div>
-              {((isSuperAdmin && editingEmp.nik !== 'A001') ||
-                (!isSuperAdmin && (editingEmp.system_role === 'USER' || editingEmp.system_role === 'ATASAN' || !editingEmp.system_role))) && (
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
-                  <CustomSelect
-                    value={editingEmp.system_role || 'USER'}
-                    onChange={(val) =>
-                      setEditingEmp({ ...editingEmp, system_role: val as SystemRole })
-                    }
-                    className="mt-1 w-full"
-                    options={
-                      isSuperAdmin
-                        ? [
-                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
-                            { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
-                            { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
-                          ]
-                        : [
-                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
-                          ]
-                    }
-                  />
-                </div>
-              )}
               <div>
                 <label className="text-[10px] font-semibold text-[#57534E]">Reset PIN (opsional)</label>
                 <input

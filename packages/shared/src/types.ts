@@ -21,7 +21,84 @@ export interface ShiftRule {
 
 export type SystemRole = 'SUPER_ADMIN' | 'HR_ADMIN' | 'ATASAN' | 'USER';
 
+export type JobLevel =
+  | 'KARYAWAN'
+  | 'STAFF'
+  | 'PIMPINAN_DEPT'
+  | 'DIREKTUR_OPS'
+  | 'DIREKTUR_UTAMA';
+
+export type PortalPermissionKey =
+  | 'attendance'
+  | 'overtime'
+  | 'requests'
+  | 'employees'
+  | 'shifts_locations'
+  | 'payroll';
+
+export type PortalPermissions = Partial<Record<PortalPermissionKey, boolean>>;
+
 export type PayrollType = 'BULANAN' | 'HARIAN' | 'BORONGAN';
+
+export interface Department {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  head_employee_id?: number | null;
+  head_name?: string | null;
+  head_nik?: string | null;
+  employee_count?: number;
+}
+
+export interface SalaryConfig {
+  id?: number;
+  employee_id: number;
+  nik?: string;
+  name?: string;
+  department?: string;
+  role?: string;
+  job_level?: JobLevel;
+  payroll_type?: PayrollType;
+  base_salary: number;
+  transport_allowance: number;
+  meal_allowance: number;
+  incentive_allowance: number;
+  other_allowance: number;
+  overtime_hourly_rate: number;
+  updated_by?: string | null;
+  updated_at?: string | null;
+}
+
+export interface Payslip {
+  id: number;
+  employee_id: number;
+  month: string;
+  payroll_type: PayrollType;
+  work_days_expected: number;
+  present_days: number;
+  leave_days: number;
+  alpha_days: number;
+  approved_overtime_minutes: number;
+  base_pay: number;
+  transport_pay: number;
+  meal_pay: number;
+  incentive_pay: number;
+  other_allowance_pay: number;
+  overtime_pay: number;
+  deduction_pay: number;
+  total_pay: number;
+  leave_balance_after: number;
+  status: 'draft' | 'published';
+  published_by?: string | null;
+  published_at?: string | null;
+  notes?: string | null;
+  nik?: string;
+  name?: string;
+  department?: string;
+  role?: string;
+  job_level?: JobLevel;
+}
 
 export interface Employee {
   id: number;
@@ -55,6 +132,15 @@ export interface Employee {
   leave_quota?: number;
   is_terminal_admin?: boolean;
   system_role?: SystemRole;
+  job_level?: JobLevel;
+  department_id?: number | null;
+  supervisor_id?: number | null;
+  supervisor_name?: string | null;
+  supervisor_nik?: string | null;
+  can_access_portal?: boolean;
+  portal_permissions?: PortalPermissions;
+  is_super_admin?: boolean;
+  has_subordinates?: boolean;
   payroll_type?: PayrollType;
   face_enrolled?: boolean;
   face_photo?: string | null;
@@ -155,6 +241,8 @@ export interface OvertimeLog {
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   created_at: string;
+  supervisor_id?: number | null;
+  supervisor_name?: string | null;
   nik?: string;
   name?: string;
   department?: string;
@@ -176,6 +264,8 @@ export interface LeaveRequest {
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   created_at: string;
+  supervisor_id?: number | null;
+  supervisor_name?: string | null;
   nik?: string;
   name?: string;
   department?: string;
@@ -201,6 +291,17 @@ export interface EmployeeBundle {
   holidays?: HolidayItem[];
   workLocation?: WorkLocation | null;
   settings?: AppSettings;
+  subordinatesCount?: number;
+  teamEmployees?: Array<{
+    id: number;
+    nik: string;
+    name: string;
+    department: string;
+    role: string;
+    job_level?: JobLevel;
+  }>;
+  teamRequests?: LeaveRequest[];
+  payslips?: Payslip[];
   summary: {
     presentDays: number;
     onTimeDays: number;
@@ -261,6 +362,7 @@ export interface MonthlySummaryRow {
   name: string;
   department: string;
   role: string;
+  job_level?: JobLevel;
   payroll_type?: PayrollType;
   shift_name: string;
   present_days: number;
@@ -271,6 +373,8 @@ export interface MonthlySummaryRow {
   approved_overtime_minutes: number;
   leave_days: number;
   alpha_days: number;
+  leave_quota?: number;
+  leave_balance?: number;
 }
 
 export interface AppSettings {

@@ -2,6 +2,74 @@ import crypto from 'node:crypto';
 
 const TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
+export const JOB_LEVELS = ['KARYAWAN', 'STAFF', 'PIMPINAN_DEPT', 'DIREKTUR_OPS', 'DIREKTUR_UTAMA'];
+export const JOB_RANK = {
+  KARYAWAN: 1,
+  STAFF: 2,
+  PIMPINAN_DEPT: 3,
+  DIREKTUR_OPS: 4,
+  DIREKTUR_UTAMA: 5,
+};
+export const ALL_PORTAL_PERMS = [
+  'attendance',
+  'overtime',
+  'requests',
+  'employees',
+  'shifts_locations',
+  'payroll',
+];
+
+export function isSuperAdminUser(user) {
+  return Boolean(user && String(user.nik || '').trim().toUpperCase() === 'A001');
+}
+
+export function isDirectorUser(user) {
+  return Boolean(user && (user.job_level === 'DIREKTUR_UTAMA' || user.job_level === 'DIREKTUR_OPS'));
+}
+
+export function parsePortalPermissions(raw) {
+  let obj = {};
+  if (raw && typeof raw === 'object') {
+    obj = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') obj = parsed;
+    } catch {
+      obj = {};
+    }
+  }
+  const out = {};
+  for (const key of ALL_PORTAL_PERMS) {
+    out[key] = Boolean(obj[key]);
+  }
+  return out;
+}
+
+export function canOpenPortal(user) {
+  if (!user) return false;
+  if (isSuperAdminUser(user) || isDirectorUser(user)) return true;
+  return Boolean(user.can_access_portal);
+}
+
+export function hasPortalPermission(user, perm) {
+  if (!user) return false;
+  if (isSuperAdminUser(user) || isDirectorUser(user)) return true;
+  if (!user.can_access_portal) return false;
+  const perms = parsePortalPermissions(user.portal_permissions);
+  return Boolean(perms[perm]);
+}
+
+export function canAccessSalaryOf(requester, target) {
+  if (!requester || !target) return false;
+  if (isSuperAdminUser(requester)) return true;
+  if (!hasPortalPermission(requester, 'payroll')) return false;
+  if (requester.job_level === 'DIREKTUR_UTAMA') return true;
+  const reqRank = JOB_RANK[requester.job_level || 'KARYAWAN'] || 1;
+  const tgtRank = JOB_RANK[target.job_level || 'KARYAWAN'] || 1;
+  return tgtRank < reqRank;
+}
+
 export function signAuthToken(employee, secret) {
   const payload = {
     id: Number(employee.id),
@@ -57,13 +125,21 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
 
     const emp = db
       .prepare(
-        "SELECT id, nik, name, department, role, system_role, is_terminal_admin, status FROM employees WHERE id = ? AND status = 'active'"
+        "SELECT id, nik, name, department, department_id, role, system_role, job_level, supervisor_id, can_access_portal, portal_permissions, is_terminal_admin, status FROM employees WHERE id = ? AND status = 'active'"
       )
       .get(Number(parsed.id));
     if (!emp) return null;
+    const isSuper = isSuperAdminUser(emp);
+    const parsedPerms = parsePortalPermissions(emp.portal_permissions);
     req.authUser = {
       ...emp,
-      system_role: emp.system_role || 'USER',
+      system_role: isSuper ? 'SUPER_ADMIN' : (emp.system_role || 'USER'),
+      job_level: emp.job_level || 'KARYAWAN',
+      can_access_portal: Boolean(emp.can_access_portal || isSuper || isDirectorUser(emp)),
+      portal_permissions: isSuper || isDirectorUser(emp)
+        ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
+        : parsedPerms,
+      is_super_admin: isSuper,
       is_terminal_admin: Boolean(emp.is_terminal_admin),
     };
     return req.authUser;
@@ -80,10 +156,32 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
   const requireHrAdmin = (req, res, next) => {
     const user = loadActiveUser(req);
     if (!user) {
-      return res.status(401).json({ error: 'Silakan login Admin HR / Super Admin terlebih dahulu.' });
+      return res.status(401).json({ error: 'Silakan login Portal terlebih dahulu.' });
     }
-    if (user.system_role !== 'HR_ADMIN' && user.system_role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Akses ditolak: akun Anda tidak memiliki role Admin HR.' });
+    if (!canOpenPortal(user)) {
+      return res.status(403).json({ error: 'Akses ditolak: akun Anda belum diberi hak akses Portal.' });
+    }
+    return next();
+  };
+
+  const requirePortalPermission = (perm) => (req, res, next) => {
+    const user = loadActiveUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Silakan login Portal terlebih dahulu.' });
+    }
+    if (!hasPortalPermission(user, perm)) {
+      return res.status(403).json({ error: `Akses ditolak: Anda tidak memiliki izin fitur "${perm}".` });
+    }
+    return next();
+  };
+
+  const requireDirectorOrSuperAdmin = (req, res, next) => {
+    const user = loadActiveUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Silakan login terlebih dahulu.' });
+    }
+    if (!isSuperAdminUser(user) && !isDirectorUser(user)) {
+      return res.status(403).json({ error: 'Akses ditolak: hanya Direktur atau Super User yang berwenang.' });
     }
     return next();
   };
@@ -93,8 +191,8 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
     if (!user) {
       return res.status(401).json({ error: 'Silakan login Super Admin terlebih dahulu.' });
     }
-    if (user.system_role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Akses ditolak: khusus Super Admin.' });
+    if (!isSuperAdminUser(user)) {
+      return res.status(403).json({ error: 'Akses ditolak: khusus Super User A001.' });
     }
     return next();
   };
@@ -104,15 +202,19 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
     if (!user) {
       return res.status(401).json({ error: 'Silakan login terlebih dahulu.' });
     }
-    if (!['SUPER_ADMIN', 'HR_ADMIN', 'ATASAN'].includes(user.system_role)) {
-      return res.status(403).json({ error: 'Akses ditolak: hanya Atasan atau Admin HR yang dapat menginput lembur.' });
+    const subCount = db
+      .prepare("SELECT COUNT(*) as c FROM employees WHERE supervisor_id = ? AND status = 'active'")
+      .get(user.id).c;
+    const isAtasanLevel = (JOB_RANK[user.job_level || 'KARYAWAN'] || 1) >= JOB_RANK.PIMPINAN_DEPT;
+    if (isSuperAdminUser(user) || isAtasanLevel || subCount > 0 || hasPortalPermission(user, 'overtime')) {
+      return next();
     }
-    return next();
+    return res.status(403).json({ error: 'Akses ditolak: hanya Atasan/Pimpinan atau petugas berwenang yang dapat menginput lembur.' });
   };
 
   const requireTerminalOrHrAdmin = (req, res, next) => {
     const user = loadActiveUser(req);
-    if (user && (user.system_role === 'HR_ADMIN' || user.system_role === 'SUPER_ADMIN')) {
+    if (user && canOpenPortal(user)) {
       return next();
     }
     const verifierId = Number(req.body?.adminVerifierId || 0);
@@ -133,6 +235,8 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
     loadActiveUser,
     requireAuth,
     requireHrAdmin,
+    requirePortalPermission,
+    requireDirectorOrSuperAdmin,
     requireSuperAdmin,
     requireSupervisorOrHr,
     requireTerminalOrHrAdmin,

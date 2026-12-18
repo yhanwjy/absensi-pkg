@@ -48,6 +48,57 @@ export function initDatabase() {
       name TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS departments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      code TEXT NOT NULL DEFAULT '',
+      description TEXT DEFAULT '',
+      head_employee_id INTEGER DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS employee_salaries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL UNIQUE,
+      base_salary INTEGER NOT NULL DEFAULT 0,
+      transport_allowance INTEGER NOT NULL DEFAULT 0,
+      meal_allowance INTEGER NOT NULL DEFAULT 0,
+      incentive_allowance INTEGER NOT NULL DEFAULT 0,
+      other_allowance INTEGER NOT NULL DEFAULT 0,
+      overtime_hourly_rate INTEGER NOT NULL DEFAULT 0,
+      updated_by TEXT DEFAULT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (employee_id) REFERENCES employees(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS payslips (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      month TEXT NOT NULL,
+      payroll_type TEXT NOT NULL DEFAULT 'BULANAN',
+      work_days_expected INTEGER NOT NULL DEFAULT 0,
+      present_days INTEGER NOT NULL DEFAULT 0,
+      leave_days INTEGER NOT NULL DEFAULT 0,
+      alpha_days INTEGER NOT NULL DEFAULT 0,
+      approved_overtime_minutes INTEGER NOT NULL DEFAULT 0,
+      base_pay INTEGER NOT NULL DEFAULT 0,
+      transport_pay INTEGER NOT NULL DEFAULT 0,
+      meal_pay INTEGER NOT NULL DEFAULT 0,
+      incentive_pay INTEGER NOT NULL DEFAULT 0,
+      other_allowance_pay INTEGER NOT NULL DEFAULT 0,
+      overtime_pay INTEGER NOT NULL DEFAULT 0,
+      deduction_pay INTEGER NOT NULL DEFAULT 0,
+      total_pay INTEGER NOT NULL DEFAULT 0,
+      leave_balance_after INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft',
+      published_by TEXT DEFAULT NULL,
+      published_at TEXT DEFAULT NULL,
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(employee_id, month),
+      FOREIGN KEY (employee_id) REFERENCES employees(id)
+    );
+
     CREATE TABLE IF NOT EXISTS locations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -171,6 +222,39 @@ function ensureMigrations() {
   if (!empCols.includes('location_id')) db.exec(`ALTER TABLE employees ADD COLUMN location_id INTEGER DEFAULT 1`);
   if (!empCols.includes('system_role')) db.exec(`ALTER TABLE employees ADD COLUMN system_role TEXT NOT NULL DEFAULT 'USER'`);
   if (!empCols.includes('payroll_type')) db.exec(`ALTER TABLE employees ADD COLUMN payroll_type TEXT NOT NULL DEFAULT 'BULANAN'`);
+  if (!empCols.includes('job_level')) {
+    db.exec(`ALTER TABLE employees ADD COLUMN job_level TEXT NOT NULL DEFAULT 'KARYAWAN'`);
+    db.exec(`UPDATE employees SET job_level = 'PIMPINAN_DEPT' WHERE system_role = 'ATASAN'`);
+    db.exec(`UPDATE employees SET job_level = 'DIREKTUR_UTAMA' WHERE UPPER(nik) = 'A001'`);
+  }
+  if (!empCols.includes('department_id')) db.exec(`ALTER TABLE employees ADD COLUMN department_id INTEGER DEFAULT NULL`);
+  if (!empCols.includes('supervisor_id')) db.exec(`ALTER TABLE employees ADD COLUMN supervisor_id INTEGER DEFAULT NULL`);
+  if (!empCols.includes('can_access_portal')) {
+    db.exec(`ALTER TABLE employees ADD COLUMN can_access_portal INTEGER NOT NULL DEFAULT 0`);
+    db.exec(`UPDATE employees SET can_access_portal = 1 WHERE system_role IN ('HR_ADMIN', 'SUPER_ADMIN') OR UPPER(nik) = 'A001'`);
+  }
+  if (!empCols.includes('portal_permissions')) {
+    db.exec(`ALTER TABLE employees ADD COLUMN portal_permissions TEXT NOT NULL DEFAULT '{}'`);
+    db.exec(`UPDATE employees SET portal_permissions = '{"attendance":true,"overtime":true,"requests":true,"employees":true,"shifts_locations":true,"payroll":true}' WHERE system_role IN ('HR_ADMIN', 'SUPER_ADMIN') OR UPPER(nik) = 'A001'`);
+  }
+
+  const reqCols = db.prepare(`PRAGMA table_info(requests)`).all().map((c) => c.name);
+  if (!reqCols.includes('supervisor_id')) db.exec(`ALTER TABLE requests ADD COLUMN supervisor_id INTEGER DEFAULT NULL`);
+
+  // Seed/Sync Master Departemen from existing employee departments
+  const existingDepts = db.prepare(`SELECT DISTINCT TRIM(department) as name FROM employees WHERE department IS NOT NULL AND TRIM(department) != ''`).all();
+  const upsertDept = db.prepare('INSERT OR IGNORE INTO departments (name, code) VALUES (?, ?)');
+  const defaultDepts = ['Direksi', 'Human Capital', 'Teknologi & Sistem', 'Keuangan & Akuntansi', 'Operasional', 'Produk & Desain'];
+  for (const dName of [...defaultDepts, ...existingDepts.map((d) => d.name)]) {
+    if (!dName) continue;
+    const code = dName.replace(/[^A-Za-z0-9]+/g, '').slice(0, 6).toUpperCase() || 'DEPT';
+    upsertDept.run(dName, code);
+  }
+  db.exec(`
+    UPDATE employees
+    SET department_id = (SELECT d.id FROM departments d WHERE LOWER(d.name) = LOWER(employees.department) LIMIT 1)
+    WHERE department_id IS NULL
+  `);
 
   // Allow NULL email on existing databases where email was created NOT NULL UNIQUE
   const empInfo = db.prepare(`PRAGMA table_info(employees)`).all();

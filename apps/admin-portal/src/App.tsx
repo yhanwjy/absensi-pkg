@@ -13,7 +13,15 @@ import { PortalLoginView } from './components/PortalLoginView';
 export type AppMode = 'portal' | 'terminal';
 
 function isPortalEligible(u: Employee | null): u is Employee {
-  return Boolean(u && (u.system_role === 'SUPER_ADMIN' || u.system_role === 'HR_ADMIN'));
+  return Boolean(
+    u &&
+      (u.is_super_admin ||
+        u.nik === 'A001' ||
+        u.job_level === 'DIREKTUR_UTAMA' ||
+        u.job_level === 'DIREKTUR_OPS' ||
+        u.can_access_portal ||
+        u.system_role === 'HR_ADMIN')
+  );
 }
 
 export default function App() {
