@@ -299,6 +299,8 @@ export function MobileFaceLoginModal({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
   const [status, setStatus] = useState('Menyiapkan kamera...');
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -346,7 +348,7 @@ export function MobileFaceLoginModal({
                 if (!cancelled) {
                   if (res.ok && data.employee) {
                     if (data.token) setAuthToken(data.token);
-                    onSuccess(data.employee as Employee);
+                    onSuccessRef.current(data.employee as Employee);
                     return;
                   }
                   setVerifying(false);
@@ -375,7 +377,7 @@ export function MobileFaceLoginModal({
         streamRef.current = null;
       }
     };
-  }, [onSuccess]);
+  }, []);
 
   return (
     <motion.div

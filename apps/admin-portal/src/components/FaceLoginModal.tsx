@@ -21,6 +21,8 @@ export function FaceLoginModal({
 }: FaceLoginModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
   const [status, setStatus] = useState('Menyiapkan kamera...');
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -72,7 +74,7 @@ export function FaceLoginModal({
                   if (res.ok && data.employee) {
                     if (data.token) setAuthToken(data.token);
                     localStorage.setItem('pkg_mobile_user', JSON.stringify(data.employee));
-                    onSuccess(data.employee as Employee);
+                    onSuccessRef.current(data.employee as Employee);
                     return;
                   }
                   setVerifying(false);
@@ -103,7 +105,7 @@ export function FaceLoginModal({
         streamRef.current = null;
       }
     };
-  }, [requirePortalRole, onSuccess]);
+  }, [requirePortalRole]);
 
   return (
     <motion.div

@@ -111,9 +111,10 @@ export default function App() {
   const { connected } = useRealtimeEvents('');
 
   useEffect(() => {
+    if (!employee) return;
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [employee]);
 
   const bundleKey = employee ? `bundle:${employee.id}` : null;
   const bundleUrl = employee ? `/api/employee/bundle/${employee.id}` : null;
