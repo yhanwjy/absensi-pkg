@@ -41,42 +41,22 @@ export default function LoginView({ onLogin }: LoginViewProps) {
   return (
     <div className="relative flex flex-1 flex-col justify-between overflow-y-auto bg-slate-50 px-6 pb-8 pt-10 no-scrollbar">
       <div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <svg viewBox="0 0 40 40" fill="none" className="h-11 w-11 shrink-0">
-              <rect width="40" height="40" rx="12" fill="#0F172A" />
-              <path
-                d="M12 28V12h7.2c3.2 0 5.3 1.7 5.3 4.6 0 2.9-2.1 4.6-5.3 4.6H15.5V28H12Z"
-                fill="#F8FAFC"
-              />
-              <circle cx="26.5" cy="24.5" r="3.5" fill="#3B82F6" />
-            </svg>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight text-slate-900">PKG Mobile</div>
-              <div className="text-[11px] font-medium text-slate-400">Absensi Karyawan</div>
-            </div>
+        <div className="flex items-center gap-3">
+          <svg viewBox="0 0 40 40" fill="none" className="h-11 w-11 shrink-0">
+            <rect width="40" height="40" rx="12" fill="#0F172A" />
+            <path
+              d="M12 28V12h7.2c3.2 0 5.3 1.7 5.3 4.6 0 2.9-2.1 4.6-5.3 4.6H15.5V28H12Z"
+              fill="#F8FAFC"
+            />
+            <circle cx="26.5" cy="24.5" r="3.5" fill="#3B82F6" />
+          </svg>
+          <div>
+            <div className="text-sm font-extrabold tracking-tight text-slate-900">PKG Mobile</div>
+            <div className="text-[11px] font-medium text-slate-400">Absensi Karyawan</div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowFaceModal(true)}
-            title="Login pakai Wajah (Vermuk)"
-            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-200 transition hover:bg-blue-100"
-          >
-            <ScanFace className="h-5 w-5" />
-          </button>
         </div>
 
-        <div className="mt-9 flex items-center gap-2.5">
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Login</h1>
-          <button
-            type="button"
-            onClick={() => setShowFaceModal(true)}
-            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 ring-1 ring-blue-200 transition hover:bg-blue-100"
-          >
-            <ScanFace className="h-3.5 w-3.5" />
-            Vermuk
-          </button>
-        </div>
+        <h1 className="mt-9 text-2xl font-extrabold tracking-tight text-slate-900">Login</h1>
 
         <form
           onSubmit={(e) => {

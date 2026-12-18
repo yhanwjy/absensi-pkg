@@ -57,36 +57,15 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
         className="relative w-full max-w-sm rounded-3xl border border-slate-200/90 bg-white/95 p-7 shadow-xl backdrop-blur-md"
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <BrandMark className="h-10 w-10" />
-            <div>
-              <div className="text-sm font-extrabold tracking-tight text-slate-900">PKG Portal</div>
-              <div className="text-[11px] font-medium text-slate-400">HR &amp; Absensi</div>
-            </div>
+        <div className="flex items-center gap-3">
+          <BrandMark className="h-10 w-10" />
+          <div>
+            <div className="text-sm font-extrabold tracking-tight text-slate-900">PKG Portal</div>
+            <div className="text-[11px] font-medium text-slate-400">HR &amp; Absensi</div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowFaceModal(true)}
-            title="Login dengan Wajah (Vermuk)"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition hover:bg-blue-100"
-          >
-            <ScanFace className="h-4 w-4" />
-          </button>
         </div>
 
-        <div className="mt-6 flex items-center gap-2">
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Login</h1>
-          <button
-            type="button"
-            onClick={() => setShowFaceModal(true)}
-            title="Masuk pakai Wajah"
-            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-600 ring-1 ring-blue-200 transition hover:bg-blue-100"
-          >
-            <ScanFace className="h-3.5 w-3.5" />
-            Vermuk
-          </button>
-        </div>
+        <h1 className="mt-6 text-xl font-extrabold tracking-tight text-slate-900">Login</h1>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-3 text-xs">
           <input
