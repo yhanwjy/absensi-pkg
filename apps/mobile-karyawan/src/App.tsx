@@ -1692,15 +1692,16 @@ export default function App() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setShowSwapSheet(false)}
-                className="fixed inset-0 z-50 flex items-end bg-[#0F172A]/55 backdrop-blur-xs"
+                className="absolute inset-0 z-50 flex items-end bg-[#0F172A]/55 backdrop-blur-xs"
               >
                 <motion.form
                   initial={{ y: '100%' }}
                   animate={{ y: 0 }}
                   exit={{ y: '100%' }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 32 }}
                   onClick={(e) => e.stopPropagation()}
                   onSubmit={handleCreateShiftSwap}
-                  className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl"
+                  className="max-h-[85%] w-full space-y-3 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-[#0F172A]">Ajukan Tukar Shift</h3>
@@ -1710,31 +1711,25 @@ export default function App() {
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-bold text-slate-600">Tanggal Tukar Shift</label>
-                    <input
-                      type="date"
-                      required
+                    <MobileDatePicker
                       value={swapForm.swap_date}
-                      onChange={(e) => setSwapForm({ ...swapForm, swap_date: e.target.value })}
-                      className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold outline-none focus:border-[#2563EB]"
+                      onChange={(val) => setSwapForm({ ...swapForm, swap_date: val })}
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-bold text-slate-600">Pilih Lawan Shift</label>
-                    <select
-                      required
+                    <MobileSelect
                       value={swapForm.target_employee_id}
-                      onChange={(e) => setSwapForm({ ...swapForm, target_employee_id: e.target.value })}
-                      className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs font-semibold outline-none focus:border-[#2563EB]"
-                    >
-                      <option value="">-- Pilih Rekan Lawan Shift --</option>
-                      {(bundle?.swapCandidates || [])
+                      onChange={(val) => setSwapForm({ ...swapForm, target_employee_id: val })}
+                      placeholder="Pilih Rekan Lawan Shift"
+                      options={(bundle?.swapCandidates || [])
                         .filter((c) => c.shift_id !== activeEmp?.shift_id)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.nik}) — {c.shift_name} ({c.start_time}–{c.end_time})
-                          </option>
-                        ))}
-                    </select>
+                        .map((c) => ({
+                          value: String(c.id),
+                          label: `${c.name} (${c.nik})`,
+                          sublabel: `${c.shift_name} (${c.start_time}–${c.end_time})`,
+                        }))}
+                    />
                   </div>
                   <textarea
                     required

@@ -46,14 +46,14 @@ export function DigitalIdCardModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/75 p-5 backdrop-blur-sm"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#0F172A]/70 p-4 backdrop-blur-xs"
     >
       <motion.div
         initial={{ scale: 0.92, y: 16 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.92, y: 16 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[330px] overflow-hidden rounded-[28px] bg-gradient-to-b from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white shadow-2xl ring-1 ring-white/15"
+        className="relative w-full max-w-[310px] overflow-hidden rounded-[26px] bg-gradient-to-b from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white shadow-2xl ring-1 ring-white/15"
       >
         <button
           type="button"
