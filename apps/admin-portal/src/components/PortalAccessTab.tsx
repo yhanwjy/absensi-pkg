@@ -11,6 +11,7 @@ interface PortalAccessUser {
   job_level: JobLevel;
   avatar_color: string;
   is_director: boolean;
+  is_super_admin?: boolean;
   can_access_portal: boolean;
   portal_permissions: PortalPermissions;
 }
@@ -123,7 +124,7 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
                 </tr>
               )}
               {rows.map((u) => {
-                const lockedDirector = u.is_director;
+                const lockedDirector = u.is_director && !u.is_super_admin;
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3.5">
@@ -135,7 +136,14 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
                           {getInitials(u.name)}
                         </div>
                         <div>
-                          <div className="font-bold text-slate-900">{u.name}</div>
+                          <div className="font-bold text-slate-900">
+                            {u.name}
+                            {u.is_super_admin && (
+                              <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                Role Karyawan A001
+                              </span>
+                            )}
+                          </div>
                           <div className="font-mono-num text-[11px] text-slate-500">
                             {u.nik} • {u.department} •{' '}
                             <span className="font-semibold text-blue-700">

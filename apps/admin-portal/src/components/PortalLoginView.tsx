@@ -1,13 +1,18 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Lock, ScanFace } from 'lucide-react';
-import { type Employee, setAuthToken } from '@absensi/shared';
+import { ArrowRight, Lock, ScanFace, ShieldCheck, UserCheck } from 'lucide-react';
+import { type Employee, type PortalRoleMode, setAuthToken, setPortalRoleMode } from '@absensi/shared';
 import { BrandMark } from './BrandMark';
 import { FaceLoginModal } from './FaceLoginModal';
 
 interface PortalLoginViewProps {
-  onSuccess: (user: Employee) => void;
+  onSuccess: (user: Employee, roleMode: PortalRoleMode) => void;
   onSwitchToTerminal: () => void;
+}
+
+function hasDualPortalRoles(emp: Employee): boolean {
+  const isSuperAcct = Boolean(emp.is_super_admin || emp.nik === 'A001');
+  return isSuperAcct && Boolean(emp.employee_can_access_portal);
 }
 
 export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginViewProps) {
@@ -16,6 +21,21 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showFaceModal, setShowFaceModal] = useState(false);
+  const [pendingRoleUser, setPendingRoleUser] = useState<Employee | null>(null);
+
+  const completeLogin = (emp: Employee, roleMode: PortalRoleMode) => {
+    setPortalRoleMode(roleMode);
+    localStorage.setItem('pkg_mobile_user', JSON.stringify(emp));
+    onSuccess(emp, roleMode);
+  };
+
+  const handleVerifiedEmployee = (emp: Employee) => {
+    if (hasDualPortalRoles(emp)) {
+      setPendingRoleUser(emp);
+      return;
+    }
+    completeLogin(emp, 'SUPER_USER');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,8 +57,7 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
         return;
       }
       if (data.token) setAuthToken(data.token);
-      localStorage.setItem('pkg_mobile_user', JSON.stringify(data.employee));
-      onSuccess(data.employee as Employee);
+      handleVerifiedEmployee(data.employee as Employee);
     } catch {
       setError('Server tidak terjangkau.');
     } finally {
@@ -65,6 +84,62 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
           </div>
         </div>
 
+        {pendingRoleUser ? (
+          <div className="mt-6 space-y-3">
+            <div>
+              <h1 className="text-lg font-extrabold tracking-tight text-slate-900">Pilih Role Masuk Portal</h1>
+              <p className="mt-1 text-xs text-slate-500">
+                Halo <b>{pendingRoleUser.name}</b> ({pendingRoleUser.nik}), akun Anda memiliki 2 role akses Portal. Pilih role yang ingin digunakan:
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => completeLogin(pendingRoleUser, 'SUPER_USER')}
+              className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-left transition hover:border-amber-400 hover:bg-amber-50"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-extrabold text-slate-900">Super User</div>
+                <div className="text-[11px] text-slate-600">
+                  Akses penuh seluruh Portal, Audit Log, Akses Role &amp; Pengaturan Sistem.
+                </div>
+              </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-amber-700" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => completeLogin(pendingRoleUser, 'EMPLOYEE')}
+              className="flex w-full items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 text-left transition hover:border-blue-400 hover:bg-blue-50"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                <UserCheck className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-extrabold text-slate-900">Karyawan ({pendingRoleUser.role})</div>
+                <div className="text-[11px] text-slate-600">
+                  Masuk sesuai batasan hak akses halaman Portal yang diberikan untuk akun Anda.
+                </div>
+              </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-blue-700" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAuthToken(null);
+                setPendingRoleUser(null);
+              }}
+              className="w-full pt-1 text-center text-[11px] font-semibold text-slate-400 hover:text-slate-600"
+            >
+              ← Kembali ke Login
+            </button>
+          </div>
+        ) : (
+          <>
         <h1 className="mt-6 text-xl font-extrabold tracking-tight text-slate-900">Login</h1>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-3 text-xs">
@@ -134,6 +209,8 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
             Mobile →
           </a>
         </div>
+          </>
+        )}
       </motion.div>
 
       <AnimatePresence>
@@ -142,7 +219,7 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
             requirePortalRole
             onSuccess={(user) => {
               setShowFaceModal(false);
-              onSuccess(user);
+              handleVerifiedEmployee(user);
             }}
             onClose={() => setShowFaceModal(false)}
           />

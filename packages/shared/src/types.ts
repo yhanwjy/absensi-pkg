@@ -28,6 +28,8 @@ export type JobLevel =
   | 'DIREKTUR_OPS'
   | 'DIREKTUR_UTAMA';
 
+export type PortalRoleMode = 'SUPER_USER' | 'EMPLOYEE';
+
 export type PortalPermissionKey =
   | 'attendance'
   | 'overtime'
@@ -139,6 +141,8 @@ export interface Employee {
   supervisor_nik?: string | null;
   can_access_portal?: boolean;
   portal_permissions?: PortalPermissions;
+  employee_can_access_portal?: boolean;
+  employee_portal_permissions?: PortalPermissions;
   is_super_admin?: boolean;
   has_subordinates?: boolean;
   payroll_type?: PayrollType;

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   type Employee,
+  type PortalRoleMode,
   getAuthToken,
+  getPortalRoleMode,
   onApiUnauthorized,
   setAuthToken,
+  setPortalRoleMode,
   useRealtimeEvents,
 } from '@absensi/shared';
 import TerminalPage from './pages/TerminalPage';
@@ -33,6 +36,7 @@ export default function App() {
     return window.location.hash === '#/terminal' ? 'terminal' : 'portal';
   });
 
+  const [activePortalRole, setActivePortalRole] = useState<PortalRoleMode>(() => getPortalRoleMode());
   const [portalUser, setPortalUser] = useState<Employee | null>(() => {
     try {
       const token = getAuthToken();
@@ -70,6 +74,10 @@ export default function App() {
         if (emp && isPortalEligible(emp)) {
           setPortalUser(emp);
           localStorage.setItem('pkg_mobile_user', JSON.stringify(emp));
+          if (!emp.employee_can_access_portal && getPortalRoleMode() === 'EMPLOYEE') {
+            setPortalRoleMode('SUPER_USER');
+            setActivePortalRole('SUPER_USER');
+          }
         } else {
           setPortalUser(null);
         }
@@ -95,8 +103,20 @@ export default function App() {
 
   const handlePortalLogout = () => {
     setAuthToken(null);
+    setPortalRoleMode(null);
     localStorage.removeItem('pkg_mobile_user');
     setPortalUser(null);
+    setActivePortalRole('SUPER_USER');
+  };
+
+  const handleSwitchPortalRole = (nextRole: PortalRoleMode) => {
+    setPortalRoleMode(nextRole);
+    setActivePortalRole(nextRole);
+    void fetch('/api/auth/switch-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: nextRole }),
+    }).catch(() => {});
   };
 
   if (mode === 'terminal') {
@@ -120,7 +140,10 @@ export default function App() {
   if (!portalUser) {
     return (
       <PortalLoginView
-        onSuccess={(u) => setPortalUser(u)}
+        onSuccess={(u, roleMode) => {
+          setActivePortalRole(roleMode);
+          setPortalUser(u);
+        }}
         onSwitchToTerminal={() => setMode('terminal')}
       />
     );
@@ -132,6 +155,8 @@ export default function App() {
       onSwitchToTerminal={() => setMode('terminal')}
       initialTab={initialPortalTab}
       currentUser={portalUser}
+      activePortalRole={activePortalRole}
+      onSwitchPortalRole={handleSwitchPortalRole}
       onLogout={handlePortalLogout}
     />
   );

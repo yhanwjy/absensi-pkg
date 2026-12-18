@@ -5,6 +5,30 @@ const STORE_KV = 'kv_cache';
 const STORE_OUTBOX = 'offline_outbox';
 const AUTH_TOKEN_KEY = 'pkg_auth_token';
 const KIOSK_KEY_STORAGE = 'pkg_kiosk_key';
+const PORTAL_ROLE_KEY = 'pkg_portal_role_mode';
+
+export function getPortalRoleMode(): 'SUPER_USER' | 'EMPLOYEE' {
+  try {
+    const val = typeof localStorage !== 'undefined' ? localStorage.getItem(PORTAL_ROLE_KEY) : null;
+    return val === 'EMPLOYEE' ? 'EMPLOYEE' : 'SUPER_USER';
+  } catch {
+    return 'SUPER_USER';
+  }
+}
+
+export function setPortalRoleMode(mode: 'SUPER_USER' | 'EMPLOYEE' | null) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (mode) {
+        localStorage.setItem(PORTAL_ROLE_KEY, mode);
+      } else {
+        localStorage.removeItem(PORTAL_ROLE_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const authListeners = new Set<() => void>();
 
@@ -74,12 +98,16 @@ export function installApiAuthInterceptor() {
 
     const token = getAuthToken();
     const kioskKey = getKioskKey();
+    const portalRole = getPortalRoleMode();
     const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`);
     }
     if (kioskKey && !headers.has('X-Kiosk-Key')) {
       headers.set('X-Kiosk-Key', kioskKey);
+    }
+    if (portalRole && !headers.has('X-Portal-Role')) {
+      headers.set('X-Portal-Role', portalRole);
     }
 
     const res = await origFetch(input, { ...init, headers });
@@ -223,6 +251,10 @@ export async function revalidateKey<T>(key: string, url: string): Promise<T | nu
       const kioskKey = getKioskKey();
       if (kioskKey) {
         headers['X-Kiosk-Key'] = kioskKey;
+      }
+      const portalRole = getPortalRoleMode();
+      if (portalRole) {
+        headers['X-Portal-Role'] = portalRole;
       }
 
       const res = await fetch(url, { headers, cache: 'no-cache' });

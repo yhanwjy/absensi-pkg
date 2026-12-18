@@ -429,10 +429,11 @@ export function createApiRouter() {
   function serializeEmployeeSelf(emp) {
     const isSuper = isSuperAdminUser(emp);
     const isDir = isDirectorUser(emp);
+    const empPerms = parsePortalPermissions(emp.portal_permissions);
     const perms =
       isSuper || isDir
         ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
-        : parsePortalPermissions(emp.portal_permissions);
+        : empPerms;
     return {
       ...emp,
       ...hydrateShiftFields(emp),
@@ -442,6 +443,8 @@ export function createApiRouter() {
       attendance_mode: emp.attendance_mode || 'TERMINAL_FACE',
       can_access_portal: Boolean(emp.can_access_portal || isSuper || isDir),
       portal_permissions: perms,
+      employee_can_access_portal: Boolean(emp.can_access_portal),
+      employee_portal_permissions: empPerms,
       is_super_admin: isSuper,
       has_subordinates: countSubordinates(emp.id) > 0 || (JOB_RANK[emp.job_level || 'KARYAWAN'] || 1) >= JOB_RANK.PIMPINAN_DEPT,
       is_terminal_admin: Boolean(emp.is_terminal_admin),
@@ -959,6 +962,27 @@ export function createApiRouter() {
     audit(req, 'CHANGE_PIN', 'employee', req.authUser.id, `Karyawan ${req.authUser.nik} mengubah PIN pribadi`);
     hotCache.invalidateTags(['employees', 'bundle']);
     res.json({ ok: true, message: 'PIN pribadi berhasil diperbarui.' });
+  });
+
+  router.post('/auth/switch-role', requireAuth, (req, res) => {
+    const role = String(req.body?.role || '').toUpperCase();
+    if (!['SUPER_USER', 'EMPLOYEE'].includes(role)) {
+      return res.status(400).json({ error: 'Role tidak valid.' });
+    }
+    if (!req.authUser.is_super_admin_account) {
+      return res.status(403).json({ error: 'Akun ini tidak memiliki dual-role Portal.' });
+    }
+    if (role === 'EMPLOYEE' && !req.authUser.employee_can_access_portal) {
+      return res.status(400).json({ error: 'Role Karyawan belum diberi izin akses Portal.' });
+    }
+    audit(
+      req,
+      'SWITCH_PORTAL_ROLE',
+      'auth',
+      req.authUser.nik,
+      `${req.authUser.nik} (${req.authUser.name}) berpindah role Portal ke ${role === 'SUPER_USER' ? 'Super User' : 'Karyawan'}`
+    );
+    res.json({ ok: true, role });
   });
 
   function findActiveEmployee(employee_id, nik) {
@@ -2563,9 +2587,10 @@ export function createApiRouter() {
         role: e.role,
         job_level: e.job_level || 'KARYAWAN',
         avatar_color: e.avatar_color,
-        is_director: isDirectorUser(e),
-        can_access_portal: Boolean(e.can_access_portal || isDirectorUser(e) || (viewerIsSuper && isSuperAdminUser(e))),
-        portal_permissions: isDirectorUser(e) || (viewerIsSuper && isSuperAdminUser(e))
+        is_director: isDirectorUser(e) && !isSuperAdminUser(e),
+        is_super_admin: isSuperAdminUser(e),
+        can_access_portal: Boolean(e.can_access_portal || (isDirectorUser(e) && !isSuperAdminUser(e))),
+        portal_permissions: isDirectorUser(e) && !isSuperAdminUser(e)
           ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
           : parsePortalPermissions(e.portal_permissions),
       }));
@@ -2583,7 +2608,7 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'Centang Admin Terminal pada Data Karyawan terlebih dahulu sebelum memberi akses Portal.' });
     }
     const { can_access_portal, portal_permissions } = req.body || {};
-    const nextAccess = isSuperAdminUser(target) || isDirectorUser(target)
+    const nextAccess = isDirectorUser(target) && !isSuperAdminUser(target)
       ? 1
       : can_access_portal !== undefined
         ? (can_access_portal ? 1 : 0)

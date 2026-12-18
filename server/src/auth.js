@@ -94,6 +94,11 @@ export const ALL_PORTAL_PERMS = [
 ];
 
 export function isSuperAdminUser(user) {
+  if (!user || user.acting_as_employee) return false;
+  return String(user.nik || '').trim().toUpperCase() === 'A001';
+}
+
+export function isSuperAdminAccount(user) {
   return Boolean(user && String(user.nik || '').trim().toUpperCase() === 'A001');
 }
 
@@ -197,6 +202,14 @@ export function extractKioskKey(req) {
   return null;
 }
 
+export function extractPortalRole(req) {
+  const hdr = req.headers?.['x-portal-role'];
+  if (typeof hdr === 'string' && hdr.trim().toUpperCase() === 'EMPLOYEE') {
+    return 'EMPLOYEE';
+  }
+  return 'SUPER_USER';
+}
+
 export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
   const loadActiveUser = (req) => {
     if (req._authResolved) return req.authUser || null;
@@ -212,17 +225,26 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
       )
       .get(Number(parsed.id));
     if (!emp) return null;
-    const isSuper = isSuperAdminUser(emp);
+    const isSuperAcct = isSuperAdminAccount(emp);
     const parsedPerms = parsePortalPermissions(emp.portal_permissions);
+    const empCanPortal = Boolean(emp.can_access_portal);
+    const requestedRole = extractPortalRole(req);
+    const actingAsEmployee = isSuperAcct && requestedRole === 'EMPLOYEE' && empCanPortal;
+    const effectiveSuper = isSuperAcct && !actingAsEmployee;
     req.authUser = {
       ...emp,
-      system_role: isSuper ? 'SUPER_ADMIN' : (emp.system_role || 'USER'),
+      system_role: effectiveSuper ? 'SUPER_ADMIN' : (emp.system_role || 'USER'),
       job_level: emp.job_level || 'KARYAWAN',
-      can_access_portal: Boolean(emp.can_access_portal || isSuper || isDirectorUser(emp)),
-      portal_permissions: isSuper || isDirectorUser(emp)
+      can_access_portal: Boolean(empCanPortal || effectiveSuper || isDirectorUser(emp)),
+      portal_permissions: effectiveSuper || isDirectorUser(emp)
         ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
         : parsedPerms,
-      is_super_admin: isSuper,
+      employee_can_access_portal: empCanPortal,
+      employee_portal_permissions: parsedPerms,
+      is_super_admin: effectiveSuper,
+      is_super_admin_account: isSuperAcct,
+      acting_as_employee: actingAsEmployee,
+      active_portal_role: actingAsEmployee ? 'EMPLOYEE' : 'SUPER_USER',
       is_terminal_admin: Boolean(emp.is_terminal_admin),
     };
     return req.authUser;
