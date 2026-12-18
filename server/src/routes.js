@@ -2542,14 +2542,14 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  // --- Portal Access & Permissions (Hanya Direktur & Super User A001) ---
+  // --- Portal Access & Permissions (Hanya Direktur & Super User A001; khusus karyawan berstatus Admin Terminal) ---
   router.get('/portal-access', requireDirectorOrSuperAdmin, (req, res) => {
     const viewerIsSuper = isSuperAdminUser(req.authUser);
     const rows = db
       .prepare(`
-        SELECT id, nik, name, department, role, job_level, system_role, can_access_portal, portal_permissions, avatar_color, status
+        SELECT id, nik, name, department, role, job_level, system_role, is_terminal_admin, can_access_portal, portal_permissions, avatar_color, status
         FROM employees
-        WHERE status = 'active'
+        WHERE status = 'active' AND is_terminal_admin = 1
         ORDER BY id ASC
       `)
       .all();
@@ -2579,6 +2579,9 @@ export function createApiRouter() {
     if (isSuperAdminUser(target) && !isSuperAdminUser(req.authUser)) {
       return res.status(403).json({ error: 'Tidak dapat mengubah hak akses karyawan ini.' });
     }
+    if (!target.is_terminal_admin && !isSuperAdminUser(target)) {
+      return res.status(400).json({ error: 'Centang Admin Terminal pada Data Karyawan terlebih dahulu sebelum memberi akses Portal.' });
+    }
     const { can_access_portal, portal_permissions } = req.body || {};
     const nextAccess = isSuperAdminUser(target) || isDirectorUser(target)
       ? 1
@@ -2593,6 +2596,15 @@ export function createApiRouter() {
     db.prepare('UPDATE employees SET can_access_portal = ?, portal_permissions = ? WHERE id = ?')
       .run(nextAccess, JSON.stringify(nextPerms), empId);
 
+    audit(
+      req,
+      'UPDATE_PORTAL_ACCESS',
+      'employee',
+      empId,
+      `Mengatur hak akses Portal ${target.nik} (${target.name}): akses=${nextAccess ? 'ON' : 'OFF'}`,
+      { can_access_portal: Boolean(target.can_access_portal) },
+      { can_access_portal: Boolean(nextAccess), portal_permissions: nextPerms }
+    );
     hotCache.invalidateTags(['employees', 'bundle']);
     broadcastEvent('employee_updated', { action: 'PORTAL_ACCESS', id: empId });
     res.json({ ok: true });
@@ -2779,11 +2791,21 @@ export function createApiRouter() {
           : null
         : emp.email;
 
+    const nextIsTerminalAdmin = isSuperAdminUser(emp)
+      ? 1
+      : is_terminal_admin !== undefined
+        ? (is_terminal_admin ? 1 : 0)
+        : emp.is_terminal_admin;
+    const nextCanAccessPortal =
+      !nextIsTerminalAdmin && !isSuperAdminUser(emp) && !isDirectorUser({ job_level: nextJobLevel })
+        ? 0
+        : emp.can_access_portal;
+
     try {
       db.prepare(`
         UPDATE employees
         SET name = ?, email = ?, department = ?, department_id = ?, role = ?, pin = ?, shift_id = ?, status = ?,
-            phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, job_level = ?, supervisor_id = ?,
+            phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, can_access_portal = ?, job_level = ?, supervisor_id = ?,
             payroll_type = ?, attendance_mode = ?, location_id = ?
         WHERE id = ?
       `).run(
@@ -2798,7 +2820,8 @@ export function createApiRouter() {
         phone ?? emp.phone,
         gender ? (gender === 'P' ? 'P' : 'L') : emp.gender,
         leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
-        is_terminal_admin !== undefined ? (is_terminal_admin ? 1 : 0) : emp.is_terminal_admin,
+        nextIsTerminalAdmin,
+        nextCanAccessPortal,
         nextJobLevel,
         nextSupervisor === id ? null : nextSupervisor,
         nextPayroll,

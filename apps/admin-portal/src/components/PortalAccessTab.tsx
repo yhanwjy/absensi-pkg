@@ -89,7 +89,7 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
           <div>
             <h3 className="text-sm font-bold text-slate-900">Hak Akses &amp; Batasan Portal</h3>
             <p className="text-xs text-slate-500">
-              Hanya Direktur &amp; Super User yang dapat melihat dan mengatur siapa yang bisa membuka Portal serta fitur apa saja yang diizinkan.
+              Menampilkan khusus karyawan yang sudah dicentang <b>Admin Terminal</b> pada menu <b>Karyawan &amp; Wajah</b>.
               Akses data gaji tetap otomatis dikunci hanya untuk jabatan di bawah level akun tersebut.
             </p>
           </div>
@@ -115,6 +115,13 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
+              {rows.length === 0 && !loading && (
+                <tr>
+                  <td colSpan={3} className="px-5 py-8 text-center text-xs text-slate-500">
+                    Belum ada karyawan dengan checklist <b>Admin Terminal</b>. Aktifkan di menu <b>Karyawan &amp; Wajah</b> terlebih dahulu.
+                  </td>
+                </tr>
+              )}
               {rows.map((u) => {
                 const lockedDirector = u.is_director;
                 return (
