@@ -1131,7 +1131,7 @@ export function createApiRouter() {
         const emp = db
           .prepare(`
             SELECT e.id, e.nik, e.name, e.email, e.department, e.role, e.shift_id, e.avatar_color,
-                   e.phone, e.leave_quota, e.is_terminal_admin, e.system_role, e.attendance_mode, e.location_id,
+                   e.phone, e.leave_quota, e.is_terminal_admin, e.system_role, COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
                    e.face_photo, e.face_enrolled_at, e.status,
                    CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
                    s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,
@@ -1535,17 +1535,32 @@ export function createApiRouter() {
     const monthLast = `${targetMonth}-${String(lastDayNum).padStart(2, '0')}`;
     const effectiveEnd = targetMonth === today.slice(0, 7) && today < monthLast ? today : monthLast;
     const deptFilter = req.query.department && req.query.department !== 'ALL' ? String(req.query.department) : null;
+    const payrollFilter =
+      req.query.payroll_type && ['BULANAN', 'HARIAN', 'BORONGAN'].includes(String(req.query.payroll_type))
+        ? String(req.query.payroll_type)
+        : null;
+
+    const whereConds = ["e.status = 'active'"];
+    const empParams = [];
+    if (deptFilter) {
+      whereConds.push('e.department = ?');
+      empParams.push(deptFilter);
+    }
+    if (payrollFilter) {
+      whereConds.push("COALESCE(e.payroll_type, 'BULANAN') = ?");
+      empParams.push(payrollFilter);
+    }
 
     const emps = db
       .prepare(`
-        SELECT e.id, e.nik, e.name, e.department, e.role,
+        SELECT e.id, e.nik, e.name, e.department, e.role, COALESCE(e.payroll_type, 'BULANAN') as payroll_type,
                s.name as shift_name, s.work_days, s.work_days_mask, s.holiday_work
         FROM employees e
         JOIN shifts s ON s.id = e.shift_id
-        WHERE e.status = 'active' ${deptFilter ? 'AND e.department = ?' : ''}
+        WHERE ${whereConds.join(' AND ')}
         ORDER BY e.nik ASC
       `)
-      .all(...(deptFilter ? [deptFilter] : []));
+      .all(...empParams);
 
     const attRows = db
       .prepare(`
@@ -1629,6 +1644,7 @@ export function createApiRouter() {
         name: emp.name,
         department: emp.department,
         role: emp.role,
+        payroll_type: emp.payroll_type || 'BULANAN',
         shift_name: emp.shift_name,
         present_days: presentDays,
         on_time_days: onTimeDays,
@@ -1648,6 +1664,7 @@ export function createApiRouter() {
         'Nama',
         'Departemen',
         'Jabatan',
+        'Jenis Penggajian',
         'Shift',
         'Hadir (hari)',
         'Tepat Waktu (hari)',
@@ -1668,6 +1685,7 @@ export function createApiRouter() {
             r.name,
             r.department,
             r.role,
+            r.payroll_type || 'BULANAN',
             r.shift_name,
             r.present_days,
             r.on_time_days,
@@ -1851,7 +1869,7 @@ export function createApiRouter() {
       return db
         .prepare(`
           SELECT e.id, e.nik, e.name, e.email, e.department, e.role, e.pin, e.shift_id,
-                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.system_role, e.attendance_mode, e.location_id,
+                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.system_role, COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
                  e.face_photo, e.face_enrolled_at, e.status,
                  CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
                  s.name as shift_name, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
@@ -1867,6 +1885,7 @@ export function createApiRouter() {
           ...e,
           ...hydrateShiftFields(e),
           system_role: e.system_role || 'USER',
+          payroll_type: e.payroll_type || 'BULANAN',
           attendance_mode: e.attendance_mode || 'TERMINAL_FACE',
           is_terminal_admin: Boolean(e.is_terminal_admin),
           face_enrolled: Boolean(e.face_enrolled),
@@ -1889,6 +1908,7 @@ export function createApiRouter() {
       leave_quota = 12,
       is_terminal_admin = false,
       system_role = 'USER',
+      payroll_type = 'BULANAN',
       attendance_mode = 'TERMINAL_FACE',
       location_id = 1,
     } = req.body || {};
@@ -1910,11 +1930,14 @@ export function createApiRouter() {
     const cleanMode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
       ? attendance_mode
       : 'TERMINAL_FACE';
+    const cleanPayroll = ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)
+      ? payroll_type
+      : 'BULANAN';
     try {
       const info = db
         .prepare(`
-          INSERT INTO employees (nik, name, email, department, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, system_role, attendance_mode, location_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO employees (nik, name, email, department, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, system_role, payroll_type, attendance_mode, location_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           nik.trim().toUpperCase(),
@@ -1930,6 +1953,7 @@ export function createApiRouter() {
           Number(leave_quota),
           is_terminal_admin ? 1 : 0,
           finalSysRole,
+          cleanPayroll,
           cleanMode,
           location_id ? Number(location_id) : 1
         );
@@ -1970,6 +1994,7 @@ export function createApiRouter() {
       leave_quota,
       is_terminal_admin,
       system_role,
+      payroll_type,
       attendance_mode,
       location_id,
     } = req.body || {};
@@ -1995,6 +2020,10 @@ export function createApiRouter() {
       attendance_mode && ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
         ? attendance_mode
         : emp.attendance_mode || 'TERMINAL_FACE';
+    const nextPayroll =
+      payroll_type && ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)
+        ? payroll_type
+        : emp.payroll_type || 'BULANAN';
     const nextEmail =
       email !== undefined
         ? String(email || '').trim()
@@ -2004,7 +2033,7 @@ export function createApiRouter() {
 
     try {
       db.prepare(`
-        UPDATE employees SET name = ?, email = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, system_role = ?, attendance_mode = ?, location_id = ?
+        UPDATE employees SET name = ?, email = ?, department = ?, role = ?, pin = ?, shift_id = ?, status = ?, phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, system_role = ?, payroll_type = ?, attendance_mode = ?, location_id = ?
         WHERE id = ?
       `).run(
         name ?? emp.name,
@@ -2019,6 +2048,7 @@ export function createApiRouter() {
         leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
         is_terminal_admin !== undefined ? (is_terminal_admin ? 1 : 0) : emp.is_terminal_admin,
         nextSysRole,
+        nextPayroll,
         nextMode,
         location_id !== undefined ? Number(location_id) : (emp.location_id ?? 1),
         id

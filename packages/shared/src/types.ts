@@ -21,6 +21,8 @@ export interface ShiftRule {
 
 export type SystemRole = 'SUPER_ADMIN' | 'HR_ADMIN' | 'ATASAN' | 'USER';
 
+export type PayrollType = 'BULANAN' | 'HARIAN' | 'BORONGAN';
+
 export interface Employee {
   id: number;
   nik: string;
@@ -53,6 +55,7 @@ export interface Employee {
   leave_quota?: number;
   is_terminal_admin?: boolean;
   system_role?: SystemRole;
+  payroll_type?: PayrollType;
   face_enrolled?: boolean;
   face_photo?: string | null;
   face_enrolled_at?: string | null;
@@ -258,6 +261,7 @@ export interface MonthlySummaryRow {
   name: string;
   department: string;
   role: string;
+  payroll_type?: PayrollType;
   shift_name: string;
   present_days: number;
   on_time_days: number;

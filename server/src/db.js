@@ -73,6 +73,7 @@ export function initDatabase() {
       leave_quota INTEGER NOT NULL DEFAULT 12,
       is_terminal_admin INTEGER NOT NULL DEFAULT 0,
       system_role TEXT NOT NULL DEFAULT 'USER',
+      payroll_type TEXT NOT NULL DEFAULT 'BULANAN',
       face_descriptor TEXT DEFAULT NULL,
       face_photo TEXT DEFAULT NULL,
       face_enrolled_at TEXT DEFAULT NULL,
@@ -169,6 +170,7 @@ function ensureMigrations() {
   }
   if (!empCols.includes('location_id')) db.exec(`ALTER TABLE employees ADD COLUMN location_id INTEGER DEFAULT 1`);
   if (!empCols.includes('system_role')) db.exec(`ALTER TABLE employees ADD COLUMN system_role TEXT NOT NULL DEFAULT 'USER'`);
+  if (!empCols.includes('payroll_type')) db.exec(`ALTER TABLE employees ADD COLUMN payroll_type TEXT NOT NULL DEFAULT 'BULANAN'`);
 
   // Allow NULL email on existing databases where email was created NOT NULL UNIQUE
   const empInfo = db.prepare(`PRAGMA table_info(employees)`).all();

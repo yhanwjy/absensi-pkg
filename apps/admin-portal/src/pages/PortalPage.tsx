@@ -44,6 +44,7 @@ import {
   type HolidayItem,
   type LeaveRequest,
   type OvertimeLog,
+  type PayrollType,
   type Shift,
   type ShiftRule,
   type SystemRole,
@@ -110,6 +111,7 @@ export default function PortalPage({
   const [reqFilter, setReqFilter] = useState<'ALL' | 'pending' | 'approved' | 'rejected'>('ALL');
   const [otFilter, setOtFilter] = useState<'ALL' | 'pending' | 'approved' | 'rejected'>('ALL');
   const [empSearch, setEmpSearch] = useState('');
+  const [empPayrollFilter, setEmpPayrollFilter] = useState<'ALL' | PayrollType>('ALL');
 
   // Modals
   const [editingAtt, setEditingAtt] = useState<AttendanceRecord | null>(null);
@@ -142,6 +144,7 @@ export default function PortalPage({
     attendance_mode: 'TERMINAL_FACE' as AttendanceMode,
     location_id: 1,
     system_role: 'USER' as SystemRole,
+    payroll_type: 'BULANAN' as PayrollType,
     phone: '',
     leave_quota: 12,
   });
@@ -572,6 +575,7 @@ export default function PortalPage({
       attendance_mode: 'TERMINAL_FACE',
       location_id: 1,
       system_role: 'USER',
+      payroll_type: 'BULANAN',
       phone: '',
       leave_quota: 12,
     });
@@ -597,6 +601,7 @@ export default function PortalPage({
         attendance_mode: editingEmp.attendance_mode || 'TERMINAL_FACE',
         location_id: editingEmp.location_id ?? 1,
         system_role: isSuperAdmin ? (editingEmp.system_role || 'USER') : undefined,
+        payroll_type: editingEmp.payroll_type || 'BULANAN',
         phone: editingEmp.phone,
         leave_quota: editingEmp.leave_quota,
         status: editingEmp.status,
@@ -637,7 +642,7 @@ export default function PortalPage({
 
   const handlePatchEmployeeAccess = async (
     emp: Employee,
-    patch: { attendance_mode?: AttendanceMode; location_id?: number; system_role?: SystemRole }
+    patch: { attendance_mode?: AttendanceMode; location_id?: number; system_role?: SystemRole; payroll_type?: PayrollType }
   ) => {
     setOptimisticData<Employee[]>('emp:all', (prev = []) =>
       prev.map((item) => (item.id === emp.id ? { ...item, ...patch } : item))
@@ -2364,13 +2369,26 @@ export default function PortalPage({
                 className="rounded-3xl border border-[#E2E8F0] bg-white"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] p-5">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A29E]" />
-                    <input
-                      value={empSearch}
-                      onChange={(e) => setEmpSearch(e.target.value)}
-                      placeholder="Cari nama, NIK, atau departemen..."
-                      className="w-64 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-8 pr-3 text-xs text-[#1C1917] outline-none focus:border-[#0F172A]"
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A29E]" />
+                      <input
+                        value={empSearch}
+                        onChange={(e) => setEmpSearch(e.target.value)}
+                        placeholder="Cari nama, NIK, atau departemen..."
+                        className="w-64 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-8 pr-3 text-xs text-[#1C1917] outline-none focus:border-[#0F172A]"
+                      />
+                    </div>
+                    <CustomSelect
+                      value={empPayrollFilter}
+                      onChange={(val) => setEmpPayrollFilter(val as 'ALL' | PayrollType)}
+                      className="w-40"
+                      options={[
+                        { value: 'ALL', label: 'Semua Penggajian' },
+                        { value: 'BULANAN', label: 'Bulanan' },
+                        { value: 'HARIAN', label: 'Harian' },
+                        { value: 'BORONGAN', label: 'Borongan' },
+                      ]}
                     />
                   </div>
 
@@ -2389,6 +2407,7 @@ export default function PortalPage({
                       <tr>
                         <th className="px-4 py-3 font-semibold">Karyawan</th>
                         <th className="px-3 py-3 font-semibold">Departemen &amp; Jabatan</th>
+                        <th className="px-3 py-3 font-semibold">Penggajian</th>
                         <th className="px-3 py-3 font-semibold">Shift &amp; Cuti</th>
                         <th className="px-3 py-3 font-semibold">Metode Absen</th>
                         <th className="px-3 py-3 font-semibold">Role Akses</th>
@@ -2400,6 +2419,9 @@ export default function PortalPage({
                     <tbody className="divide-y divide-[#E2E8F0]">
                       {employees
                         .filter((emp) => {
+                          if (empPayrollFilter !== 'ALL' && (emp.payroll_type || 'BULANAN') !== empPayrollFilter) {
+                            return false;
+                          }
                           const q = empSearch.trim().toLowerCase();
                           if (!q) return true;
                           return (
@@ -2458,6 +2480,31 @@ export default function PortalPage({
                             <td className="px-3 py-3">
                               <div className="font-semibold text-[#1C1917]">{emp.role}</div>
                               <div className="text-[11px] text-[#78716C]">{emp.department}</div>
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <CustomSelect
+                                value={emp.payroll_type || 'BULANAN'}
+                                disabled={!canModifyEmp}
+                                onChange={(val) =>
+                                  void handlePatchEmployeeAccess(emp, {
+                                    payroll_type: val as PayrollType,
+                                  })
+                                }
+                                className="w-[104px]"
+                                buttonClassName={
+                                  emp.payroll_type === 'HARIAN'
+                                    ? '!border-amber-200 !bg-amber-50 !text-amber-800 !py-1 !text-[11px]'
+                                    : emp.payroll_type === 'BORONGAN'
+                                      ? '!border-purple-200 !bg-purple-50 !text-purple-800 !py-1 !text-[11px]'
+                                      : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
+                                }
+                                options={[
+                                  { value: 'BULANAN', label: 'Bulanan' },
+                                  { value: 'HARIAN', label: 'Harian' },
+                                  { value: 'BORONGAN', label: 'Borongan' },
+                                ]}
+                              />
                             </td>
 
                             <td className="px-3 py-3">
@@ -3505,26 +3552,41 @@ export default function PortalPage({
                   />
                 </div>
               </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
-                <CustomSelect
-                  value={newEmp.system_role}
-                  onChange={(val) => setNewEmp({ ...newEmp, system_role: val as SystemRole })}
-                  className="mt-1 w-full"
-                  options={
-                    isSuperAdmin
-                      ? [
-                          { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                          { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
-                          { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
-                          { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
-                        ]
-                      : [
-                          { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
-                          { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
-                        ]
-                  }
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
+                  <CustomSelect
+                    value={newEmp.payroll_type}
+                    onChange={(val) => setNewEmp({ ...newEmp, payroll_type: val as PayrollType })}
+                    className="mt-1 w-full"
+                    options={[
+                      { value: 'BULANAN', label: 'Bulanan' },
+                      { value: 'HARIAN', label: 'Harian' },
+                      { value: 'BORONGAN', label: 'Borongan' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500">Role Akses Sistem</label>
+                  <CustomSelect
+                    value={newEmp.system_role}
+                    onChange={(val) => setNewEmp({ ...newEmp, system_role: val as SystemRole })}
+                    className="mt-1 w-full"
+                    options={
+                      isSuperAdmin
+                        ? [
+                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
+                            { value: 'HR_ADMIN', label: 'Admin HR (Portal HR & Mobile)' },
+                            { value: 'SUPER_ADMIN', label: 'Super Admin (Akses Penuh)' },
+                          ]
+                        : [
+                            { value: 'USER', label: 'Karyawan (Mobile & Absen)' },
+                            { value: 'ATASAN', label: 'Atasan (Input Lembur Tim)' },
+                          ]
+                    }
+                  />
+                </div>
               </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button
@@ -3672,6 +3734,21 @@ export default function PortalPage({
                     }))}
                   />
                 </div>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
+                <CustomSelect
+                  value={editingEmp.payroll_type || 'BULANAN'}
+                  onChange={(val) =>
+                    setEditingEmp({ ...editingEmp, payroll_type: val as PayrollType })
+                  }
+                  className="mt-1 w-full"
+                  options={[
+                    { value: 'BULANAN', label: 'Bulanan' },
+                    { value: 'HARIAN', label: 'Harian' },
+                    { value: 'BORONGAN', label: 'Borongan' },
+                  ]}
+                />
               </div>
               {((isSuperAdmin && editingEmp.nik !== 'A001') ||
                 (!isSuperAdmin && (editingEmp.system_role === 'USER' || editingEmp.system_role === 'ATASAN' || !editingEmp.system_role))) && (

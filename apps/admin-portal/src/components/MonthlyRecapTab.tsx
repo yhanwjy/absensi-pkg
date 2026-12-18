@@ -12,6 +12,7 @@ interface MonthlyRecapTabProps {
 export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [department, setDepartment] = useState('ALL');
+  const [payrollType, setPayrollType] = useState('ALL');
   const [rows, setRows] = useState<MonthlySummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -20,6 +21,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
     try {
       const p = new URLSearchParams({ month });
       if (department !== 'ALL') p.set('department', department);
+      if (payrollType !== 'ALL') p.set('payroll_type', payrollType);
       const res = await fetch(`/api/attendance/monthly-summary?${p.toString()}`);
       if (!res.ok) return;
       const data = await res.json();
@@ -27,7 +29,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
     } finally {
       setLoading(false);
     }
-  }, [month, department]);
+  }, [month, department, payrollType]);
 
   useEffect(() => {
     void loadSummary();
@@ -51,6 +53,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
     try {
       const p = new URLSearchParams({ month, export: 'csv' });
       if (department !== 'ALL') p.set('department', department);
+      if (payrollType !== 'ALL') p.set('payroll_type', payrollType);
       const res = await fetch(`/api/attendance/monthly-summary?${p.toString()}`);
       if (!res.ok) {
         onToast('Gagal mengunduh CSV rekap bulanan');
@@ -83,6 +86,17 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
             options={[
               { value: 'ALL', label: 'Semua Departemen' },
               ...departments.map((d) => ({ value: d, label: d })),
+            ]}
+          />
+          <CustomSelect
+            value={payrollType}
+            onChange={setPayrollType}
+            className="w-40"
+            options={[
+              { value: 'ALL', label: 'Semua Penggajian' },
+              { value: 'BULANAN', label: 'Bulanan' },
+              { value: 'HARIAN', label: 'Harian' },
+              { value: 'BORONGAN', label: 'Borongan' },
             ]}
           />
           <button
@@ -135,6 +149,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="px-5 py-3.5">Karyawan</th>
+                <th className="px-4 py-3.5">Penggajian</th>
                 <th className="px-5 py-3.5">Shift</th>
                 <th className="px-4 py-3.5 text-center">Hadir</th>
                 <th className="px-4 py-3.5 text-center">Tepat Waktu</th>
@@ -148,14 +163,14 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
             <tbody className="divide-y divide-slate-100">
               {loading && rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
                     <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-blue-600" />
                     Memuat rekap...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
                     Belum ada data karyawan aktif.
                   </td>
                 </tr>
@@ -167,6 +182,23 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
                       <div className="font-mono-num text-[11px] text-slate-500">
                         {r.nik} • {r.department}
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          r.payroll_type === 'HARIAN'
+                            ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                            : r.payroll_type === 'BORONGAN'
+                              ? 'bg-purple-50 text-purple-800 ring-1 ring-purple-200'
+                              : 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
+                        }`}
+                      >
+                        {r.payroll_type === 'HARIAN'
+                          ? 'Harian'
+                          : r.payroll_type === 'BORONGAN'
+                            ? 'Borongan'
+                            : 'Bulanan'}
+                      </span>
                     </td>
                     <td className="px-5 py-3.5 font-medium text-slate-600">{r.shift_name}</td>
                     <td className="font-mono-num px-4 py-3.5 text-center font-bold text-slate-900">

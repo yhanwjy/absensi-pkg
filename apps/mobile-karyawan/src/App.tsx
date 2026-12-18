@@ -835,6 +835,16 @@ export default function App() {
                         </span>
                       </div>
                       <div className="flex justify-between">
+                        <span className="text-white/60">Jenis Penggajian</span>
+                        <span className="font-semibold">
+                          {employee.payroll_type === 'HARIAN'
+                            ? 'Harian'
+                            : employee.payroll_type === 'BORONGAN'
+                              ? 'Borongan'
+                              : 'Bulanan'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
                         <span className="text-white/60">Hari Kerja</span>
                         <span className="font-semibold">
                           {(employee.work_days_mask || '')
