@@ -510,6 +510,7 @@ export default function PortalPage({
 
   const [kioskKeyVal, setKioskKeyVal] = useState<string>('');
   const [importingEmp, setImportingEmp] = useState(false);
+  const [showSwitchRoleModal, setShowSwitchRoleModal] = useState(false);
 
   useEffect(() => {
     void fetch('/api/kiosk/key')
@@ -1587,41 +1588,17 @@ export default function PortalPage({
           </a>
 
           {hasDualRoles && (
-            <div className="rounded-xl border border-slate-200 bg-white p-2">
-              <div className="mb-1.5 flex items-center justify-between px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Role Aktif Portal</span>
-                <span className={isSuperAdmin ? 'text-amber-600' : 'text-blue-600'}>
-                  {isSuperAdmin ? 'Super User' : 'Karyawan'}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSwitchPortalRole('SUPER_USER');
-                    showToast('Beralih ke role Super User (Akses Penuh)');
-                  }}
-                  className={`rounded-md py-1.5 text-[11px] font-bold transition ${
-                    isSuperAdmin ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Super User
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSwitchPortalRole('EMPLOYEE');
-                    setTab('overview');
-                    showToast('Beralih ke role Karyawan (Sesuai Hak Akses Portal)');
-                  }}
-                  className={`rounded-md py-1.5 text-[11px] font-bold transition ${
-                    !isSuperAdmin ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Karyawan
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowSwitchRoleModal(true)}
+              className="flex w-full items-center justify-between rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-bold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+            >
+              <span className="flex items-center gap-2">
+                <ArrowLeftRight className="h-4 w-4 text-[#2563EB]" />
+                Switch User
+              </span>
+              <span className="text-[10px] font-semibold text-[#78716C]">⇄</span>
+            </button>
           )}
 
           <div className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2 ring-1 ring-[#E2E8F0]">
@@ -4831,6 +4808,106 @@ export default function PortalPage({
                 </button>
               </div>
             </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Switch User (Dual-Role Portal) */}
+      <AnimatePresence>
+        {showSwitchRoleModal && hasDualRoles && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowSwitchRoleModal(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-xs"
+          >
+            <motion.div
+              initial={{ scale: 0.94, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.94, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm space-y-3.5 rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-extrabold text-[#0F172A]">Switch User</h3>
+                  <p className="text-xs text-[#64748B]">
+                    Pilih role Portal yang ingin Anda gunakan sekarang:
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSwitchRoleModal(false)}
+                  className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F8FAFC]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onSwitchPortalRole('SUPER_USER');
+                  setShowSwitchRoleModal(false);
+                  showToast('Beralih ke role Super User (Akses Penuh)');
+                }}
+                className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                  isSuperAdmin
+                    ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-200'
+                    : 'border-slate-200 bg-slate-50/70 hover:border-amber-300 hover:bg-amber-50/60'
+                }`}
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                    <span>Super User</span>
+                    {isSuperAdmin && (
+                      <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                        Aktif
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    Akses penuh seluruh Portal, Audit Log &amp; Pengaturan Sistem.
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onSwitchPortalRole('EMPLOYEE');
+                  setTab('overview');
+                  setShowSwitchRoleModal(false);
+                  showToast('Beralih ke role Karyawan (Sesuai Hak Akses Portal)');
+                }}
+                className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                  !isSuperAdmin
+                    ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-200'
+                    : 'border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/60'
+                }`}
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                  <Users className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                    <span>Karyawan ({currentUser.role})</span>
+                    {!isSuperAdmin && (
+                      <span className="rounded-full bg-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-900">
+                        Aktif
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    Masuk sesuai batasan hak akses halaman Portal yang diberikan.
+                  </div>
+                </div>
+              </button>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

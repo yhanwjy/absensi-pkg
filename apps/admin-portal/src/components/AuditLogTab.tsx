@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { RefreshCw, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { type AuditLogItem, useFastQuery } from '@absensi/shared';
+import { CustomSelect } from './CustomControls';
 
 export function AuditLogTab() {
   const [search, setSearch] = useState('');
@@ -52,20 +53,21 @@ export function AuditLogTab() {
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs font-medium text-slate-800 outline-none focus:border-slate-900 focus:bg-white"
             />
           </div>
-          <select
+          <CustomSelect
             value={entityFilter}
-            onChange={(e) => setEntityFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
-          >
-            <option value="ALL">Semua Modul</option>
-            <option value="attendance">Absensi</option>
-            <option value="employee">Karyawan</option>
-            <option value="request">Cuti / Izin</option>
-            <option value="shift_swap">Tukar Shift</option>
-            <option value="settings">Pengaturan</option>
-            <option value="auth">Autentikasi</option>
-            <option value="system">Sistem & Update</option>
-          </select>
+            onChange={(val) => setEntityFilter(val)}
+            className="w-48"
+            options={[
+              { value: 'ALL', label: 'Semua Modul' },
+              { value: 'attendance', label: 'Absensi' },
+              { value: 'employee', label: 'Karyawan' },
+              { value: 'request', label: 'Cuti / Izin' },
+              { value: 'shift_swap', label: 'Tukar Shift' },
+              { value: 'settings', label: 'Pengaturan' },
+              { value: 'auth', label: 'Autentikasi' },
+              { value: 'system', label: 'Sistem & Update' },
+            ]}
+          />
         </div>
       </div>
 
