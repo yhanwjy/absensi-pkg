@@ -18,7 +18,9 @@ import {
   type WorkLocation,
   analyzeGpsSamples,
   captureSquareThumbnail,
+  detectAndExtractFace,
   haversineDistanceMeters,
+  loadFaceModels,
   readGpsAnchor,
   updateGpsAnchor,
 } from '@absensi/shared';
@@ -43,6 +45,9 @@ export function MobileGpsClockModal({
 
   const [camReady, setCamReady] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
+  const [faceModelsReady, setFaceModelsReady] = useState(false);
+  const [liveDescriptor, setLiveDescriptor] = useState<number[] | null>(null);
+  const [faceDetected, setFaceDetected] = useState(false);
   const [samples, setSamples] = useState<GpsSample[]>([]);
   const [anchor, setAnchor] = useState<GpsAnchor | null>(() => readGpsAnchor());
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -111,6 +116,11 @@ export function MobileGpsClockModal({
       }
     }
     void openCamera();
+    void loadFaceModels()
+      .then(() => {
+        if (!cancelled) setFaceModelsReady(true);
+      })
+      .catch(() => {});
     const stopWatch = startGpsWatch();
 
     return () => {
@@ -122,6 +132,34 @@ export function MobileGpsClockModal({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!camReady || !faceModelsReady) return;
+    let active = true;
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (!active || busy || !videoRef.current || videoRef.current.readyState < 2) return;
+      busy = true;
+      try {
+        const res = await detectAndExtractFace(videoRef.current);
+        if (!active) return;
+        if (res && res.descriptor?.length >= 64) {
+          setFaceDetected(true);
+          setLiveDescriptor(res.descriptor);
+        } else {
+          setFaceDetected(false);
+        }
+      } catch {
+        // ignore transient frame errors
+      } finally {
+        busy = false;
+      }
+    }, 700);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [camReady, faceModelsReady]);
 
   const latest = samples[samples.length - 1] || null;
   const guardReport = useMemo(() => analyzeGpsSamples(samples, anchor), [samples, anchor]);
@@ -135,6 +173,8 @@ export function MobileGpsClockModal({
   const withinRadius = distanceMeters !== null && distanceMeters <= workLocation.radius_meters;
   const canSubmit =
     camReady &&
+    faceDetected &&
+    liveDescriptor !== null &&
     latest !== null &&
     withinRadius &&
     !guardReport.isSuspect &&
@@ -142,7 +182,7 @@ export function MobileGpsClockModal({
     !submitting;
 
   const handleSubmit = async () => {
-    if (!videoRef.current || !latest) return;
+    if (!videoRef.current || !latest || !liveDescriptor) return;
     const selfie = captureSquareThumbnail(videoRef.current, 280);
     if (!selfie) {
       setSubmitError('Gagal mengambil foto kamera. Coba lagi.');
@@ -163,6 +203,7 @@ export function MobileGpsClockModal({
           clientSuspect: guardReport.isSuspect,
           clientReasons: guardReport.reasons,
           selfie_in: selfie,
+          face_descriptor: liveDescriptor,
         }),
       });
       const data = await res.json();
@@ -195,7 +236,7 @@ export function MobileGpsClockModal({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-[#0F172A]">
-              {actionType === 'IN' ? 'Absen Masuk — GPS & Foto' : 'Absen Pulang — GPS & Foto'}
+              {actionType === 'IN' ? 'Absen Masuk — GPS & Vermuk' : 'Absen Pulang — GPS & Vermuk'}
             </h3>
             <p className="text-[11px] text-[#78716C]">
               {workLocation.name} • Radius maks {workLocation.radius_meters}m
@@ -222,6 +263,21 @@ export function MobileGpsClockModal({
             <div className="p-4 text-center text-xs text-white/80">
               <Camera className="mx-auto mb-1.5 h-7 w-7 text-[#2563EB]" />
               {camError || 'Mengaktifkan kamera selfie langsung...'}
+            </div>
+          )}
+          {camReady && (
+            <div
+              className={`absolute top-2.5 left-2.5 right-2.5 flex items-center justify-center rounded-full px-3 py-1 text-[11px] font-bold shadow-md backdrop-blur-md ${
+                faceDetected
+                  ? 'bg-emerald-600/90 text-white'
+                  : 'bg-slate-900/80 text-amber-300'
+              }`}
+            >
+              {!faceModelsReady
+                ? 'Memuat model verifikasi wajah (Vermuk)...'
+                : faceDetected
+                  ? '✓ Wajah Terdeteksi — Siap Verifikasi Biometrik'
+                  : 'Arahkan wajah ke kamera untuk Vermuk'}
             </div>
           )}
           {distanceMeters !== null && (

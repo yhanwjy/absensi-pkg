@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   BarChart3,
@@ -16,7 +17,9 @@ import {
   Download,
   Edit3,
   FileCheck2,
+  FileSpreadsheet,
   GitBranch,
+  KeyRound,
   LayoutGrid,
   Loader2,
   LogOut,
@@ -28,10 +31,12 @@ import {
   ScanFace,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   Timer,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   Wrench,
@@ -57,6 +62,7 @@ import {
   formatDurationMinutes,
   formatIndonesianDate,
   getInitials,
+  setKioskKey,
   setOptimisticData,
   useFastQuery,
 } from '@absensi/shared';
@@ -74,6 +80,8 @@ import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
 import { DepartmentsTab } from '../components/DepartmentsTab';
 import { PortalAccessTab } from '../components/PortalAccessTab';
 import { PayrollTab } from '../components/PayrollTab';
+import { AuditLogTab } from '../components/AuditLogTab';
+import { ShiftSwapsTab } from '../components/ShiftSwapsTab';
 
 type PortalTab =
   | 'overview'
@@ -86,9 +94,11 @@ type PortalTab =
   | 'payroll'
   | 'portal_access'
   | 'approvals'
+  | 'shift_swaps'
   | 'shifts'
   | 'locations'
   | 'settings'
+  | 'audit_logs'
   | 'testing';
 
 const JOB_LEVEL_LABEL: Record<JobLevel, string> = {
@@ -483,6 +493,98 @@ export default function PortalPage({
       showToast('File backup database (.db) diunduh');
     } catch {
       showToast('Gagal mengunduh backup database');
+    }
+  };
+
+  const [kioskKeyVal, setKioskKeyVal] = useState<string>('');
+  const [importingEmp, setImportingEmp] = useState(false);
+
+  useEffect(() => {
+    void fetch('/api/kiosk/key')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.kioskKey) {
+          setKioskKeyVal(d.kioskKey);
+          setKioskKey(d.kioskKey);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleExportAttendanceXlsx = async () => {
+    try {
+      const month = (startDate || new Date().toISOString().slice(0, 7)).slice(0, 7);
+      const q = new URLSearchParams({ month });
+      if (startDate) q.set('start_date', startDate);
+      if (endDate) q.set('end_date', endDate);
+      const res = await fetch(`/api/attendance/export-xlsx?${q.toString()}`);
+      if (!res.ok) {
+        showToast('Gagal mengekspor laporan Excel');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laporan-absensi-pkg-${month}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Laporan Excel (.xlsx) berhasil diunduh!');
+    } catch {
+      showToast('Gagal mengekspor Excel');
+    }
+  };
+
+  const handleDownloadImportTemplate = async () => {
+    try {
+      const res = await fetch('/api/employees/import-template');
+      if (!res.ok) {
+        showToast('Gagal mengunduh template import');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'template-import-karyawan-pkg.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast('Gagal mengunduh template');
+    }
+  };
+
+  const handleImportEmployeesFile = async (file: File | null) => {
+    if (!file) return;
+    setImportingEmp(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch('/api/employees/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileBase64: base64 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Import gagal');
+      } else {
+        showToast(`Import selesai: ${data.inserted} baru, ${data.updated} diperbarui, ${data.skipped} dilewati.`);
+        void refreshEmps();
+        void refreshDash();
+      }
+    } catch {
+      showToast('Gagal memproses file import');
+    } finally {
+      setImportingEmp(false);
     }
   };
 
@@ -1314,7 +1416,10 @@ export default function PortalPage({
       ? [{ id: 'overtime' as PortalTab, label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 }]
       : []),
     ...(hasPerm('requests')
-      ? [{ id: 'approvals' as PortalTab, label: 'Cuti, Izin & Sakit', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 }]
+      ? [
+          { id: 'approvals' as PortalTab, label: 'Cuti, Izin & Sakit', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 },
+          { id: 'shift_swaps' as PortalTab, label: 'Tukar Shift', icon: ArrowLeftRight },
+        ]
       : []),
     ...(hasPerm('employees')
       ? [
@@ -1343,7 +1448,10 @@ export default function PortalPage({
         ]
       : []),
     ...(isSuperAdmin
-      ? [{ id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench, section: 'Super Admin' }]
+      ? [
+          { id: 'audit_logs' as PortalTab, label: 'Audit Log Sistem', icon: ShieldAlert, section: 'Super Admin' },
+          { id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench },
+        ]
       : []),
   ];
 
@@ -1917,10 +2025,18 @@ export default function PortalPage({
                     <button
                       type="button"
                       onClick={() => void handleExportAttendanceCsv()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E293B]"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
                     >
                       <Download className="h-3.5 w-3.5 text-[#2563EB]" />
-                      Export CSV
+                      CSV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExportAttendanceXlsx()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      Export Excel (.xlsx)
                     </button>
                   </div>
                 </div>
@@ -2389,6 +2505,21 @@ export default function PortalPage({
                             <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
                               {r.type} • {r.days_count || 1} hari
                             </span>
+                            {r.status === 'pending' && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  r.approval_stage === 'SUPERVISOR'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}
+                              >
+                                {r.approval_stage === 'SUPERVISOR'
+                                  ? 'Tahap 1: Menunggu Atasan'
+                                  : r.supervisor_approved_by
+                                    ? `Tahap 2: Disetujui Atasan (${r.supervisor_approved_by}) • Menunggu HR`
+                                    : 'Tahap 2: Menunggu HR'}
+                              </span>
+                            )}
                           </div>
                           <p className="mt-1 text-xs text-[#57534E]">{r.reason}</p>
                           <p className="font-mono-num mt-1.5 text-[11px] text-[#A8A29E]">
@@ -2466,13 +2597,37 @@ export default function PortalPage({
                     />
                   </div>
 
-                  <button
-                    onClick={() => setShowAddEmp(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
-                  >
-                    <UserPlus className="h-3.5 w-3.5 text-[#2563EB]" />
-                    Tambah Karyawan
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadImportTemplate()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                      Template Excel
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                      <Upload className="h-3.5 w-3.5" />
+                      {importingEmp ? 'Mengimpor...' : 'Import Excel/CSV'}
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        disabled={importingEmp}
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleImportEmployeesFile(e.target.files?.[0] || null);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <button
+                      onClick={() => setShowAddEmp(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
+                    >
+                      <UserPlus className="h-3.5 w-3.5 text-[#2563EB]" />
+                      Tambah Karyawan
+                    </button>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -3136,6 +3291,88 @@ export default function PortalPage({
                 </form>
 
                 <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-6">
+                  {/* Keamanan Kiosk & Verifikasi Wajah Mobile */}
+                  <div className="rounded-3xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                          <KeyRound className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-[#0F172A]">Kunci Aktivasi Terminal Kiosk &amp; Vermuk Mobile</h3>
+                          <p className="text-[11px] text-[#78716C]">
+                            Kunci Kiosk mengamankan endpoint Terminal agar tidak bisa diakses publik tanpa aktivasi perangkat.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs font-bold text-slate-800">
+                          {kioskKeyVal || 'Memuat...'}
+                        </code>
+                        {kioskKeyVal && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(kioskKeyVal);
+                              showToast('Kunci Kiosk disalin ke clipboard');
+                            }}
+                            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Salin
+                          </button>
+                        )}
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch('/api/kiosk/rotate-key', { method: 'POST' });
+                              const d = await res.json();
+                              if (res.ok && d.kioskKey) {
+                                setKioskKeyVal(d.kioskKey);
+                                setKioskKey(d.kioskKey);
+                                showToast('Kunci Kiosk berhasil dirotasi!');
+                              }
+                            }}
+                            className="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+                          >
+                            Rotasi Kunci
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800">Wajibkan Enroll Wajah (Vermuk) untuk Absen Mobile GPS</p>
+                        <p className="text-[11px] text-slate-500">
+                          Karyawan yang sudah enroll wajah selalu diverifikasi otomatis. Aktifkan ini untuk memblokir karyawan yang belum mendaftar wajah.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={(settingsDraft.require_mobile_face_enrollment ?? settings?.require_mobile_face_enrollment ?? 'false') === 'true'}
+                        onChange={async (e) => {
+                          const val = e.target.checked ? 'true' : 'false';
+                          setSettingsDraft((s) => ({ ...s, require_mobile_face_enrollment: val }));
+                          await fetch('/api/settings', {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ require_mobile_face_enrollment: val }),
+                          });
+                          showToast(e.target.checked ? 'Wajib enroll wajah untuk absen mobile diaktifkan' : 'Mode fleksibel bagi yang belum enroll wajah');
+                          void refreshSettings();
+                        }}
+                        className="h-4 w-4 accent-[#2563EB]"
+                      />
+                    </div>
+
+                    {settings?.last_update_error && (
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+                        <b>Catatan Proteksi Auto-Update (Rollback Terakhir):</b> {settings.last_update_error}
+                      </div>
+                    )}
+                  </div>
+
                   <VoiceSettingsCard onToast={showToast} />
 
                   {/* Khusus Super Admin: Backup Database & Pembaruan Sistem */}
@@ -3322,6 +3559,30 @@ export default function PortalPage({
                 exit={{ opacity: 0 }}
               >
                 <PortalAccessTab onToast={showToast} />
+              </motion.div>
+            )}
+
+            {/* TUKAR SHIFT */}
+            {tab === 'shift_swaps' && hasPerm('requests') && (
+              <motion.div
+                key="shift_swaps"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <ShiftSwapsTab onToast={showToast} />
+              </motion.div>
+            )}
+
+            {/* KHUSUS SUPER ADMIN: AUDIT LOG SISTEM */}
+            {tab === 'audit_logs' && isSuperAdmin && (
+              <motion.div
+                key="audit_logs"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <AuditLogTab />
               </motion.div>
             )}
 

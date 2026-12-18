@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowLeftRight,
   Banknote,
   Calendar,
   CalendarPlus,
@@ -8,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
   Download,
   FileText,
   History,
@@ -42,6 +44,7 @@ import MobileShell from './components/MobileShell';
 import LoginView from './pages/LoginView';
 import { TwoMonthCalendar } from './components/TwoMonthCalendar';
 import { MobileGpsClockModal } from './components/MobileGpsClockModal';
+import { DigitalIdCardModal } from './components/DigitalIdCardModal';
 import { MobileDatePicker, MobileSelect } from './components/MobileControls';
 
 type MobileTab = 'home' | 'history' | 'overtime' | 'leave' | 'payslip' | 'profile';
@@ -107,6 +110,15 @@ export default function App() {
     perPerson: {} as Record<number, { start_time: string; end_time: string }>,
   });
   const [selectedSlip, setSelectedSlip] = useState<Payslip | null>(null);
+  const [showIdCard, setShowIdCard] = useState(false);
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [leaveSubTab, setLeaveSubTab] = useState<'leave' | 'swap'>('leave');
+  const [showSwapSheet, setShowSwapSheet] = useState(false);
+  const [swapForm, setSwapForm] = useState({
+    target_employee_id: '',
+    swap_date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    reason: '',
+  });
 
   const { connected } = useRealtimeEvents('');
 
@@ -282,7 +294,51 @@ export default function App() {
       showNotice(false, data.error || 'Gagal memproses pengajuan');
       return;
     }
-    showNotice(true, status === 'approved' ? 'Pengajuan bawahan disetujui' : 'Pengajuan bawahan ditolak');
+    showNotice(true, data.message || (status === 'approved' ? 'Pengajuan bawahan disetujui' : 'Pengajuan bawahan ditolak'));
+    void refreshBundle();
+  };
+
+  const handleCreateShiftSwap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!swapForm.target_employee_id) {
+      showNotice(false, 'Pilih lawan shift terlebih dahulu.');
+      return;
+    }
+    const res = await fetch('/api/shift-swaps', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        target_employee_id: Number(swapForm.target_employee_id),
+        swap_date: swapForm.swap_date,
+        reason: swapForm.reason,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showNotice(false, data.error || 'Gagal mengajukan tukar shift');
+      return;
+    }
+    setShowSwapSheet(false);
+    setSwapForm((f) => ({ ...f, reason: '' }));
+    showNotice(true, 'Pengajuan tukar shift terkirim — menunggu persetujuan lawan shift.');
+    void refreshBundle();
+  };
+
+  const handleShiftSwapAction = async (
+    swapId: number,
+    action: 'target_accept' | 'target_reject' | 'approve' | 'reject'
+  ) => {
+    const res = await fetch(`/api/shift-swaps/${swapId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showNotice(false, data.error || 'Gagal memproses tukar shift');
+      return;
+    }
+    showNotice(true, data.message || 'Status tukar shift diperbarui.');
     void refreshBundle();
   };
 
@@ -786,15 +842,190 @@ export default function App() {
                   className="space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <h2 className="font-serif-display text-2xl text-[#0F172A]">Cuti & Izin</h2>
+                    <h2 className="font-serif-display text-2xl text-[#0F172A]">
+                      {leaveSubTab === 'leave' ? 'Cuti & Izin' : 'Tukar Shift'}
+                    </h2>
+                    {leaveSubTab === 'leave' ? (
+                      <button
+                        onClick={() => setShowLeaveSheet(true)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white"
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5 text-[#2563EB]" />
+                        Ajukan Baru
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setShowSwapSheet(true)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white"
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5 text-[#2563EB]" />
+                        Ajukan Tukar
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Sub-tab Switcher: Cuti/Izin vs Tukar Shift */}
+                  <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
                     <button
-                      onClick={() => setShowLeaveSheet(true)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white"
+                      type="button"
+                      onClick={() => setLeaveSubTab('leave')}
+                      className={`rounded-xl py-2 text-xs font-bold transition ${
+                        leaveSubTab === 'leave' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-slate-500'
+                      }`}
                     >
-                      <CalendarPlus className="h-3.5 w-3.5 text-[#2563EB]" />
-                      Ajukan Baru
+                      Cuti &amp; Izin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLeaveSubTab('swap')}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                        leaveSubTab === 'swap' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-slate-500'
+                      }`}
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      Tukar Shift
+                      {((bundle?.shiftSwaps || []).filter(
+                        (s) => s.target_employee_id === employee.id && s.status === 'pending_target'
+                      ).length +
+                        (bundle?.teamShiftSwaps || []).filter(
+                          (s) => s.status === 'pending_supervisor' || s.status === 'pending_hr'
+                        ).length) > 0 && (
+                        <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                          {(bundle?.shiftSwaps || []).filter(
+                            (s) => s.target_employee_id === employee.id && s.status === 'pending_target'
+                          ).length +
+                            (bundle?.teamShiftSwaps || []).filter(
+                              (s) => s.status === 'pending_supervisor' || s.status === 'pending_hr'
+                            ).length}
+                        </span>
+                      )}
                     </button>
                   </div>
+
+                  {leaveSubTab === 'swap' ? (
+                    <div className="space-y-3">
+                      {/* Persetujuan Tukar Shift Tim (Khusus Atasan) */}
+                      {(bundle?.teamShiftSwaps?.length || 0) > 0 && (
+                        <div className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5">
+                          <div className="text-xs font-bold text-indigo-900">
+                            Persetujuan Tukar Shift Tim (Atasan)
+                          </div>
+                          {(bundle?.teamShiftSwaps || []).map((sw) => (
+                            <div key={sw.id} className="rounded-xl bg-white p-3 ring-1 ring-indigo-100">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono-num text-[11px] font-bold text-[#0F172A]">
+                                  {sw.swap_date}
+                                </span>
+                                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                                  {sw.status === 'pending_supervisor'
+                                    ? 'Menunggu Atasan'
+                                    : sw.status === 'pending_hr'
+                                      ? 'Menunggu HR'
+                                      : sw.status === 'approved'
+                                        ? 'Disetujui Final'
+                                        : sw.status === 'rejected'
+                                          ? 'Ditolak'
+                                          : 'Menunggu Lawan Shift'}
+                                </span>
+                              </div>
+                              <div className="mt-1 text-xs font-bold text-slate-800">
+                                {sw.requester_name} ↔ {sw.target_name}
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                {sw.requester_shift_name} ({sw.requester_shift_time}) ⇄ {sw.target_shift_name} ({sw.target_shift_time})
+                              </div>
+                              {sw.reason && <div className="mt-0.5 text-[11px] text-slate-500">{sw.reason}</div>}
+                              {(sw.status === 'pending_supervisor' || sw.status === 'pending_hr') && (
+                                <div className="mt-2 flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleShiftSwapAction(sw.id, 'reject')}
+                                    className="flex-1 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-[11px] font-bold text-rose-700"
+                                  >
+                                    Tolak
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleShiftSwapAction(sw.id, 'approve')}
+                                    className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-[11px] font-bold text-white"
+                                  >
+                                    Setujui
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Daftar Tukar Shift Pribadi / Ajakan Masuk */}
+                      {(bundle?.shiftSwaps || []).length === 0 ? (
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-slate-500">
+                          Belum ada riwayat tukar shift. Tekan <b>Ajukan Tukar</b> untuk bertukar jadwal dengan lawan shift Anda.
+                        </div>
+                      ) : (
+                        (bundle?.shiftSwaps || []).map((sw) => {
+                          const isIncoming = sw.target_employee_id === employee.id && sw.status === 'pending_target';
+                          return (
+                            <div key={sw.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono-num rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
+                                  {sw.swap_date}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                    sw.status === 'approved'
+                                      ? 'bg-emerald-50 text-emerald-800'
+                                      : sw.status === 'rejected'
+                                        ? 'bg-rose-50 text-rose-700'
+                                        : 'bg-amber-50 text-amber-800'
+                                  }`}
+                                >
+                                  {sw.status === 'pending_target'
+                                    ? 'Menunggu Lawan Shift'
+                                    : sw.status === 'pending_supervisor'
+                                      ? 'Tahap 1: Menunggu Atasan'
+                                      : sw.status === 'pending_hr'
+                                        ? 'Tahap 2: Disetujui Atasan • Menunggu HR'
+                                        : sw.status === 'approved'
+                                          ? 'Disetujui Final'
+                                          : 'Ditolak'}
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-[#0F172A]">
+                                {sw.requester_id === employee.id
+                                  ? `Anda → ${sw.target_name} (${sw.target_nik})`
+                                  : `Ajakan dari ${sw.requester_name} (${sw.requester_nik})`}
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                {sw.requester_shift_name} ({sw.requester_shift_time}) ⇄ {sw.target_shift_name} ({sw.target_shift_time})
+                              </div>
+                              {sw.reason && <p className="text-[11px] text-slate-500">{sw.reason}</p>}
+                              {isIncoming && (
+                                <div className="mt-2 flex gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleShiftSwapAction(sw.id, 'target_reject')}
+                                    className="flex-1 rounded-xl border border-rose-200 bg-rose-50 py-2 text-xs font-bold text-rose-700"
+                                  >
+                                    Tolak Ajakan
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleShiftSwapAction(sw.id, 'target_accept')}
+                                    className="flex-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white"
+                                  >
+                                    Setuju Tukar
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  ) : (
+                    <>
 
                   <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0F172A] p-4 text-center text-white">
                     <div>
@@ -893,10 +1124,14 @@ export default function App() {
                             }`}
                           >
                             {r.status === 'approved'
-                              ? 'Disetujui'
+                              ? 'Disetujui Final'
                               : r.status === 'rejected'
                                 ? 'Ditolak'
-                                : 'Menunggu HR'}
+                                : r.approval_stage === 'SUPERVISOR'
+                                  ? 'Tahap 1: Menunggu Atasan'
+                                  : r.supervisor_approved_by
+                                    ? 'Tahap 2: Disetujui Atasan • Menunggu HR'
+                                    : 'Menunggu HR'}
                           </span>
                         </div>
                         <p className="mt-2 text-xs text-[#1C1917]">{r.reason}</p>
@@ -906,6 +1141,8 @@ export default function App() {
                       </div>
                     ))}
                   </div>
+                    </>
+                  )}
                 </motion.div>
               )}
 
@@ -1012,22 +1249,17 @@ export default function App() {
                 </motion.div>
               )}
 
-              {/* PROFIL */}
+              {/* PROFIL (RINGKAS + TOMBOL ID CARD DIGITAL) */}
               {tab === 'profile' && (
                 <motion.div
                   key="profile"
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className="space-y-4"
+                  className="space-y-3.5"
                 >
                   <div className="rounded-3xl bg-[#0F172A] p-5 text-white">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-[#2563EB]">
-                      <span>PKG</span>
-                      <span>Profil Karyawan</span>
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-3.5">
+                    <div className="flex items-center gap-3.5">
                       {employee.face_photo ? (
                         <img
                           src={employee.face_photo}
@@ -1042,91 +1274,44 @@ export default function App() {
                           {getInitials(employee.name)}
                         </div>
                       )}
-                      <div>
-                        <h3 className="text-base font-bold">{employee.name}</h3>
-                        <p className="text-xs text-white/70">{employee.role}</p>
-                        <p className="font-mono-num text-[11px] text-[#2563EB]">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-bold">{employee.name}</h3>
+                        <p className="truncate text-xs text-white/75">{employee.role}</p>
+                        <p className="font-mono-num text-[11px] text-[#60A5FA]">
                           {employee.nik} • {employee.department}
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-5 space-y-2 rounded-2xl bg-white/[0.07] p-3.5 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-white/60">Shift Kerja</span>
-                        <span className="font-mono-num font-bold">
-                          {employee.shift_name}{' '}
-                          {employee.is_flexible
-                            ? `(Fleksibel ${Math.floor((employee.required_work_minutes || 480) / 60)}j${(employee.required_work_minutes || 480) % 60 ? ` ${(employee.required_work_minutes || 480) % 60}m` : ''})`
-                            : `(${employee.start_time}–${employee.end_time})`}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-white/60">Jenis Penggajian</span>
-                        <span className="font-semibold">
-                          {employee.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan'}
-                        </span>
-                      </div>
-                      {employee.supervisor_name && (
-                        <div className="flex justify-between">
-                          <span className="text-white/60">Atasan Langsung</span>
-                          <span className="font-semibold">{employee.supervisor_name}</span>
+                    <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-white/[0.08] p-3 text-center">
+                      <div>
+                        <div className="text-[10px] text-white/60">Shift Aktif</div>
+                        <div className="mt-0.5 truncate text-xs font-bold">
+                          {employee.is_flexible ? 'Fleksibel' : `${employee.start_time}–${employee.end_time}`}
                         </div>
-                      )}
-                      <div className="flex justify-between">
-                        <span className="text-white/60">Hari Kerja</span>
-                        <span className="font-semibold">
-                          {(employee.work_days_mask || '')
-                            .split(',')
-                            .filter(Boolean)
-                            .map((d) => ({ '1': 'Sen', '2': 'Sel', '3': 'Rab', '4': 'Kam', '5': 'Jum', '6': 'Sab', '0': 'Mng' }[d] || ''))
-                            .filter(Boolean)
-                            .join(', ') || ((employee.work_days || 5) === 6 ? 'Sen–Sab' : 'Sen–Jum')}{' '}
-                          ({employee.holiday_work ? 'Tgl Merah Masuk' : 'Tgl Merah Libur'})
-                        </span>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-white/60">Biometrik Wajah</span>
-                        <span className="font-semibold text-emerald-300">
-                          {activeEmp?.face_enrolled ? 'Terdaftar di Terminal' : 'Belum Terdaftar'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-white/60">Metode Absen</span>
-                        <span className="font-semibold text-[#93C5FD]">
-                          {activeEmp?.attendance_mode === 'MOBILE_GPS'
-                            ? 'GPS & Foto (HP)'
-                            : activeEmp?.attendance_mode === 'BOTH'
-                              ? 'Terminal + GPS HP'
-                              : 'Terminal Wajah'}
-                        </span>
-                      </div>
-                      {bundle?.workLocation && (
-                        <div className="flex justify-between gap-2">
-                          <span className="text-white/60">Lokasi Kerja</span>
-                          <span className="text-right font-semibold">
-                            {bundle.workLocation.name} ({bundle.workLocation.radius_meters}m)
-                          </span>
+                      <div className="border-x border-white/10">
+                        <div className="text-[10px] text-white/60">Sisa Cuti</div>
+                        <div className="font-mono-num mt-0.5 text-xs font-bold text-emerald-400">
+                          {summary?.leaveRemaining ?? employee.leave_quota ?? 12} hr
                         </div>
-                      )}
-                      {(employee.system_role === 'SUPER_ADMIN' ||
-                        employee.system_role === 'HR_ADMIN' ||
-                        employee.is_terminal_admin) && (
-                        <div className="flex items-center justify-between text-[#93C5FD]">
-                          <span className="flex items-center gap-1">
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Hak Akses
-                          </span>
-                          <span className="font-bold">
-                            {employee.system_role === 'SUPER_ADMIN'
-                              ? 'Super Admin'
-                              : employee.system_role === 'HR_ADMIN'
-                                ? 'Admin HR'
-                                : 'Admin Terminal'}
-                          </span>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-white/60">Wajah</div>
+                        <div className={`mt-0.5 text-xs font-bold ${activeEmp?.face_enrolled ? 'text-emerald-400' : 'text-amber-300'}`}>
+                          {activeEmp?.face_enrolled ? 'Terdaftar' : 'Belum'}
                         </div>
-                      )}
+                      </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowIdCard(true)}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3 text-xs font-bold text-white shadow-md hover:bg-[#1D4ED8]"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      Lihat ID Card Digital
+                    </button>
                   </div>
 
                   {(employee.system_role === 'SUPER_ADMIN' || employee.system_role === 'HR_ADMIN') && (
@@ -1142,52 +1327,62 @@ export default function App() {
                     </a>
                   )}
 
-                  {/* Ubah PIN Pribadi */}
-                  <form
-                    onSubmit={handleChangePin}
-                    className="space-y-2.5 rounded-3xl border border-[#E2E8F0] bg-white p-4"
-                  >
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
-                      <KeyRound className="h-4 w-4 text-[#2563EB]" />
-                      Ubah PIN Pribadi
-                    </div>
-                    <input
-                      required
-                      type="password"
-                      inputMode="numeric"
-                      placeholder="PIN Saat Ini"
-                      value={pinForm.currentPin}
-                      onChange={(e) => setPinForm({ ...pinForm, currentPin: e.target.value })}
-                      className="font-mono-num w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        required
-                        type="password"
-                        inputMode="numeric"
-                        placeholder="PIN Baru (4+ digit)"
-                        value={pinForm.newPin}
-                        onChange={(e) => setPinForm({ ...pinForm, newPin: e.target.value })}
-                        className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
-                      />
-                      <input
-                        required
-                        type="password"
-                        inputMode="numeric"
-                        placeholder="Ulangi PIN Baru"
-                        value={pinForm.confirmPin}
-                        onChange={(e) => setPinForm({ ...pinForm, confirmPin: e.target.value })}
-                        className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
-                      />
-                    </div>
+                  {/* Ubah PIN Pribadi (Ringkas / Collapsible) */}
+                  <div className="rounded-3xl border border-[#E2E8F0] bg-white p-4">
                     <button
-                      type="submit"
-                      disabled={pinBusy}
-                      className="w-full rounded-xl bg-[#2563EB] py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                      type="button"
+                      onClick={() => setShowPinForm((v) => !v)}
+                      className="flex w-full items-center justify-between text-xs font-bold text-[#0F172A]"
                     >
-                      {pinBusy ? 'Menyimpan PIN...' : 'Simpan PIN Baru'}
+                      <span className="flex items-center gap-2">
+                        <KeyRound className="h-4 w-4 text-[#2563EB]" />
+                        Ubah PIN Pribadi
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        {showPinForm ? 'Tutup' : 'Buka'}
+                      </span>
                     </button>
-                  </form>
+                    {showPinForm && (
+                      <form onSubmit={handleChangePin} className="mt-3 space-y-2.5">
+                        <input
+                          required
+                          type="password"
+                          inputMode="numeric"
+                          placeholder="PIN Saat Ini"
+                          value={pinForm.currentPin}
+                          onChange={(e) => setPinForm({ ...pinForm, currentPin: e.target.value })}
+                          className="font-mono-num w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            required
+                            type="password"
+                            inputMode="numeric"
+                            placeholder="PIN Baru (4+ digit)"
+                            value={pinForm.newPin}
+                            onChange={(e) => setPinForm({ ...pinForm, newPin: e.target.value })}
+                            className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
+                          />
+                          <input
+                            required
+                            type="password"
+                            inputMode="numeric"
+                            placeholder="Ulangi PIN Baru"
+                            value={pinForm.confirmPin}
+                            onChange={(e) => setPinForm({ ...pinForm, confirmPin: e.target.value })}
+                            className="font-mono-num rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB]"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={pinBusy}
+                          className="w-full rounded-xl bg-[#2563EB] py-2.5 text-xs font-bold text-white disabled:opacity-60"
+                        >
+                          {pinBusy ? 'Menyimpan PIN...' : 'Simpan PIN Baru'}
+                        </button>
+                      </form>
+                    )}
+                  </div>
 
                   <button
                     onClick={handleLogout}
@@ -1486,6 +1681,89 @@ export default function App() {
                   </button>
                 </motion.form>
               </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Bottom Sheet: Ajukan Tukar Shift */}
+          <AnimatePresence>
+            {showSwapSheet && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setShowSwapSheet(false)}
+                className="fixed inset-0 z-50 flex items-end bg-[#0F172A]/55 backdrop-blur-xs"
+              >
+                <motion.form
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  onClick={(e) => e.stopPropagation()}
+                  onSubmit={handleCreateShiftSwap}
+                  className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#0F172A]">Ajukan Tukar Shift</h3>
+                    <button type="button" onClick={() => setShowSwapSheet(false)} className="rounded-xl p-1 text-slate-400">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">Tanggal Tukar Shift</label>
+                    <input
+                      type="date"
+                      required
+                      value={swapForm.swap_date}
+                      onChange={(e) => setSwapForm({ ...swapForm, swap_date: e.target.value })}
+                      className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">Pilih Lawan Shift</label>
+                    <select
+                      required
+                      value={swapForm.target_employee_id}
+                      onChange={(e) => setSwapForm({ ...swapForm, target_employee_id: e.target.value })}
+                      className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs font-semibold outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="">-- Pilih Rekan Lawan Shift --</option>
+                      {(bundle?.swapCandidates || [])
+                        .filter((c) => c.shift_id !== activeEmp?.shift_id)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.nik}) — {c.shift_name} ({c.start_time}–{c.end_time})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <textarea
+                    required
+                    rows={2}
+                    placeholder="Alasan tukar shift..."
+                    value={swapForm.reason}
+                    onChange={(e) => setSwapForm({ ...swapForm, reason: e.target.value })}
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs outline-none focus:border-[#2563EB]"
+                  />
+                  <button
+                    type="submit"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5 text-[#2563EB]" />
+                    Kirim Permintaan Tukar Shift
+                  </button>
+                </motion.form>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Modal: ID Card Digital Karyawan */}
+          <AnimatePresence>
+            {showIdCard && activeEmp && (
+              <DigitalIdCardModal
+                employee={activeEmp}
+                companyName={bundle?.settings?.company_name || 'PKG'}
+                onClose={() => setShowIdCard(false)}
+              />
             )}
           </AnimatePresence>
 

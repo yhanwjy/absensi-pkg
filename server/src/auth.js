@@ -2,6 +2,80 @@ import crypto from 'node:crypto';
 
 const TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
+// --- PIN Hashing (scrypt) ---
+export function isHashedPin(stored) {
+  return typeof stored === 'string' && stored.startsWith('scrypt$');
+}
+
+export function hashPin(plainPin) {
+  const clean = String(plainPin || '').trim();
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(clean, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPin(plainPin, storedPin) {
+  const clean = String(plainPin || '').trim();
+  if (!clean || !storedPin) return false;
+  if (isHashedPin(storedPin)) {
+    const parts = storedPin.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    try {
+      const derived = crypto.scryptSync(clean, salt, 32);
+      const expected = Buffer.from(expectedHex, 'hex');
+      if (derived.length !== expected.length) return false;
+      return crypto.timingSafeEqual(derived, expected);
+    } catch {
+      return false;
+    }
+  }
+  return storedPin === clean;
+}
+
+// --- In-memory Login Rate Limiter (Brute-Force Guard) ---
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
+const loginAttempts = new Map();
+
+export function getClientIp(req) {
+  const fwd = req.headers?.['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.socket?.remoteAddress || req.ip || 'unknown';
+}
+
+export function checkLoginRateLimit(req, identifier = '') {
+  const key = `${getClientIp(req)}::${String(identifier || '').trim().toLowerCase()}`;
+  const now = Date.now();
+  const rec = loginAttempts.get(key);
+  if (!rec) return { blocked: false, remaining: LOGIN_MAX_ATTEMPTS };
+  if (now > rec.resetAt) {
+    loginAttempts.delete(key);
+    return { blocked: false, remaining: LOGIN_MAX_ATTEMPTS };
+  }
+  if (rec.count >= LOGIN_MAX_ATTEMPTS) {
+    const retrySec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+    return { blocked: true, retrySec, remaining: 0 };
+  }
+  return { blocked: false, remaining: Math.max(0, LOGIN_MAX_ATTEMPTS - rec.count) };
+}
+
+export function recordLoginFailure(req, identifier = '') {
+  const key = `${getClientIp(req)}::${String(identifier || '').trim().toLowerCase()}`;
+  const now = Date.now();
+  const rec = loginAttempts.get(key);
+  if (!rec || now > rec.resetAt) {
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    rec.count += 1;
+  }
+}
+
+export function clearLoginFailures(req, identifier = '') {
+  const key = `${getClientIp(req)}::${String(identifier || '').trim().toLowerCase()}`;
+  loginAttempts.delete(key);
+}
+
 export const JOB_LEVELS = ['KARYAWAN', 'STAFF', 'PIMPINAN_DEPT', 'DIREKTUR_OPS', 'DIREKTUR_UTAMA'];
 export const JOB_RANK = {
   KARYAWAN: 1,
@@ -114,7 +188,16 @@ export function extractBearerToken(req) {
   return null;
 }
 
-export function createAuthMiddleware({ db, getAuthSecret }) {
+export function extractKioskKey(req) {
+  const hdr = req.headers?.['x-kiosk-key'];
+  if (typeof hdr === 'string' && hdr.trim()) return hdr.trim();
+  if (typeof req.query?.kioskKey === 'string' && req.query.kioskKey.trim()) {
+    return req.query.kioskKey.trim();
+  }
+  return null;
+}
+
+export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
   const loadActiveUser = (req) => {
     if (req._authResolved) return req.authUser || null;
     req._authResolved = true;
@@ -231,14 +314,40 @@ export function createAuthMiddleware({ db, getAuthSecret }) {
     });
   };
 
+  const isValidKioskRequest = (req) => {
+    if (!getKioskSecret) return false;
+    const expected = String(getKioskSecret() || '').trim();
+    if (!expected) return false;
+    const supplied = extractKioskKey(req);
+    if (!supplied) return false;
+    const a = Buffer.from(supplied);
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+
+  const requireAuthOrKiosk = (req, res, next) => {
+    if (isValidKioskRequest(req)) {
+      req.isKiosk = true;
+      return next();
+    }
+    const user = loadActiveUser(req);
+    if (user) return next();
+    return res.status(401).json({
+      error: 'Akses ditolak: butuh login atau aktivasi kunci Kiosk Terminal.',
+      code: 'KIOSK_OR_AUTH_REQUIRED',
+    });
+  };
+
   return {
     loadActiveUser,
     requireAuth,
+    requireAuthOrKiosk,
     requireHrAdmin,
     requirePortalPermission,
     requireDirectorOrSuperAdmin,
     requireSuperAdmin,
     requireSupervisorOrHr,
     requireTerminalOrHrAdmin,
+    isValidKioskRequest,
   };
 }

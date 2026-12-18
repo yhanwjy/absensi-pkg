@@ -1,6 +1,7 @@
 import * as faceapi from '@vladmandic/face-api';
 import type { FaceDescriptorItem } from './types';
 
+const MODEL_LOCAL = '/models/';
 const MODEL_CDN = 'https://cdn.jsdelivr.net/gh/vladmandic/face-api@master/model/';
 
 let loadPromise: Promise<void> | null = null;
@@ -10,15 +11,23 @@ export function isFaceModelsLoaded(): boolean {
   return loaded;
 }
 
+async function loadFromBase(baseUri: string): Promise<void> {
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(baseUri),
+    faceapi.nets.faceLandmark68TinyNet.loadFromUri(baseUri),
+    faceapi.nets.faceRecognitionNet.loadFromUri(baseUri),
+  ]);
+}
+
 export async function loadFaceModels(): Promise<void> {
   if (loaded) return;
   if (!loadPromise) {
     loadPromise = (async () => {
-      await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_CDN),
-        faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_CDN),
-        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_CDN),
-      ]);
+      try {
+        await loadFromBase(MODEL_LOCAL);
+      } catch {
+        await loadFromBase(MODEL_CDN);
+      }
       loaded = true;
     })().catch((err) => {
       loadPromise = null;

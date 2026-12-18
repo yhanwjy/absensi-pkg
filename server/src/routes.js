@@ -1,15 +1,23 @@
 import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db } from './db.js';
+import * as XLSX from 'xlsx';
+import { db, writeAuditLog } from './db.js';
 import { hotCache, cachedJson } from './cache.js';
 import {
   signAuthToken,
   createAuthMiddleware,
+  hashPin,
+  verifyPin,
+  getClientIp,
+  checkLoginRateLimit,
+  recordLoginFailure,
+  clearLoginFailures,
   JOB_LEVELS,
   JOB_RANK,
   ALL_PORTAL_PERMS,
@@ -339,6 +347,7 @@ function getSettingsMap() {
   map.gemini_tts_keys_count = String(parseGeminiKeys(map.gemini_tts_keys).length);
   delete map.gemini_tts_keys;
   delete map.auth_secret;
+  delete map.kiosk_secret;
   hotCache.set('settings:map', map, { ttlMs: 60000, tags: ['settings'] });
   return map;
 }
@@ -384,16 +393,32 @@ export function createApiRouter() {
   const router = express.Router();
   const {
     requireAuth,
+    requireAuthOrKiosk,
     requireHrAdmin,
     requirePortalPermission,
     requireDirectorOrSuperAdmin,
     requireSuperAdmin,
     requireSupervisorOrHr,
     requireTerminalOrHrAdmin,
+    isValidKioskRequest,
   } = createAuthMiddleware({
     db,
     getAuthSecret: () => getRawSetting('auth_secret', 'pkg-fallback-secret'),
+    getKioskSecret: () => getRawSetting('kiosk_secret', ''),
   });
+
+  function audit(req, action, entityType, entityId, summary, before = null, after = null) {
+    writeAuditLog({
+      actor: req.authUser || (req.isKiosk ? { id: null, nik: 'KIOSK', name: 'Terminal Kiosk' } : null),
+      action,
+      entityType,
+      entityId,
+      summary,
+      before,
+      after,
+      ip: getClientIp(req),
+    });
+  }
 
   function countSubordinates(employeeId) {
     return db
@@ -595,8 +620,55 @@ export function createApiRouter() {
     });
   });
 
+  // --- Kiosk Device Pairing & Key Management ---
+  router.get('/kiosk/key', requireHrAdmin, (_req, res) => {
+    res.json({ kioskKey: getRawSetting('kiosk_secret', '') });
+  });
+
+  router.post('/kiosk/rotate-key', requireSuperAdmin, (req, res) => {
+    const nextKey = `PKG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('kiosk_secret', nextKey);
+    hotCache.invalidateTags(['settings']);
+    audit(req, 'ROTATE_KIOSK_KEY', 'system', 'kiosk_secret', 'Merotasi kunci aktivasi Terminal Kiosk');
+    res.json({ ok: true, kioskKey: nextKey });
+  });
+
+  router.post('/kiosk/pair', (req, res) => {
+    const rate = checkLoginRateLimit(req, 'kiosk_pair');
+    if (rate.blocked) {
+      return res.status(429).json({
+        error: `Terlalu banyak percobaan aktivasi kiosk. Coba lagi dalam ${Math.ceil(rate.retrySec / 60)} menit.`,
+      });
+    }
+    const { kioskKey, identifier, pin } = req.body || {};
+    const expected = String(getRawSetting('kiosk_secret', '')).trim();
+    if (kioskKey && expected && String(kioskKey).trim() === expected) {
+      clearLoginFailures(req, 'kiosk_pair');
+      return res.json({ ok: true, kioskKey: expected, mode: 'key' });
+    }
+    if (identifier && pin) {
+      const cleanId = String(identifier).trim().toLowerCase();
+      const emp = db
+        .prepare("SELECT * FROM employees WHERE (LOWER(nik) = ? OR LOWER(email) = ?) AND status = 'active'")
+        .get(cleanId, cleanId);
+      if (emp && verifyPin(pin, emp.pin) && (canOpenPortal(emp) || emp.is_terminal_admin)) {
+        clearLoginFailures(req, 'kiosk_pair');
+        audit(
+          { ...req, authUser: emp },
+          'KIOSK_PAIR',
+          'system',
+          'kiosk',
+          `Aktivasi perangkat Terminal Kiosk oleh ${emp.name} (${emp.nik})`
+        );
+        return res.json({ ok: true, kioskKey: expected, mode: 'admin', pairedBy: emp.name });
+      }
+    }
+    recordLoginFailure(req, 'kiosk_pair');
+    return res.status(401).json({ error: 'Kunci Kiosk atau akun Admin tidak valid.' });
+  });
+
   // --- Biometric Face Descriptors (Terminal Kiosk) ---
-  router.get('/face/descriptors', (req, res) => {
+  router.get('/face/descriptors', requireAuthOrKiosk, (req, res) => {
     cachedJson(req, res, { key: 'face:descriptors', ttlMs: 60000, tags: ['employees', 'face'] }, () => {
       const rows = db
         .prepare(`
@@ -702,7 +774,7 @@ export function createApiRouter() {
   });
 
   // --- Quick Employee List & Auth ---
-  router.get('/employees/quick-list', (req, res) => {
+  router.get('/employees/quick-list', requireAuthOrKiosk, (req, res) => {
     cachedJson(req, res, { key: 'employees:quick', ttlMs: 30000, tags: ['employees'] }, () => {
       return db
         .prepare(`
@@ -736,6 +808,12 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'NIK/Email dan PIN wajib diisi' });
     }
     const cleanId = String(identifier).trim().toLowerCase();
+    const rate = checkLoginRateLimit(req, cleanId);
+    if (rate.blocked) {
+      return res.status(429).json({
+        error: `Akun dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi dalam ${Math.ceil(rate.retrySec / 60)} menit.`,
+      });
+    }
     const emp = db
       .prepare(`
         SELECT e.*, s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,
@@ -748,10 +826,20 @@ export function createApiRouter() {
       `)
       .get(cleanId, cleanId);
 
-    if (!emp || emp.pin !== String(pin).trim()) {
+    if (!emp || !verifyPin(pin, emp.pin)) {
+      recordLoginFailure(req, cleanId);
+      writeAuditLog({
+        actor: emp ? { id: emp.id, nik: emp.nik, name: emp.name } : { id: null, nik: cleanId, name: 'Unknown' },
+        action: 'LOGIN_FAILED',
+        entityType: 'auth',
+        entityId: cleanId,
+        summary: `Login gagal untuk "${cleanId}"`,
+        ip: getClientIp(req),
+      });
       return res.status(401).json({ error: 'NIK/Email atau PIN tidak sesuai' });
     }
 
+    clearLoginFailures(req, cleanId);
     const sysRole = isSuperAdminUser(emp) ? 'SUPER_ADMIN' : (emp.system_role || 'USER');
     if (requirePortalRole && !canOpenPortal({ ...emp, system_role: sysRole })) {
       return res.status(403).json({
@@ -772,6 +860,12 @@ export function createApiRouter() {
   });
 
   router.post('/auth/login-face', (req, res) => {
+    const rate = checkLoginRateLimit(req, 'face_login');
+    if (rate.blocked) {
+      return res.status(429).json({
+        error: `Terlalu banyak percobaan login wajah gagal. Coba lagi dalam ${Math.ceil(rate.retrySec / 60)} menit.`,
+      });
+    }
     const { descriptor, requirePortalRole = false } = req.body || {};
     if (!Array.isArray(descriptor) || descriptor.length < 64) {
       return res.status(400).json({ error: 'Data biometrik wajah tidak valid.' });
@@ -805,8 +899,11 @@ export function createApiRouter() {
     }
 
     if (!bestMatch) {
+      recordLoginFailure(req, 'face_login');
       return res.status(401).json({ error: 'Wajah tidak dikenali atau belum terdaftar.' });
     }
+
+    clearLoginFailures(req, 'face_login');
 
     const sysRole = isSuperAdminUser(bestMatch) ? 'SUPER_ADMIN' : (bestMatch.system_role || 'USER');
     if (requirePortalRole && !canOpenPortal({ ...bestMatch, system_role: sysRole })) {
@@ -855,10 +952,11 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'PIN baru wajib 4–12 karakter.' });
     }
     const row = db.prepare('SELECT id, pin FROM employees WHERE id = ?').get(req.authUser.id);
-    if (!row || row.pin !== String(currentPin).trim()) {
+    if (!row || !verifyPin(currentPin, row.pin)) {
       return res.status(400).json({ error: 'PIN saat ini tidak sesuai.' });
     }
-    db.prepare('UPDATE employees SET pin = ? WHERE id = ?').run(cleanNew, req.authUser.id);
+    db.prepare('UPDATE employees SET pin = ? WHERE id = ?').run(hashPin(cleanNew), req.authUser.id);
+    audit(req, 'CHANGE_PIN', 'employee', req.authUser.id, `Karyawan ${req.authUser.nik} mengubah PIN pribadi`);
     hotCache.invalidateTags(['employees', 'bundle']);
     res.json({ ok: true, message: 'PIN pribadi berhasil diperbarui.' });
   });
@@ -911,7 +1009,23 @@ export function createApiRouter() {
     const nowMs = Date.now();
     const nowMins = parseHHMMToMinutes(nowTime.slice(0, 5));
 
-    const hydratedShift = hydrateShiftFields(emp);
+    // Apply approved Shift Swap override for today if any
+    let effectiveEmp = emp;
+    const todayOverride = db
+      .prepare(`
+        SELECT s.id as shift_id, s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
+               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
+        FROM shift_overrides o
+        JOIN shifts s ON s.id = o.shift_id
+        WHERE o.employee_id = ? AND o.date = ?
+        LIMIT 1
+      `)
+      .get(emp.id, today);
+    if (todayOverride) {
+      effectiveEmp = { ...emp, ...todayOverride };
+    }
+
+    const hydratedShift = hydrateShiftFields(effectiveEmp);
     const officeLoc = locationLabel || settings.office_name || 'Graha PKG, Jakarta Selatan';
 
     // Check any open (unclosed) attendance across ALL dates first
@@ -1163,7 +1277,7 @@ export function createApiRouter() {
   }
 
   // --- AUTOMATIC Terminal Clock (Scan #1 = Masuk, Scan #2 = Pulang, Locked by Admin Time Windows) ---
-  router.post('/attendance/clock', (req, res) => {
+  router.post('/attendance/clock', requireAuthOrKiosk, (req, res) => {
     const {
       employee_id,
       nik,
@@ -1193,7 +1307,7 @@ export function createApiRouter() {
     return res.status(result.httpStatus).json(result.body);
   });
 
-  // --- Mobile GPS + Photo Clock with Geofence & Anti-Fake-GPS Guard ---
+  // --- Mobile GPS + Photo + Biometric Face Verification (Vermuk) Clock ---
   router.post('/attendance/mobile-gps', requireAuth, (req, res) => {
     const {
       employee_id,
@@ -1205,6 +1319,7 @@ export function createApiRouter() {
       clientSuspect = false,
       clientReasons = [],
       selfie_in,
+      face_descriptor = null,
       notes = null,
     } = req.body || {};
 
@@ -1227,6 +1342,49 @@ export function createApiRouter() {
     }
 
     const settings = getSettingsMap();
+
+    // Biometric Face Verification (Vermuk) for Mobile GPS Clock
+    let faceConfidence = 0;
+    let faceGuardNote = '';
+    if (emp.face_descriptor) {
+      if (!Array.isArray(face_descriptor) || face_descriptor.length < 64) {
+        return res.status(422).json({
+          faceMismatch: true,
+          error: 'Verifikasi wajah (Vermuk) wajib berhasil sebelum mengirim absen mobile.',
+        });
+      }
+      try {
+        const enrolledDesc = JSON.parse(emp.face_descriptor);
+        const dist = euclideanDistance(face_descriptor, enrolledDesc);
+        if (dist > 0.54) {
+          audit(
+            req,
+            'MOBILE_FACE_MISMATCH',
+            'attendance',
+            emp.id,
+            `Verifikasi wajah mobile gagal untuk ${emp.nik} (${emp.name}), jarak=${dist.toFixed(3)}`
+          );
+          return res.status(422).json({
+            faceMismatch: true,
+            error: 'Verifikasi wajah (Vermuk) gagal: wajah di kamera tidak cocok dengan data biometrik Anda.',
+          });
+        }
+        faceConfidence = Number(Math.max(60, Math.min(99.8, (1 - dist) * 125)).toFixed(1));
+        faceGuardNote = ` • Vermuk ${faceConfidence}%`;
+      } catch {
+        return res.status(500).json({ error: 'Data biometrik wajah karyawan rusak, hubungi Admin.' });
+      }
+    } else if (settings.require_mobile_face_enrollment === 'true') {
+      return res.status(403).json({
+        faceNotEnrolled: true,
+        error: 'Wajah Anda belum terdaftar. Silakan daftarkan wajah di Terminal/Portal HR terlebih dahulu.',
+      });
+    } else {
+      faceGuardNote = Array.isArray(face_descriptor) && face_descriptor.length >= 64
+        ? ' • Wajah terdeteksi (belum enroll)'
+        : '';
+    }
+
     const today = getTodayStr();
     const nowMins = parseHHMMToMinutes(getNowTimeStr().slice(0, 5));
     const existingToday = db
@@ -1244,6 +1402,13 @@ export function createApiRouter() {
       nowMins,
     });
     if (!guard.ok) {
+      audit(
+        req,
+        'FAKE_GPS_BLOCKED',
+        'attendance',
+        emp.id,
+        `Ditolak Anti-Fake GPS untuk ${emp.nik}: ${guard.reasons.join('; ')}`
+      );
       return res.status(422).json({
         fakeGpsDetected: true,
         error: `Ditolak sistem Anti-Fake GPS: ${guard.reasons[0]}`,
@@ -1265,23 +1430,94 @@ export function createApiRouter() {
     }
 
     const result = executeClockForEmployee(emp, {
-      method: 'MOBILE_GPS_PHOTO',
+      method: emp.face_descriptor ? 'MOBILE_GPS_FACE' : 'MOBILE_GPS_PHOTO',
       selfie_in,
-      face_confidence: 0,
-      notes: notes || `GPS Verified (±${Math.round(Number(accuracy))}m) • Jarak ${Math.round(distMeters)}m`,
+      face_confidence: faceConfidence,
+      notes: notes || `GPS Verified (±${Math.round(Number(accuracy))}m) • Jarak ${Math.round(distMeters)}m${faceGuardNote}`,
       locationLabel: `${workLoc.name} (${Math.round(distMeters)}m)`,
       distanceMeters: distMeters,
       lat: Number(lat),
       lng: Number(lng),
       gpsAccuracy: Math.round(Number(accuracy)),
-      gpsGuardStatus: 'VERIFIED_GPS',
-      overtimeSource: 'MOBILE_GPS_PHOTO',
+      gpsGuardStatus: emp.face_descriptor ? 'VERIFIED_GPS_FACE' : 'VERIFIED_GPS',
+      overtimeSource: emp.face_descriptor ? 'MOBILE_GPS_FACE' : 'MOBILE_GPS_PHOTO',
     });
     return res.status(result.httpStatus).json({
       ...result.body,
+      faceConfidence,
       distanceMeters: Math.round(distMeters),
       workLocation: workLoc,
     });
+  });
+
+  // --- Offline Attendance Queue Sync ---
+  router.post('/attendance/sync', requireAuthOrKiosk, (req, res) => {
+    const { items } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.json({ ok: true, synced: 0, skipped: 0 });
+    }
+    const isHrOrKiosk =
+      req.isKiosk ||
+      (req.authUser && (isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'attendance')));
+
+    let synced = 0;
+    let skipped = 0;
+
+    db.exec('BEGIN');
+    try {
+      for (const raw of items.slice(0, 100)) {
+        const empId = Number(raw?.employee_id || 0);
+        const date = String(raw?.date || '').slice(0, 10);
+        const time = String(raw?.time || '').slice(0, 8);
+        if (!empId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}/.test(time)) {
+          skipped++;
+          continue;
+        }
+        if (!isHrOrKiosk && req.authUser?.id !== empId) {
+          skipped++;
+          continue;
+        }
+        const emp = findActiveEmployee(empId, null);
+        if (!emp) {
+          skipped++;
+          continue;
+        }
+        const existing = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND date = ?').get(empId, date);
+        const normTime = time.length === 5 ? `${time}:00` : time;
+        const workMode = ['WFO', 'WFH', 'DINAS'].includes(raw?.work_mode) ? raw.work_mode : 'WFO';
+        const method = String(raw?.method || 'OFFLINE_SYNC');
+        const loc = String(raw?.location || 'Offline Sync');
+        const dist = Number(raw?.distance_meters || 0);
+
+        if (!existing) {
+          db.prepare(`
+            INSERT INTO attendance (employee_id, date, clock_in, work_mode, method_in, status, location_in, distance_meters, notes)
+            VALUES (?, ?, ?, ?, ?, 'Hadir', ?, ?, 'Disinkronkan dari antrean offline')
+          `).run(empId, date, normTime, workMode, method, loc, dist);
+          synced++;
+        } else if (!existing.clock_out && existing.clock_in && normTime > existing.clock_in) {
+          const workMins = Math.max(0, parseHHMMToMinutes(normTime.slice(0, 5)) - parseHHMMToMinutes(existing.clock_in.slice(0, 5)));
+          db.prepare(`
+            UPDATE attendance SET clock_out = ?, method_out = ?, location_out = ?, work_minutes = ?, updated_at = datetime('now')
+            WHERE id = ?
+          `).run(normTime, method, loc, workMins, existing.id);
+          synced++;
+        } else {
+          skipped++;
+        }
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(500).json({ error: err?.message || 'Gagal menyinkronkan antrean offline.' });
+    }
+
+    if (synced > 0) {
+      hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
+      broadcastEvent('attendance_updated', { action: 'OFFLINE_SYNC', synced });
+      audit(req, 'OFFLINE_SYNC', 'attendance', '', `Sinkronisasi ${synced} data absensi dari antrean offline`);
+    }
+    res.json({ ok: true, synced, skipped });
   });
 
   // --- Complete Employee Bundle (Bulan Ini + Bulan Lalu + Lemburan + Cuti/Izin) ---
@@ -1407,6 +1643,59 @@ export function createApiRouter() {
           .prepare("SELECT p.*, e.nik, e.name, e.department, e.role, e.job_level FROM payslips p JOIN employees e ON e.id = p.employee_id WHERE p.employee_id = ? AND p.status = 'published' ORDER BY p.month DESC LIMIT 24")
           .all(empId);
 
+        const shiftSwaps = db
+          .prepare(`
+            SELECT sw.*,
+                   req.name as requester_name, req.nik as requester_nik, req.department as requester_department,
+                   tgt.name as target_name, tgt.nik as target_nik, tgt.department as target_department,
+                   rs.name as requester_shift_name, (rs.start_time || '-' || rs.end_time) as requester_shift_time,
+                   ts.name as target_shift_name, (ts.start_time || '-' || ts.end_time) as target_shift_time
+            FROM shift_swaps sw
+            JOIN employees req ON req.id = sw.requester_id
+            JOIN employees tgt ON tgt.id = sw.target_employee_id
+            JOIN shifts rs ON rs.id = sw.requester_shift_id
+            JOIN shifts ts ON ts.id = sw.target_shift_id
+            WHERE sw.requester_id = ? OR sw.target_employee_id = ?
+            ORDER BY sw.id DESC LIMIT 40
+          `)
+          .all(empId, empId);
+
+        const teamShiftSwaps =
+          subIds.length > 0
+            ? db
+                .prepare(`
+                  SELECT sw.*,
+                         req.name as requester_name, req.nik as requester_nik, req.department as requester_department,
+                         tgt.name as target_name, tgt.nik as target_nik, tgt.department as target_department,
+                         rs.name as requester_shift_name, (rs.start_time || '-' || rs.end_time) as requester_shift_time,
+                         ts.name as target_shift_name, (ts.start_time || '-' || ts.end_time) as target_shift_time
+                  FROM shift_swaps sw
+                  JOIN employees req ON req.id = sw.requester_id
+                  JOIN employees tgt ON tgt.id = sw.target_employee_id
+                  JOIN shifts rs ON rs.id = sw.requester_shift_id
+                  JOIN shifts ts ON ts.id = sw.target_shift_id
+                  WHERE sw.requester_id IN (${subIds.map(() => '?').join(',')})
+                     OR sw.target_employee_id IN (${subIds.map(() => '?').join(',')})
+                     OR sw.supervisor_id = ?
+                  ORDER BY CASE WHEN sw.status IN ('pending_supervisor', 'pending_hr') THEN 0 ELSE 1 END, sw.id DESC
+                  LIMIT 40
+                `)
+                .all(...subIds, ...subIds, empId)
+            : [];
+
+        const swapCandidates = db
+          .prepare(`
+            SELECT e.id, e.nik, e.name, e.department, e.role, e.shift_id,
+                   s.name as shift_name, s.start_time, s.end_time
+            FROM employees e
+            JOIN shifts s ON s.id = e.shift_id
+            WHERE e.status = 'active' AND e.id != ? AND UPPER(e.nik) != 'A001'
+            ORDER BY CASE WHEN e.shift_id != ? THEN 0 ELSE 1 END,
+                     CASE WHEN e.department = ? THEN 0 ELSE 1 END,
+                     e.name ASC
+          `)
+          .all(empId, emp.shift_id, emp.department);
+
         const selfSerialized = requester.id === empId ? serializeEmployeeSelf(emp) : serializeEmployeeForViewer(emp, requester);
 
         return {
@@ -1424,6 +1713,9 @@ export function createApiRouter() {
           subordinatesCount: teamEmployees.length,
           teamEmployees,
           teamRequests,
+          shiftSwaps,
+          teamShiftSwaps,
+          swapCandidates,
           payslips,
           summary: {
             presentDays: history.length,
@@ -1442,7 +1734,7 @@ export function createApiRouter() {
   });
 
   // --- Dashboard (HR Portal) ---
-  router.get('/dashboard', (req, res) => {
+  router.get('/dashboard', requireAuthOrKiosk, (req, res) => {
     const today = getTodayStr();
     cachedJson(
       req,
@@ -1554,7 +1846,7 @@ export function createApiRouter() {
   });
 
   // --- Attendance List ---
-  router.get('/attendance', (req, res) => {
+  router.get('/attendance', requireAuthOrKiosk, (req, res) => {
     const { date, start_date, end_date, employee_id, department, status, search, limit = '150' } = req.query;
     const cacheKey = `att:${date || ''}:${start_date || ''}:${end_date || ''}:${employee_id || ''}:${department || 'all'}:${status || 'all'}:${search || ''}:${limit}`;
 
@@ -1626,6 +1918,7 @@ export function createApiRouter() {
         updated_at = datetime('now')
     `).run(Number(employee_id), date, clock_in || null, clock_out || null, work_mode, status, workMinutes, notes);
 
+    audit(req, 'MANUAL_ATTENDANCE', 'attendance', `${employee_id}:${date}`, `Input absensi manual untuk karyawan #${employee_id} tanggal ${date} (${status})`, null, { clock_in, clock_out, status, work_mode, notes });
     hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
     broadcastEvent('attendance_updated', { action: 'MANUAL', employee_id, date });
     res.status(201).json({ ok: true });
@@ -1650,6 +1943,15 @@ export function createApiRouter() {
       WHERE id = ?
     `).run(newIn, newOut, status ?? existing.status, work_mode ?? existing.work_mode, workMinutes, notes ?? existing.notes, id);
 
+    audit(
+      req,
+      'EDIT_ATTENDANCE',
+      'attendance',
+      id,
+      `Koreksi absensi #${id} (tgl ${existing.date})`,
+      { clock_in: existing.clock_in, clock_out: existing.clock_out, status: existing.status, work_mode: existing.work_mode },
+      { clock_in: newIn, clock_out: newOut, status: status ?? existing.status, work_mode: work_mode ?? existing.work_mode }
+    );
     hotCache.invalidateTags(['attendance', 'dashboard', 'bundle']);
     broadcastEvent('attendance_updated', { action: 'EDIT', id });
     res.json({ ok: true });
@@ -2382,7 +2684,7 @@ export function createApiRouter() {
           deptObj ? deptObj.name : department,
           deptObj ? deptObj.id : null,
           role,
-          String(pin),
+          hashPin(String(pin)),
           Number(shift_id),
           avatar_color,
           phone,
@@ -2490,7 +2792,7 @@ export function createApiRouter() {
         deptObj ? deptObj.name : (department ?? emp.department),
         deptObj ? deptObj.id : emp.department_id,
         role ?? emp.role,
-        pin !== undefined && String(pin).trim() ? String(pin).trim() : emp.pin,
+        pin !== undefined && String(pin).trim() ? hashPin(String(pin).trim()) : emp.pin,
         shift_id !== undefined ? Number(shift_id) : emp.shift_id,
         isSuperAdminUser(emp) ? 'active' : (status ?? emp.status),
         phone ?? emp.phone,
@@ -2508,6 +2810,15 @@ export function createApiRouter() {
       return res.status(409).json({ error: 'Email sudah digunakan karyawan lain' });
     }
 
+    audit(
+      req,
+      'UPDATE_EMPLOYEE',
+      'employee',
+      id,
+      `Memperbarui data karyawan ${emp.nik} (${name ?? emp.name})`,
+      { name: emp.name, department: emp.department, role: emp.role, shift_id: emp.shift_id, status: emp.status },
+      { name: name ?? emp.name, department: deptObj ? deptObj.name : (department ?? emp.department), role: role ?? emp.role, shift_id: shift_id !== undefined ? Number(shift_id) : emp.shift_id, status: status ?? emp.status }
+    );
     hotCache.invalidateTags(['employees', 'departments', 'face', 'dashboard', 'bundle']);
     broadcastEvent('employee_updated', { action: 'UPDATE', id });
     res.json({ ok: true });
@@ -2699,29 +3010,30 @@ export function createApiRouter() {
       `)
       .get(Number(employee_id));
     const supervisorId = empRow?.supervisor_id || (empRow?.head_employee_id && empRow.head_employee_id !== Number(employee_id) ? empRow.head_employee_id : null);
+    const initialStage = supervisorId ? 'SUPERVISOR' : 'HR';
     const mask = normalizeWorkDaysMask(empRow?.work_days_mask, empRow?.work_days || 5);
     const daysCount = calcDaysInclusive(start_date, end_date, mask, Boolean(empRow?.holiday_work));
     const info = db
       .prepare(`
-        INSERT INTO requests (employee_id, supervisor_id, type, start_date, end_date, days_count, reason, attachment_note)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO requests (employee_id, supervisor_id, type, start_date, end_date, days_count, reason, attachment_note, approval_stage)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      .run(Number(employee_id), supervisorId, type, start_date, end_date, daysCount, reason, attachment_note);
+      .run(Number(employee_id), supervisorId, type, start_date, end_date, daysCount, reason, attachment_note, initialStage);
 
     hotCache.invalidateTags(['requests', 'dashboard', 'bundle']);
     broadcastEvent('request_updated', { action: 'CREATE', id: info.lastInsertRowid });
-    res.status(201).json({ ok: true, id: info.lastInsertRowid, supervisor_id: supervisorId });
+    res.status(201).json({ ok: true, id: info.lastInsertRowid, supervisor_id: supervisorId, approval_stage: initialStage });
   });
 
   router.patch('/requests/:id', requireAuth, (req, res) => {
     const id = Number(req.params.id);
-    const { status, reviewed_by } = req.body || {};
+    const { status, reviewed_by, rejection_reason = '', force_final = false } = req.body || {};
     if (!['approved', 'rejected', 'pending'].includes(status)) {
       return res.status(400).json({ error: 'Status tidak valid' });
     }
     const existing = db
       .prepare(`
-        SELECT r.*, e.supervisor_id as emp_supervisor_id, e.department, e.job_level
+        SELECT r.*, e.supervisor_id as emp_supervisor_id, e.department, e.job_level, e.name as emp_name, e.nik as emp_nik
         FROM requests r JOIN employees e ON e.id = r.employee_id WHERE r.id = ?
       `)
       .get(id);
@@ -2737,12 +3049,227 @@ export function createApiRouter() {
     }
 
     const reviewer = reviewed_by || `${reqUser.name} (${reqUser.job_level || 'Atasan'})`;
-    db.prepare(`
-      UPDATE requests SET status = ?, reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?
-    `).run(status, reviewer, id);
+    const currentStage = existing.approval_stage || (existing.status === 'pending' ? 'HR' : 'DONE');
+
+    if (status === 'rejected') {
+      db.prepare(`
+        UPDATE requests
+        SET status = 'rejected', approval_stage = 'DONE', rejection_reason = ?, reviewed_by = ?, reviewed_at = datetime('now')
+        WHERE id = ?
+      `).run(String(rejection_reason || ''), reviewer, id);
+      audit(req, 'REJECT_REQUEST', 'request', id, `Menolak pengajuan ${existing.type} milik ${existing.emp_nik} (${existing.emp_name})`);
+    } else if (status === 'approved') {
+      // Multi-level: Level 1 Supervisor -> Level 2 HR/Portal Final
+      if (currentStage === 'SUPERVISOR' && !force_final && !canPortalReview) {
+        db.prepare(`
+          UPDATE requests
+          SET status = 'pending', approval_stage = 'HR',
+              supervisor_approved_by = ?, supervisor_approved_at = datetime('now'),
+              reviewed_by = ?, reviewed_at = datetime('now')
+          WHERE id = ?
+        `).run(reviewer, reviewer, id);
+        audit(req, 'SUPERVISOR_APPROVE_REQUEST', 'request', id, `Atasan menyetujui tahap 1 (${existing.type}) milik ${existing.emp_nik}, diteruskan ke HR`);
+        hotCache.invalidateTags(['requests', 'dashboard', 'bundle']);
+        broadcastEvent('request_updated', { action: 'SUPERVISOR_APPROVED', id });
+        return res.json({ ok: true, stage: 'HR', message: 'Disetujui Atasan — diteruskan ke HR untuk persetujuan final.' });
+      }
+      if (!canPortalReview && currentStage === 'HR') {
+        return res.status(403).json({ error: 'Tahap 1 sudah disetujui Atasan. Menunggu persetujuan final HR/Portal.' });
+      }
+      db.prepare(`
+        UPDATE requests
+        SET status = 'approved', approval_stage = 'DONE',
+            hr_approved_by = ?, hr_approved_at = datetime('now'),
+            reviewed_by = ?, reviewed_at = datetime('now')
+        WHERE id = ?
+      `).run(reviewer, reviewer, id);
+      audit(req, 'FINAL_APPROVE_REQUEST', 'request', id, `Persetujuan final pengajuan ${existing.type} milik ${existing.emp_nik} (${existing.emp_name})`);
+    } else {
+      db.prepare(`
+        UPDATE requests SET status = 'pending', approval_stage = 'HR', reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?
+      `).run(reviewer, id);
+    }
 
     hotCache.invalidateTags(['requests', 'dashboard', 'bundle']);
     broadcastEvent('request_updated', { action: 'REVIEW', id, status });
+    res.json({ ok: true });
+  });
+
+  // --- Shift Swaps (Tukar Shift Lawan Shift + Approval Berjenjang) ---
+  router.get('/shift-swaps', requireAuth, (req, res) => {
+    const canSeeAll = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'requests') || hasPortalPermission(req.authUser, 'shifts_locations');
+    const conds = ['1=1'];
+    const params = [];
+    if (!canSeeAll) {
+      conds.push('(sw.requester_id = ? OR sw.target_employee_id = ? OR sw.supervisor_id = ? OR req.supervisor_id = ?)');
+      params.push(req.authUser.id, req.authUser.id, req.authUser.id, req.authUser.id);
+    }
+    const rows = db
+      .prepare(`
+        SELECT sw.*,
+               req.name as requester_name, req.nik as requester_nik, req.department as requester_department,
+               tgt.name as target_name, tgt.nik as target_nik, tgt.department as target_department,
+               rs.name as requester_shift_name, (rs.start_time || '-' || rs.end_time) as requester_shift_time,
+               ts.name as target_shift_name, (ts.start_time || '-' || ts.end_time) as target_shift_time
+        FROM shift_swaps sw
+        JOIN employees req ON req.id = sw.requester_id
+        JOIN employees tgt ON tgt.id = sw.target_employee_id
+        JOIN shifts rs ON rs.id = sw.requester_shift_id
+        JOIN shifts ts ON ts.id = sw.target_shift_id
+        WHERE ${conds.join(' AND ')}
+        ORDER BY CASE WHEN sw.status IN ('pending_target', 'pending_supervisor', 'pending_hr') THEN 0 ELSE 1 END, sw.id DESC
+        LIMIT 100
+      `)
+      .all(...params);
+    res.json(rows);
+  });
+
+  router.post('/shift-swaps', requireAuth, (req, res) => {
+    const { target_employee_id, swap_date, reason = '' } = req.body || {};
+    const requesterId = req.authUser.id;
+    const targetId = Number(target_employee_id || 0);
+    if (!targetId || !swap_date || !/^\d{4}-\d{2}-\d{2}$/.test(String(swap_date))) {
+      return res.status(400).json({ error: 'Lawan shift dan tanggal tukar shift wajib diisi.' });
+    }
+    if (targetId === requesterId) {
+      return res.status(400).json({ error: 'Tidak dapat menukar shift dengan diri sendiri.' });
+    }
+    const reqEmp = db
+      .prepare(`
+        SELECT e.*, d.head_employee_id
+        FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+        WHERE e.id = ? AND e.status = 'active'
+      `)
+      .get(requesterId);
+    const tgtEmp = db
+      .prepare("SELECT * FROM employees WHERE id = ? AND status = 'active'")
+      .get(targetId);
+    if (!reqEmp || !tgtEmp) {
+      return res.status(404).json({ error: 'Karyawan atau lawan shift tidak ditemukan.' });
+    }
+    if (reqEmp.shift_id === tgtEmp.shift_id) {
+      return res.status(400).json({ error: `Shift Anda dan ${tgtEmp.name} sama. Pilih rekan dengan shift berbeda.` });
+    }
+    const dup = db
+      .prepare("SELECT id FROM shift_swaps WHERE requester_id = ? AND swap_date = ? AND status NOT IN ('rejected')")
+      .get(requesterId, String(swap_date));
+    if (dup) {
+      return res.status(409).json({ error: 'Anda sudah memiliki pengajuan tukar shift di tanggal tersebut.' });
+    }
+
+    const supervisorId =
+      reqEmp.supervisor_id ||
+      (reqEmp.head_employee_id && reqEmp.head_employee_id !== requesterId ? reqEmp.head_employee_id : null);
+
+    const info = db
+      .prepare(`
+        INSERT INTO shift_swaps (requester_id, target_employee_id, swap_date, requester_shift_id, target_shift_id, reason, status, supervisor_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending_target', ?)
+      `)
+      .run(requesterId, targetId, String(swap_date), reqEmp.shift_id, tgtEmp.shift_id, String(reason || '').trim() || 'Tukar shift', supervisorId);
+
+    audit(req, 'CREATE_SHIFT_SWAP', 'shift_swap', info.lastInsertRowid, `${reqEmp.nik} mengajukan tukar shift tgl ${swap_date} dengan ${tgtEmp.nik}`);
+    hotCache.invalidateTags(['bundle', 'requests', 'dashboard']);
+    broadcastEvent('request_updated', { action: 'SHIFT_SWAP_CREATE', id: info.lastInsertRowid });
+    res.status(201).json({ ok: true, id: info.lastInsertRowid, status: 'pending_target' });
+  });
+
+  router.patch('/shift-swaps/:id', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const { action, rejection_reason = '' } = req.body || {};
+    const sw = db
+      .prepare(`
+        SELECT sw.*, req.supervisor_id as req_sup_id, req.department as req_dept, req.nik as req_nik, tgt.nik as tgt_nik
+        FROM shift_swaps sw
+        JOIN employees req ON req.id = sw.requester_id
+        JOIN employees tgt ON tgt.id = sw.target_employee_id
+        WHERE sw.id = ?
+      `)
+      .get(id);
+    if (!sw) return res.status(404).json({ error: 'Pengajuan tukar shift tidak ditemukan.' });
+
+    const user = req.authUser;
+    const reviewer = `${user.name} (${user.job_level || 'Atasan'})`;
+    const isTarget = user.id === sw.target_employee_id;
+    const isRequester = user.id === sw.requester_id;
+    const isSupervisor =
+      sw.supervisor_id === user.id ||
+      sw.req_sup_id === user.id ||
+      (user.job_level === 'PIMPINAN_DEPT' && user.department === sw.req_dept && user.id !== sw.requester_id);
+    const isHr = isSuperAdminUser(user) || isDirectorUser(user) || hasPortalPermission(user, 'requests') || hasPortalPermission(user, 'shifts_locations');
+
+    const applyShiftOverrides = () => {
+      const upsertOv = db.prepare(`
+        INSERT INTO shift_overrides (employee_id, date, shift_id, source, ref_id)
+        VALUES (?, ?, ?, 'SHIFT_SWAP', ?)
+        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, ref_id = excluded.ref_id
+      `);
+      upsertOv.run(sw.requester_id, sw.swap_date, sw.target_shift_id, id);
+      upsertOv.run(sw.target_employee_id, sw.swap_date, sw.requester_shift_id, id);
+    };
+
+    if (action === 'target_accept') {
+      if (!isTarget) return res.status(403).json({ error: 'Hanya lawan shift yang dituju yang dapat menyetujui.' });
+      if (sw.status !== 'pending_target') return res.status(400).json({ error: 'Pengajuan ini tidak lagi menunggu konfirmasi lawan shift.' });
+      const nextStatus = sw.supervisor_id || sw.req_sup_id ? 'pending_supervisor' : 'pending_hr';
+      db.prepare("UPDATE shift_swaps SET status = ?, target_accepted_at = datetime('now') WHERE id = ?").run(nextStatus, id);
+      audit(req, 'TARGET_ACCEPT_SHIFT_SWAP', 'shift_swap', id, `${sw.tgt_nik} menyetujui ajakan tukar shift ${sw.req_nik} tgl ${sw.swap_date}`);
+    } else if (action === 'target_reject' || action === 'cancel') {
+      if (!isTarget && !isRequester && !isHr) return res.status(403).json({ error: 'Tidak berwenang membatalkan/menolak pengajuan ini.' });
+      db.prepare("UPDATE shift_swaps SET status = 'rejected', rejection_reason = ? WHERE id = ?").run(String(rejection_reason || 'Ditolak/Dibatalkan'), id);
+      audit(req, 'REJECT_SHIFT_SWAP', 'shift_swap', id, `Tukar shift #${id} dibatalkan/ditolak oleh ${user.nik}`);
+    } else if (action === 'approve') {
+      if (!isSupervisor && !isHr) {
+        return res.status(403).json({ error: 'Hanya Atasan atau HR yang dapat menyetujui tukar shift.' });
+      }
+      if (sw.status === 'pending_target') {
+        return res.status(400).json({ error: 'Menunggu persetujuan lawan shift terlebih dahulu.' });
+      }
+      if (sw.status === 'pending_supervisor' && !isHr) {
+        db.prepare(`
+          UPDATE shift_swaps
+          SET status = 'pending_hr', supervisor_status = 'approved',
+              supervisor_reviewed_by = ?, supervisor_reviewed_at = datetime('now')
+          WHERE id = ?
+        `).run(reviewer, id);
+        audit(req, 'SUPERVISOR_APPROVE_SHIFT_SWAP', 'shift_swap', id, `Atasan menyetujui tahap 1 tukar shift #${id} (${sw.req_nik} ↔ ${sw.tgt_nik})`);
+        hotCache.invalidateTags(['bundle', 'requests', 'dashboard']);
+        broadcastEvent('request_updated', { action: 'SHIFT_SWAP_SUPERVISOR', id });
+        return res.json({ ok: true, status: 'pending_hr', message: 'Disetujui Atasan — diteruskan ke HR untuk finalisasi jadwal.' });
+      }
+      // Final approval (HR / Director / Super Admin)
+      db.exec('BEGIN');
+      try {
+        db.prepare(`
+          UPDATE shift_swaps
+          SET status = 'approved', hr_status = 'approved',
+              hr_reviewed_by = ?, hr_reviewed_at = datetime('now')
+          WHERE id = ?
+        `).run(reviewer, id);
+        applyShiftOverrides();
+        db.exec('COMMIT');
+      } catch (err) {
+        try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+        return res.status(500).json({ error: err?.message || 'Gagal menerapkan jadwal tukar shift.' });
+      }
+      audit(req, 'FINAL_APPROVE_SHIFT_SWAP', 'shift_swap', id, `Tukar shift #${id} (${sw.req_nik} ↔ ${sw.tgt_nik} tgl ${sw.swap_date}) disetujui final & jadwal diterapkan`);
+    } else if (action === 'reject') {
+      if (!isSupervisor && !isHr) return res.status(403).json({ error: 'Hanya Atasan atau HR yang dapat menolak tukar shift.' });
+      db.prepare(`
+        UPDATE shift_swaps
+        SET status = 'rejected', rejection_reason = ?,
+            supervisor_status = CASE WHEN status = 'pending_supervisor' THEN 'rejected' ELSE supervisor_status END,
+            hr_status = CASE WHEN status = 'pending_hr' THEN 'rejected' ELSE hr_status END,
+            hr_reviewed_by = ?, hr_reviewed_at = datetime('now')
+        WHERE id = ?
+      `).run(String(rejection_reason || 'Ditolak'), reviewer, id);
+      audit(req, 'REJECT_SHIFT_SWAP', 'shift_swap', id, `Menolak tukar shift #${id} (${sw.req_nik} ↔ ${sw.tgt_nik})`);
+    } else {
+      return res.status(400).json({ error: 'Aksi tukar shift tidak valid.' });
+    }
+
+    hotCache.invalidateTags(['bundle', 'requests', 'dashboard', 'employees']);
+    broadcastEvent('request_updated', { action: 'SHIFT_SWAP_UPDATE', id });
     res.json({ ok: true });
   });
 
@@ -3016,9 +3543,282 @@ export function createApiRouter() {
       upsert.run(k, String(v));
     }
     db.exec('COMMIT');
+    audit(req, 'UPDATE_SETTINGS', 'settings', 'global', `Memperbarui pengaturan sistem (${Object.keys(updates).join(', ')})`, null, updates);
     hotCache.invalidateTags(['settings', 'bundle']);
     broadcastEvent('settings_updated', updates);
     res.json({ ok: true, settings: getSettingsMap() });
+  });
+
+  // --- Audit Logs (KHUSUS SUPER USER A001) ---
+  router.get('/audit-logs', requireSuperAdmin, (req, res) => {
+    const { action, entity_type, search, limit = '200' } = req.query;
+    const conds = ['1=1'];
+    const params = [];
+    if (action && action !== 'ALL') {
+      conds.push('action = ?');
+      params.push(String(action));
+    }
+    if (entity_type && entity_type !== 'ALL') {
+      conds.push('entity_type = ?');
+      params.push(String(entity_type));
+    }
+    if (search && String(search).trim()) {
+      const q = `%${String(search).trim().toLowerCase()}%`;
+      conds.push('(LOWER(actor_name) LIKE ? OR LOWER(actor_nik) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(action) LIKE ?)');
+      params.push(q, q, q, q);
+    }
+    params.push(Math.min(500, Math.max(10, Number(limit) || 200)));
+    const rows = db
+      .prepare(`SELECT * FROM audit_logs WHERE ${conds.join(' AND ')} ORDER BY id DESC LIMIT ?`)
+      .all(...params);
+    res.json(rows);
+  });
+
+  // --- Import Massal Karyawan (Excel .xlsx / CSV) ---
+  router.get('/employees/import-template', requirePortalPermission('employees'), (_req, res) => {
+    const sampleRows = [
+      {
+        NIK: 'PKG-101',
+        Nama: 'Budi Santoso',
+        Email: 'budi@pkg.co.id',
+        Departemen: 'Operasional',
+        Jabatan: 'Staff Operasional',
+        Gender: 'L',
+        Shift_Code: 'REG',
+        Mode_Absensi: 'TERMINAL_FACE',
+        Tipe_Payroll: 'BULANAN',
+        Level_Jabatan: 'KARYAWAN',
+        No_HP: '081234567890',
+        Kuota_Cuti: 12,
+        PIN: '1234',
+      },
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(sampleRows);
+    ws['!cols'] = [
+      { wch: 12 }, { wch: 24 }, { wch: 24 }, { wch: 20 }, { wch: 22 },
+      { wch: 8 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 16 },
+      { wch: 16 }, { wch: 12 }, { wch: 10 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, 'Template_Karyawan');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="template-import-karyawan-pkg.xlsx"');
+    res.send(buf);
+  });
+
+  router.post('/employees/import', requirePortalPermission('employees'), (req, res) => {
+    const { fileBase64 } = req.body || {};
+    if (!fileBase64 || typeof fileBase64 !== 'string') {
+      return res.status(400).json({ error: 'File Excel/CSV wajib diunggah.' });
+    }
+    let rows = [];
+    try {
+      const cleanB64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
+      const buf = Buffer.from(cleanB64, 'base64');
+      const wb = XLSX.read(buf, { type: 'buffer' });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet) return res.status(400).json({ error: 'File Excel kosong.' });
+      rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+    } catch (err) {
+      return res.status(400).json({ error: `Gagal membaca file Excel/CSV: ${err?.message || 'format tidak valid'}` });
+    }
+
+    if (!rows.length) {
+      return res.status(400).json({ error: 'Tidak ada baris data pada file.' });
+    }
+
+    const shifts = db.prepare('SELECT id, code, name FROM shifts').all();
+    const firstShiftId = shifts[0]?.id || 1;
+    const findShiftId = (val) => {
+      const s = String(val || '').trim().toLowerCase();
+      if (!s) return firstShiftId;
+      const found = shifts.find((x) => x.code.toLowerCase() === s || x.name.toLowerCase() === s);
+      return found ? found.id : firstShiftId;
+    };
+
+    const pick = (obj, keys) => {
+      for (const k of keys) {
+        if (obj[k] !== undefined && String(obj[k]).trim() !== '') return String(obj[k]).trim();
+      }
+      return '';
+    };
+
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+    const errors = [];
+
+    db.exec('BEGIN');
+    try {
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const rowNum = i + 2;
+        const nik = pick(r, ['NIK', 'nik', 'Nip', 'NIP']).toUpperCase();
+        const name = pick(r, ['Nama', 'nama', 'Name', 'name', 'NAMA']);
+        const deptName = pick(r, ['Departemen', 'departemen', 'Department', 'department']) || 'Operasional';
+        const role = pick(r, ['Jabatan', 'jabatan', 'Role', 'role']) || 'Staff';
+        if (!nik || !name) {
+          skipped++;
+          errors.push(`Baris ${rowNum}: NIK dan Nama wajib diisi.`);
+          continue;
+        }
+        if (nik === 'A001') {
+          skipped++;
+          errors.push(`Baris ${rowNum}: NIK A001 tidak dapat ditimpa via import.`);
+          continue;
+        }
+
+        const emailRaw = pick(r, ['Email', 'email']);
+        const cleanEmail = emailRaw ? emailRaw.toLowerCase() : null;
+        const genderRaw = pick(r, ['Gender', 'gender', 'JK', 'Jenis_Kelamin']).toUpperCase();
+        const gender = genderRaw === 'P' || genderRaw === 'WANITA' || genderRaw === 'PEREMPUAN' ? 'P' : 'L';
+        const shiftId = findShiftId(pick(r, ['Shift_Code', 'Shift', 'shift_code', 'shift']));
+        const modeRaw = pick(r, ['Mode_Absensi', 'attendance_mode', 'Mode']).toUpperCase();
+        const mode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(modeRaw) ? modeRaw : 'TERMINAL_FACE';
+        const payrollRaw = pick(r, ['Tipe_Payroll', 'payroll_type', 'Payroll']).toUpperCase();
+        const payrollType = ['BULANAN', 'HARIAN'].includes(payrollRaw) ? payrollRaw : 'BULANAN';
+        const levelRaw = pick(r, ['Level_Jabatan', 'job_level', 'Level']).toUpperCase();
+        const jobLevel = JOB_LEVELS.includes(levelRaw) ? levelRaw : 'KARYAWAN';
+        const phone = pick(r, ['No_HP', 'HP', 'phone', 'Phone']);
+        const quota = Number(pick(r, ['Kuota_Cuti', 'leave_quota'])) || 12;
+        const pin = pick(r, ['PIN', 'pin']) || '1234';
+
+        const deptObj = resolveDepartmentFields({ department: deptName });
+        const existing = db.prepare('SELECT id FROM employees WHERE UPPER(nik) = ?').get(nik);
+        if (existing) {
+          db.prepare(`
+            UPDATE employees
+            SET name = ?, email = COALESCE(?, email), department = ?, department_id = ?, role = ?,
+                shift_id = ?, phone = ?, gender = ?, leave_quota = ?, job_level = ?, payroll_type = ?, attendance_mode = ?
+            WHERE id = ?
+          `).run(name, cleanEmail, deptObj ? deptObj.name : deptName, deptObj ? deptObj.id : null, role, shiftId, phone, gender, quota, jobLevel, payrollType, mode, existing.id);
+          updated++;
+        } else {
+          db.prepare(`
+            INSERT INTO employees (nik, name, email, department, department_id, role, pin, shift_id, avatar_color, phone, gender, leave_quota, system_role, job_level, payroll_type, attendance_mode, location_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '#1F1629', ?, ?, ?, 'USER', ?, ?, ?, 1)
+          `).run(nik, name, cleanEmail, deptObj ? deptObj.name : deptName, deptObj ? deptObj.id : null, role, hashPin(pin), shiftId, phone, gender, quota, jobLevel, payrollType, mode);
+          inserted++;
+        }
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(500).json({ error: err?.message || 'Gagal mengimpor data karyawan.' });
+    }
+
+    audit(req, 'IMPORT_EMPLOYEES', 'employee', 'bulk', `Import massal karyawan: ${inserted} baru, ${updated} diperbarui, ${skipped} dilewati`);
+    hotCache.invalidateTags(['employees', 'departments', 'dashboard', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'IMPORT', inserted, updated });
+    res.json({ ok: true, inserted, updated, skipped, errors: errors.slice(0, 20) });
+  });
+
+  // --- Export Laporan Excel (.xlsx) Multi-Sheet ---
+  router.get('/attendance/export-xlsx', requireHrAdmin, (req, res) => {
+    const today = getTodayStr();
+    const monthParam = String(req.query.month || '').slice(0, 7);
+    const targetMonth = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    const startDate = String(req.query.start_date || `${targetMonth}-01`);
+    const endDate = String(req.query.end_date || `${targetMonth}-31`);
+
+    const emps = db
+      .prepare(`
+        SELECT e.*, s.name as shift_name, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
+        FROM employees e JOIN shifts s ON s.id = e.shift_id
+        WHERE e.status = 'active'
+        ORDER BY e.nik ASC
+      `)
+      .all();
+
+    const summarySheetRows = emps.map((emp) => {
+      const m = computeMonthMetricsForEmployee(emp, targetMonth);
+      return {
+        NIK: emp.nik,
+        Nama: emp.name,
+        Departemen: emp.department,
+        Jabatan: emp.role,
+        Shift: emp.shift_name,
+        Hari_Kerja: m.expectedDays,
+        Hadir: m.presentDays,
+        Tepat_Waktu: m.onTimeDays,
+        Terlambat: m.lateDays,
+        Total_Telat_Menit: m.totalLateMins,
+        Cuti_Izin: m.leaveDays,
+        Alpa: m.alphaDays,
+        Lembur_Disetujui_Jam: Number((m.approvedOtMins / 60).toFixed(2)),
+        Sisa_Cuti: m.leaveBalance,
+      };
+    });
+
+    const attRows = db
+      .prepare(`
+        SELECT a.date, e.nik, e.name, e.department, s.name as shift_name,
+               a.clock_in, a.clock_out, a.status, a.work_mode, a.method_in,
+               a.late_minutes, a.work_minutes, a.overtime_minutes, a.face_confidence, a.location_in, a.notes
+        FROM attendance a
+        JOIN employees e ON e.id = a.employee_id
+        JOIN shifts s ON s.id = e.shift_id
+        WHERE a.date >= ? AND a.date <= ?
+        ORDER BY a.date DESC, e.nik ASC
+      `)
+      .all(startDate, endDate)
+      .map((r) => ({
+        Tanggal: r.date,
+        NIK: r.nik,
+        Nama: r.name,
+        Departemen: r.department,
+        Shift: r.shift_name,
+        Jam_Masuk: r.clock_in || '-',
+        Jam_Pulang: r.clock_out || '-',
+        Status: r.status,
+        Mode: r.work_mode,
+        Metode: r.method_in || '-',
+        Telat_Menit: r.late_minutes || 0,
+        Kerja_Menit: r.work_minutes || 0,
+        Lembur_Menit: r.overtime_minutes || 0,
+        Akurasi_Wajah: r.face_confidence || 0,
+        Lokasi: r.location_in || '-',
+        Catatan: r.notes || '',
+      }));
+
+    const otRows = db
+      .prepare(`
+        SELECT o.date, e.nik, e.name, e.department, o.start_time, o.end_time,
+               o.duration_minutes, o.task_description, o.status, o.submitted_by, o.reviewed_by
+        FROM overtime_logs o
+        JOIN employees e ON e.id = o.employee_id
+        WHERE o.date >= ? AND o.date <= ?
+        ORDER BY o.date DESC, o.id DESC
+      `)
+      .all(startDate, endDate)
+      .map((o) => ({
+        Tanggal: o.date,
+        NIK: o.nik,
+        Nama: o.name,
+        Departemen: o.department,
+        Mulai: o.start_time,
+        Selesai: o.end_time || '-',
+        Durasi_Menit: o.duration_minutes || 0,
+        Uraian: o.task_description,
+        Status: o.status,
+        Diajukan_Oleh: o.submitted_by || '-',
+        Disetujui_Oleh: o.reviewed_by || '-',
+      }));
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.json_to_sheet(summarySheetRows.length ? summarySheetRows : [{ Info: 'Tidak ada data' }]);
+    const ws2 = XLSX.utils.json_to_sheet(attRows.length ? attRows : [{ Info: 'Tidak ada data absensi' }]);
+    const ws3 = XLSX.utils.json_to_sheet(otRows.length ? otRows : [{ Info: 'Tidak ada data lembur' }]);
+    XLSX.utils.book_append_sheet(wb, ws1, `Rekap_${targetMonth}`);
+    XLSX.utils.book_append_sheet(wb, ws2, 'Detail_Absensi');
+    XLSX.utils.book_append_sheet(wb, ws3, 'Lembur');
+
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    audit(req, 'EXPORT_EXCEL', 'attendance', targetMonth, `Mengunduh laporan Excel absensi periode ${startDate} s/d ${endDate}`);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="laporan-absensi-pkg-${targetMonth}.xlsx"`);
+    res.send(buf);
   });
 
   // --- Holidays / Tanggal Merah ---
@@ -3514,20 +4314,66 @@ export function createApiRouter() {
         await runCmd('git', ['reset', '--hard', `origin/${branch}`], 20000);
         steps.push(`git sync: diperbarui ke origin/${branch} (${remoteHash.slice(0, 7)})`);
 
-        if (depsChanged) {
-          await runCmd('npm', ['install', '--include=dev'], 180000);
-          steps.push('npm install: dependensi diperbarui');
+        try {
+          if (depsChanged) {
+            await runCmd('npm', ['install', '--include=dev'], 180000);
+            steps.push('npm install: dependensi diperbarui');
+          }
+          // Syntax & integrity verification before accepting update
+          const serverFiles = ['server/src/index.js', 'server/src/routes.js', 'server/src/db.js', 'server/src/auth.js'];
+          for (const sf of serverFiles) {
+            await runCmd('node', ['--check', sf], 15000);
+          }
+          steps.push('verifikasi syntax backend: lolos (node --check)');
+
+          if (frontendChanged || depsChanged) {
+            await runCmd('npm', ['run', 'build'], 180000);
+            steps.push('npm run build: Portal HR & Mobile Karyawan selesai di-build');
+          }
+          db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('last_update_error', '')").run();
+        } catch (verifyErr) {
+          const reason = verifyErr?.stderr?.trim() || verifyErr?.message || 'Build/verifikasi gagal';
+          steps.push(`GAGAL verifikasi/build: ${reason}`);
+          // Automatic rollback to previous working commit
+          await runCmd('git', ['reset', '--hard', oldHash], 20000);
+          steps.push(`ROLLBACK otomatis ke commit stabil sebelumnya (${oldHash.slice(0, 7)})`);
+          if (frontendChanged || depsChanged) {
+            await runCmd('npm', ['run', 'build'], 180000).catch(() => {});
+          }
+          db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('last_update_error', ?)").run(
+            `${new Date().toISOString()} — Rollback ke ${oldHash.slice(0, 7)}: ${reason.slice(0, 300)}`
+          );
+          writeAuditLog({
+            actor: { id: null, nik: 'SYSTEM', name: 'Auto-Update Guard' },
+            action: 'AUTO_UPDATE_ROLLBACK',
+            entityType: 'system',
+            entityId: remoteHash.slice(0, 7),
+            summary: `Auto-update gagal & di-rollback ke ${oldHash.slice(0, 7)}: ${reason.slice(0, 200)}`,
+          });
+          hotCache.invalidateTags(['settings']);
+          return {
+            ok: false,
+            status: 500,
+            rolledBack: true,
+            commit: oldHash.slice(0, 7),
+            error: `Update dibatalkan & otomatis di-rollback ke versi stabil (${oldHash.slice(0, 7)}): ${reason}`,
+            steps,
+          };
         }
-        if (frontendChanged || depsChanged) {
-          await runCmd('npm', ['run', 'build'], 180000);
-          steps.push('npm run build: Portal HR & Mobile Karyawan selesai di-build');
-        }
+
         if (dockerChanged) {
           steps.push('Catatan: Dockerfile/docker-compose.yml ikut berubah (rebuild container disarankan jika ada paket OS baru).');
         }
         if (backendChanged) {
           steps.push('Backend diperbarui — server akan restart otomatis untuk memuat perubahan.');
         }
+        writeAuditLog({
+          actor: { id: null, nik: 'SYSTEM', name: 'Auto-Update' },
+          action: 'SYSTEM_UPDATE',
+          entityType: 'system',
+          entityId: remoteHash.slice(0, 7),
+          summary: `Sistem berhasil diperbarui ke commit ${remoteHash.slice(0, 7)}`,
+        });
       } else {
         steps.push('Tidak ada commit baru di GitHub (sudah versi terbaru)');
       }

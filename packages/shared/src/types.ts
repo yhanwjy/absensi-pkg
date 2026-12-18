@@ -227,6 +227,54 @@ export interface AttendanceRecord {
   shift_name?: string;
 }
 
+export type ApprovalStage = 'SUPERVISOR' | 'HR' | 'DONE';
+
+export interface AuditLogItem {
+  id: number;
+  actor_id: number | null;
+  actor_nik: string;
+  actor_name: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  summary: string;
+  before_json: string | null;
+  after_json: string | null;
+  ip_address: string;
+  created_at: string;
+}
+
+export interface ShiftSwapRequest {
+  id: number;
+  requester_id: number;
+  target_employee_id: number;
+  swap_date: string;
+  requester_shift_id: number;
+  target_shift_id: number;
+  reason: string;
+  status: 'pending_target' | 'pending_supervisor' | 'pending_hr' | 'approved' | 'rejected';
+  target_accepted_at?: string | null;
+  supervisor_id?: number | null;
+  supervisor_status?: 'pending' | 'approved' | 'rejected';
+  supervisor_reviewed_by?: string | null;
+  supervisor_reviewed_at?: string | null;
+  hr_status?: 'pending' | 'approved' | 'rejected';
+  hr_reviewed_by?: string | null;
+  hr_reviewed_at?: string | null;
+  rejection_reason?: string;
+  created_at: string;
+  requester_name?: string;
+  requester_nik?: string;
+  requester_department?: string;
+  target_name?: string;
+  target_nik?: string;
+  target_department?: string;
+  requester_shift_name?: string;
+  requester_shift_time?: string;
+  target_shift_name?: string;
+  target_shift_time?: string;
+}
+
 export interface OvertimeLog {
   id: number;
   employee_id: number;
@@ -237,6 +285,12 @@ export interface OvertimeLog {
   task_description: string;
   source: string;
   status: 'pending' | 'approved' | 'rejected';
+  approval_stage?: ApprovalStage;
+  supervisor_approved_by?: string | null;
+  supervisor_approved_at?: string | null;
+  hr_approved_by?: string | null;
+  hr_approved_at?: string | null;
+  rejection_reason?: string;
   submitted_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -260,6 +314,12 @@ export interface LeaveRequest {
   reason: string;
   attachment_note?: string;
   status: 'pending' | 'approved' | 'rejected';
+  approval_stage?: ApprovalStage;
+  supervisor_approved_by?: string | null;
+  supervisor_approved_at?: string | null;
+  hr_approved_by?: string | null;
+  hr_approved_at?: string | null;
+  rejection_reason?: string;
   submitted_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -301,6 +361,19 @@ export interface EmployeeBundle {
     job_level?: JobLevel;
   }>;
   teamRequests?: LeaveRequest[];
+  shiftSwaps?: ShiftSwapRequest[];
+  teamShiftSwaps?: ShiftSwapRequest[];
+  swapCandidates?: Array<{
+    id: number;
+    nik: string;
+    name: string;
+    department: string;
+    role: string;
+    shift_id: number;
+    shift_name: string;
+    start_time: string;
+    end_time: string;
+  }>;
   payslips?: Payslip[];
   summary: {
     presentDays: number;
@@ -388,6 +461,9 @@ export interface AppSettings {
   min_scan_gap_minutes: string;
   google_maps_api_key?: string;
   auto_update_enabled?: string;
+  require_mobile_face_enrollment?: string;
+  kiosk_secret?: string;
+  last_update_error?: string;
 }
 
 export interface UnclosedAttendanceRecord extends AttendanceRecord {

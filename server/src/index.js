@@ -31,6 +31,12 @@ app.get('/health', (_req, res) => {
 
 app.use('/api', createApiRouter());
 
+// Serve self-hosted AI face models locally (zero CDN dependency)
+const modelsDir = path.join(__dirname, '..', 'models');
+if (fs.existsSync(modelsDir)) {
+  app.use('/models', express.static(modelsDir, { maxAge: '30d', immutable: true }));
+}
+
 // Serve production builds if available
 const portalDist = path.join(__dirname, '..', '..', 'apps', 'admin-portal', 'dist');
 const mobileDist = path.join(__dirname, '..', '..', 'apps', 'mobile-karyawan', 'dist');

@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { hashPin, isHashedPin } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(__dirname, '..', 'data');
@@ -193,10 +194,67 @@ export function initDatabase() {
       FOREIGN KEY (employee_id) REFERENCES employees(id)
     );
 
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id INTEGER DEFAULT NULL,
+      actor_nik TEXT DEFAULT '',
+      actor_name TEXT DEFAULT 'System',
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      before_json TEXT DEFAULT NULL,
+      after_json TEXT DEFAULT NULL,
+      ip_address TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS shift_swaps (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      requester_id INTEGER NOT NULL,
+      target_employee_id INTEGER NOT NULL,
+      swap_date TEXT NOT NULL,
+      requester_shift_id INTEGER NOT NULL,
+      target_shift_id INTEGER NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending_target',
+      target_accepted_at TEXT DEFAULT NULL,
+      supervisor_id INTEGER DEFAULT NULL,
+      supervisor_status TEXT NOT NULL DEFAULT 'pending',
+      supervisor_reviewed_by TEXT DEFAULT NULL,
+      supervisor_reviewed_at TEXT DEFAULT NULL,
+      hr_status TEXT NOT NULL DEFAULT 'pending',
+      hr_reviewed_by TEXT DEFAULT NULL,
+      hr_reviewed_at TEXT DEFAULT NULL,
+      rejection_reason TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (requester_id) REFERENCES employees(id),
+      FOREIGN KEY (target_employee_id) REFERENCES employees(id),
+      FOREIGN KEY (requester_shift_id) REFERENCES shifts(id),
+      FOREIGN KEY (target_shift_id) REFERENCES shifts(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS shift_overrides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      shift_id INTEGER NOT NULL,
+      source TEXT NOT NULL DEFAULT 'SHIFT_SWAP',
+      ref_id INTEGER DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(employee_id, date),
+      FOREIGN KEY (employee_id) REFERENCES employees(id),
+      FOREIGN KEY (shift_id) REFERENCES shifts(id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
     CREATE INDEX IF NOT EXISTS idx_attendance_emp_date ON attendance(employee_id, date);
     CREATE INDEX IF NOT EXISTS idx_overtime_emp ON overtime_logs(employee_id, date);
     CREATE INDEX IF NOT EXISTS idx_requests_status ON requests(status);
+    CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_logs(action);
+    CREATE INDEX IF NOT EXISTS idx_shift_swaps_date ON shift_swaps(swap_date);
+    CREATE INDEX IF NOT EXISTS idx_shift_overrides_emp_date ON shift_overrides(employee_id, date);
   `);
 
   ensureMigrations();
@@ -240,6 +298,12 @@ function ensureMigrations() {
 
   const reqCols = db.prepare(`PRAGMA table_info(requests)`).all().map((c) => c.name);
   if (!reqCols.includes('supervisor_id')) db.exec(`ALTER TABLE requests ADD COLUMN supervisor_id INTEGER DEFAULT NULL`);
+  if (!reqCols.includes('approval_stage')) db.exec(`ALTER TABLE requests ADD COLUMN approval_stage TEXT NOT NULL DEFAULT 'HR'`);
+  if (!reqCols.includes('supervisor_approved_by')) db.exec(`ALTER TABLE requests ADD COLUMN supervisor_approved_by TEXT DEFAULT NULL`);
+  if (!reqCols.includes('supervisor_approved_at')) db.exec(`ALTER TABLE requests ADD COLUMN supervisor_approved_at TEXT DEFAULT NULL`);
+  if (!reqCols.includes('hr_approved_by')) db.exec(`ALTER TABLE requests ADD COLUMN hr_approved_by TEXT DEFAULT NULL`);
+  if (!reqCols.includes('hr_approved_at')) db.exec(`ALTER TABLE requests ADD COLUMN hr_approved_at TEXT DEFAULT NULL`);
+  if (!reqCols.includes('rejection_reason')) db.exec(`ALTER TABLE requests ADD COLUMN rejection_reason TEXT DEFAULT ''`);
 
   // Seed/Sync Master Departemen from existing employee departments
   const existingDepts = db.prepare(`SELECT DISTINCT TRIM(department) as name FROM employees WHERE department IS NOT NULL AND TRIM(department) != ''`).all();
@@ -346,6 +410,12 @@ function ensureMigrations() {
   if (!otCols.includes('submitted_by')) {
     db.exec(`ALTER TABLE overtime_logs ADD COLUMN submitted_by TEXT DEFAULT NULL`);
   }
+  if (!otCols.includes('approval_stage')) db.exec(`ALTER TABLE overtime_logs ADD COLUMN approval_stage TEXT NOT NULL DEFAULT 'HR'`);
+  if (!otCols.includes('supervisor_approved_by')) db.exec(`ALTER TABLE overtime_logs ADD COLUMN supervisor_approved_by TEXT DEFAULT NULL`);
+  if (!otCols.includes('supervisor_approved_at')) db.exec(`ALTER TABLE overtime_logs ADD COLUMN supervisor_approved_at TEXT DEFAULT NULL`);
+  if (!otCols.includes('hr_approved_by')) db.exec(`ALTER TABLE overtime_logs ADD COLUMN hr_approved_by TEXT DEFAULT NULL`);
+  if (!otCols.includes('hr_approved_at')) db.exec(`ALTER TABLE overtime_logs ADD COLUMN hr_approved_at TEXT DEFAULT NULL`);
+  if (!otCols.includes('rejection_reason')) db.exec(`ALTER TABLE overtime_logs ADD COLUMN rejection_reason TEXT DEFAULT ''`);
 
   const upsertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   upsertSetting.run('lock_checkout_to_shift', 'true');
@@ -366,6 +436,9 @@ function ensurePostSeedDefaults() {
   upsertDefault.run('voice_character_mode', 'cross');
   upsertDefault.run('auto_update_enabled', 'true');
   upsertDefault.run('auth_secret', crypto.randomBytes(32).toString('hex'));
+  upsertDefault.run('kiosk_secret', `PKG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`);
+  upsertDefault.run('require_mobile_face_enrollment', 'false');
+  upsertDefault.run('last_update_error', '');
 
   // Ensure unified Super User account A001 exists & retains SUPER_ADMIN privileges
   const existingSuper = db.prepare("SELECT id FROM employees WHERE nik = 'A001'").get();
@@ -396,6 +469,46 @@ function ensurePostSeedDefaults() {
     );
   } else {
     db.prepare("UPDATE employees SET system_role = 'SUPER_ADMIN', is_terminal_admin = 1, status = 'active' WHERE nik = 'A001'").run();
+  }
+
+  // Auto-migrate any plaintext PINs to scrypt hashes
+  const allPins = db.prepare('SELECT id, pin FROM employees').all();
+  const updPin = db.prepare('UPDATE employees SET pin = ? WHERE id = ?');
+  for (const row of allPins) {
+    if (row.pin && !isHashedPin(row.pin)) {
+      updPin.run(hashPin(row.pin), row.id);
+    }
+  }
+}
+
+export function writeAuditLog({
+  actor = null,
+  action,
+  entityType,
+  entityId = '',
+  summary = '',
+  before = null,
+  after = null,
+  ip = '',
+}) {
+  try {
+    db.prepare(`
+      INSERT INTO audit_logs (actor_id, actor_nik, actor_name, action, entity_type, entity_id, summary, before_json, after_json, ip_address)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      actor?.id ? Number(actor.id) : null,
+      String(actor?.nik || ''),
+      String(actor?.name || 'System'),
+      String(action || 'UNKNOWN'),
+      String(entityType || 'system'),
+      String(entityId ?? ''),
+      String(summary || ''),
+      before !== null && before !== undefined ? JSON.stringify(before).slice(0, 8000) : null,
+      after !== null && after !== undefined ? JSON.stringify(after).slice(0, 8000) : null,
+      String(ip || '')
+    );
+  } catch {
+    // never crash main request on audit log error
   }
 }
 

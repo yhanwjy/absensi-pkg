@@ -32,9 +32,12 @@ import {
   captureSquareThumbnail,
   detectAndExtractFace,
   formatDurationMinutes,
+  getAuthToken,
   getInitials,
+  getKioskKey,
   loadFaceModels,
   matchFaceDescriptor,
+  setKioskKey,
   useFastQuery,
 } from '@absensi/shared';
 import { BrandMark } from '../components/BrandMark';
@@ -663,6 +666,124 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
       void document.exitFullscreen().then(() => setIsFullscreen(false));
     }
   };
+
+  const [kioskPaired, setKioskPaired] = useState<boolean>(() => Boolean(getAuthToken() || getKioskKey()));
+  const [pairKeyInput, setPairKeyInput] = useState('');
+  const [pairNikInput, setPairNikInput] = useState('');
+  const [pairPinInput, setPairPinInput] = useState('');
+  const [pairError, setPairError] = useState('');
+  const [pairBusy, setPairBusy] = useState(false);
+
+  const handlePairKiosk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPairBusy(true);
+    setPairError('');
+    try {
+      const res = await fetch('/api/kiosk/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kioskKey: pairKeyInput.trim() || undefined,
+          identifier: pairNikInput.trim() || undefined,
+          pin: pairPinInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPairError(data.error || 'Aktivasi kiosk gagal.');
+      } else {
+        setKioskKey(data.kioskKey);
+        setKioskPaired(true);
+        void refreshEmps();
+        void refreshFaces();
+        void refreshDash();
+        void refreshTodayAtt();
+      }
+    } catch {
+      setPairError('Gagal terhubung ke server.');
+    } finally {
+      setPairBusy(false);
+    }
+  };
+
+  if (!kioskPaired) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
+        <form
+          onSubmit={handlePairKiosk}
+          className="w-full max-w-md space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-xl"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0F172A] text-white">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-base font-extrabold text-[#0F172A]">Aktivasi Perangkat Kiosk</h1>
+              <p className="text-xs text-[#64748B]">
+                Masukkan Kunci Kiosk (dari Portal HR → Pengaturan) atau akun Admin Terminal.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-[#475569]">Kunci Kiosk (Opsional)</label>
+              <input
+                value={pairKeyInput}
+                onChange={(e) => setPairKeyInput(e.target.value)}
+                placeholder="Contoh: PKG-1A2B3C4D"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs outline-none focus:border-[#0F172A]"
+              />
+            </div>
+            <div className="text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              atau login Admin Terminal / HR
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={pairNikInput}
+                onChange={(e) => setPairNikInput(e.target.value)}
+                placeholder="NIK Admin (cth: A001)"
+                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#0F172A]"
+              />
+              <input
+                type="password"
+                value={pairPinInput}
+                onChange={(e) => setPairPinInput(e.target.value)}
+                placeholder="PIN Admin"
+                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#0F172A]"
+              />
+            </div>
+          </div>
+
+          {pairError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {pairError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {!kioskLocked && (
+              <button
+                type="button"
+                onClick={onSwitchToPortal}
+                className="rounded-xl border border-[#E2E8F0] px-3.5 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
+              >
+                Ke Portal HR
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={pairBusy}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
+            >
+              {pairBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
+              Aktifkan Terminal
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#1C1917] lg:h-dvh lg:overflow-hidden">

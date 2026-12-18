@@ -4,8 +4,31 @@ const DB_NAME = 'pkg_absensi_fast_cache';
 const STORE_KV = 'kv_cache';
 const STORE_OUTBOX = 'offline_outbox';
 const AUTH_TOKEN_KEY = 'pkg_auth_token';
+const KIOSK_KEY_STORAGE = 'pkg_kiosk_key';
 
 const authListeners = new Set<() => void>();
+
+export function getKioskKey(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(KIOSK_KEY_STORAGE) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setKioskKey(key: string | null) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (key && key.trim()) {
+        localStorage.setItem(KIOSK_KEY_STORAGE, key.trim());
+      } else {
+        localStorage.removeItem(KIOSK_KEY_STORAGE);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getAuthToken(): string | null {
   try {
@@ -50,9 +73,13 @@ export function installApiAuthInterceptor() {
     }
 
     const token = getAuthToken();
+    const kioskKey = getKioskKey();
     const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`);
+    }
+    if (kioskKey && !headers.has('X-Kiosk-Key')) {
+      headers.set('X-Kiosk-Key', kioskKey);
     }
 
     const res = await origFetch(input, { ...init, headers });
@@ -192,6 +219,10 @@ export async function revalidateKey<T>(key: string, url: string): Promise<T | nu
       const token = getAuthToken();
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
+      }
+      const kioskKey = getKioskKey();
+      if (kioskKey) {
+        headers['X-Kiosk-Key'] = kioskKey;
       }
 
       const res = await fetch(url, { headers, cache: 'no-cache' });

@@ -10,6 +10,7 @@
   "dependencies": {
     "compression": "^1.8.0",
     "cors": "^2.8.5",
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "xlsx": "^0.18.5"
   }
 }
