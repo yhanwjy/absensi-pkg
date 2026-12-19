@@ -28,18 +28,15 @@ export function AuditLogTab() {
           <div>
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-5 w-5 text-amber-600" />
-              <h2 className="text-lg font-extrabold text-slate-900">Audit Log Sistem (Khusus Super User)</h2>
+              <h2 className="text-base font-extrabold text-slate-900">Audit Log</h2>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Rekam jejak seluruh perubahan sensitif (absensi, karyawan, approval, pengaturan, login gagal, dan auto-update).
-            </p>
           </div>
           <button
             type="button"
             onClick={() => void refresh()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Muat Ulang
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </button>
         </div>
 

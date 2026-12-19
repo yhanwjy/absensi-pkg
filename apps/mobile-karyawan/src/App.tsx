@@ -985,13 +985,13 @@ export default function App() {
                                   }`}
                                 >
                                   {sw.status === 'pending_target'
-                                    ? 'Menunggu Lawan Shift'
+                                    ? 'Menunggu Rekan'
                                     : sw.status === 'pending_supervisor'
-                                      ? 'Tahap 1: Menunggu Atasan'
+                                      ? 'Menunggu Atasan'
                                       : sw.status === 'pending_hr'
-                                        ? 'Tahap 2: Disetujui Atasan • Menunggu HR'
+                                        ? 'Menunggu HR'
                                         : sw.status === 'approved'
-                                          ? 'Disetujui Final'
+                                          ? 'Disetujui'
                                           : 'Ditolak'}
                                 </span>
                               </div>
@@ -1127,14 +1127,12 @@ export default function App() {
                             }`}
                           >
                             {r.status === 'approved'
-                              ? 'Disetujui Final'
+                              ? 'Disetujui'
                               : r.status === 'rejected'
                                 ? 'Ditolak'
                                 : r.approval_stage === 'SUPERVISOR'
-                                  ? 'Tahap 1: Menunggu Atasan'
-                                  : r.supervisor_approved_by
-                                    ? 'Tahap 2: Disetujui Atasan • Menunggu HR'
-                                    : 'Menunggu HR'}
+                                  ? 'Menunggu Atasan'
+                                  : 'Menunggu HR'}
                           </span>
                         </div>
                         <p className="mt-2 text-xs text-[#1C1917]">{r.reason}</p>
@@ -1313,7 +1311,7 @@ export default function App() {
                       className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3 text-xs font-bold text-white shadow-md hover:bg-[#1D4ED8]"
                     >
                       <CreditCard className="h-4 w-4" />
-                      Lihat ID Card Digital
+                      ID Card Digital
                     </button>
                   </div>
 
@@ -1747,7 +1745,7 @@ export default function App() {
                     className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F172A] py-3 text-xs font-bold text-white"
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5 text-[#2563EB]" />
-                    Kirim Permintaan Tukar Shift
+                    Kirim Pengajuan
                   </button>
                 </motion.form>
               </motion.div>

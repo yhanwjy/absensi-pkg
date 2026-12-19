@@ -2147,7 +2147,7 @@ export default function PortalPage({
                       className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" />
-                      Export Excel (.xlsx)
+                      Excel
                     </button>
                   </div>
                 </div>
@@ -2619,10 +2619,8 @@ export default function PortalPage({
                                   }`}
                               >
                                 {r.approval_stage === 'SUPERVISOR'
-                                  ? 'Tahap 1: Menunggu Atasan'
-                                  : r.supervisor_approved_by
-                                    ? `Tahap 2: Disetujui Atasan (${r.supervisor_approved_by}) • Menunggu HR`
-                                    : 'Tahap 2: Menunggu HR'}
+                                  ? 'Menunggu Atasan'
+                                  : 'Menunggu HR'}
                               </span>
                             )}
                           </div>
@@ -2708,11 +2706,11 @@ export default function PortalPage({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                      Template Excel
+                      Template
                     </button>
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
                       <Upload className="h-3.5 w-3.5" />
-                      {importingEmp ? 'Mengimpor...' : 'Import Excel/CSV'}
+                      {importingEmp ? 'Mengimpor...' : 'Import'}
                       <input
                         type="file"
                         accept=".xlsx,.xls,.csv"
@@ -2984,7 +2982,7 @@ export default function PortalPage({
                                         emp.is_overtime_eligible !== false ? 'text-emerald-700' : 'text-slate-400'
                                       }`}
                                     >
-                                      {emp.is_overtime_eligible !== false ? 'Ya (SPL)' : 'Tidak'}
+                                      {emp.is_overtime_eligible !== false ? 'Ya' : 'Tidak'}
                                     </span>
                                   }
                                 />
@@ -3413,10 +3411,8 @@ export default function PortalPage({
                           <KeyRound className="h-4 w-4" />
                         </div>
                         <div>
-                          <h3 className="text-sm font-bold text-[#0F172A]">Kunci Aktivasi Terminal Kiosk &amp; Vermuk Mobile</h3>
-                          <p className="text-[11px] text-[#78716C]">
-                            Kunci Kiosk mengamankan endpoint Terminal agar tidak bisa diakses publik tanpa aktivasi perangkat.
-                          </p>
+                          <h3 className="text-sm font-bold text-[#0F172A]">Kunci Kiosk &amp; Vermuk Mobile</h3>
+                          <p className="text-[11px] text-[#78716C]">Aktivasi perangkat Terminal Kiosk.</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -3457,10 +3453,8 @@ export default function PortalPage({
 
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
                       <div>
-                        <p className="text-xs font-bold text-slate-800">Wajibkan Enroll Wajah (Vermuk) untuk Absen Mobile GPS</p>
-                        <p className="text-[11px] text-slate-500">
-                          Karyawan yang sudah enroll wajah selalu diverifikasi otomatis. Aktifkan ini untuk memblokir karyawan yang belum mendaftar wajah.
-                        </p>
+                        <p className="text-xs font-bold text-slate-800">Wajib Daftar Wajah (Absen Mobile)</p>
+                        <p className="text-[11px] text-slate-500">Blokir absen mobile jika wajah belum terdaftar.</p>
                       </div>
                       <CustomCheckbox
                         checked={(settingsDraft.require_mobile_face_enrollment ?? settings?.require_mobile_face_enrollment ?? 'false') === 'true'}
@@ -4914,9 +4908,7 @@ export default function PortalPage({
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-base font-extrabold text-[#0F172A]">Switch User</h3>
-                  <p className="text-xs text-[#64748B]">
-                    Pilih role Portal yang ingin Anda gunakan sekarang:
-                  </p>
+                  <p className="text-xs text-[#64748B]">Pilih role Portal:</p>
                 </div>
                 <button
                   type="button"
@@ -4951,9 +4943,7 @@ export default function PortalPage({
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-600">
-                    Akses penuh seluruh Portal, Audit Log &amp; Pengaturan Sistem.
-                  </div>
+                  <div className="text-[11px] text-slate-500">Akses penuh sistem</div>
                 </div>
               </button>
 
@@ -4982,9 +4972,7 @@ export default function PortalPage({
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-600">
-                    Masuk sesuai batasan hak akses halaman Portal yang diberikan.
-                  </div>
+                  <div className="text-[11px] text-slate-500">Sesuai izin Portal</div>
                 </div>
               </button>
             </motion.div>

@@ -87,9 +87,9 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
         {pendingRoleUser ? (
           <div className="mt-6 space-y-3">
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-slate-900">Pilih Role Masuk Portal</h1>
-              <p className="mt-1 text-xs text-slate-500">
-                Halo <b>{pendingRoleUser.name}</b> ({pendingRoleUser.nik}), akun Anda memiliki 2 role akses Portal. Pilih role yang ingin digunakan:
+              <h1 className="text-lg font-extrabold tracking-tight text-slate-900">Pilih Role</h1>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {pendingRoleUser.name} ({pendingRoleUser.nik})
               </p>
             </div>
 
@@ -103,9 +103,7 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-extrabold text-slate-900">Super User</div>
-                <div className="text-[11px] text-slate-600">
-                  Akses penuh seluruh Portal, Audit Log, Akses Role &amp; Pengaturan Sistem.
-                </div>
+                <div className="text-[11px] text-slate-500">Akses penuh sistem</div>
               </div>
               <ArrowRight className="h-4 w-4 shrink-0 text-amber-700" />
             </button>
@@ -119,10 +117,8 @@ export function PortalLoginView({ onSuccess, onSwitchToTerminal }: PortalLoginVi
                 <UserCheck className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-extrabold text-slate-900">Karyawan ({pendingRoleUser.role})</div>
-                <div className="text-[11px] text-slate-600">
-                  Masuk sesuai batasan hak akses halaman Portal yang diberikan untuk akun Anda.
-                </div>
+                <div className="text-xs font-extrabold text-slate-900">Karyawan</div>
+                <div className="text-[11px] text-slate-500">Sesuai izin Portal</div>
               </div>
               <ArrowRight className="h-4 w-4 shrink-0 text-blue-700" />
             </button>

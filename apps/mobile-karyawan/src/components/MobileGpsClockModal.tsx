@@ -274,10 +274,10 @@ export function MobileGpsClockModal({
               }`}
             >
               {!faceModelsReady
-                ? 'Memuat model verifikasi wajah (Vermuk)...'
+                ? 'Memuat Vermuk...'
                 : faceDetected
-                  ? '✓ Wajah Terdeteksi — Siap Verifikasi Biometrik'
-                  : 'Arahkan wajah ke kamera untuk Vermuk'}
+                  ? '✓ Wajah Terdeteksi'
+                  : 'Arahkan wajah ke kamera'}
             </div>
           )}
           {distanceMeters !== null && (

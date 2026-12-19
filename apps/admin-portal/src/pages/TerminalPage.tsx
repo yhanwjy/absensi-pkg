@@ -718,10 +718,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
               <Lock className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-extrabold text-[#0F172A]">Aktivasi Perangkat Kiosk</h1>
-              <p className="text-xs text-[#64748B]">
-                Masukkan Kunci Kiosk (dari Portal HR → Pengaturan) atau akun Admin Terminal.
-              </p>
+              <h1 className="text-base font-extrabold text-[#0F172A]">Aktivasi Kiosk</h1>
+              <p className="text-xs text-[#64748B]">Masukkan Kunci Kiosk atau akun Admin.</p>
             </div>
           </div>
 

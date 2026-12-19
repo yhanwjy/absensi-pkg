@@ -3,10 +3,10 @@ import { ArrowLeftRight, Check, RefreshCw, X } from 'lucide-react';
 import { type ShiftSwapRequest, useFastQuery } from '@absensi/shared';
 
 const STATUS_LABEL: Record<ShiftSwapRequest['status'], { label: string; cls: string }> = {
-  pending_target: { label: 'Menunggu Lawan Shift', cls: 'bg-slate-100 text-slate-700' },
-  pending_supervisor: { label: 'Tahap 1: Menunggu Atasan', cls: 'bg-amber-100 text-amber-800' },
-  pending_hr: { label: 'Tahap 2: Disetujui Atasan • Menunggu HR', cls: 'bg-blue-100 text-blue-800' },
-  approved: { label: 'Disetujui Final (Jadwal Diterapkan)', cls: 'bg-emerald-100 text-emerald-800' },
+  pending_target: { label: 'Menunggu Rekan', cls: 'bg-slate-100 text-slate-700' },
+  pending_supervisor: { label: 'Menunggu Atasan', cls: 'bg-amber-100 text-amber-800' },
+  pending_hr: { label: 'Menunggu HR', cls: 'bg-blue-100 text-blue-800' },
+  approved: { label: 'Disetujui', cls: 'bg-emerald-100 text-emerald-800' },
   rejected: { label: 'Ditolak', cls: 'bg-rose-100 text-rose-700' },
 };
 
@@ -46,11 +46,8 @@ export function ShiftSwapsTab({ onToast }: { onToast: (msg: string, ok?: boolean
           <div>
             <div className="flex items-center gap-2">
               <ArrowLeftRight className="h-5 w-5 text-indigo-600" />
-              <h2 className="text-lg font-extrabold text-slate-900">Pengajuan Tukar Shift</h2>
+              <h2 className="text-base font-extrabold text-slate-900">Tukar Shift</h2>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Alur berjenjang: Karyawan ajukan → Lawan Shift setuju → Atasan setuju → HR Finalisasi (jadwal absensi otomatis berubah di tanggal tukar).
-            </p>
           </div>
           <button
             type="button"
@@ -111,7 +108,7 @@ export function ShiftSwapsTab({ onToast }: { onToast: (msg: string, ok?: boolean
                         onClick={() => void handleAction(sw.id, 'approve')}
                         className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
-                        <Check className="h-3.5 w-3.5" /> Setujui Final
+                        <Check className="h-3.5 w-3.5" /> Setujui
                       </button>
                       <button
                         type="button"

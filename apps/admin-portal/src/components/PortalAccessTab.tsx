@@ -89,11 +89,8 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
             <ShieldCheck className="h-4 w-4" />
           </span>
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Hak Akses &amp; Batasan Portal</h3>
-            <p className="text-xs text-slate-500">
-              Menampilkan khusus karyawan yang sudah dicentang <b>Admin Terminal</b> pada menu <b>Karyawan &amp; Wajah</b>.
-              Akses data gaji tetap otomatis dikunci hanya untuk jabatan di bawah level akun tersebut.
-            </p>
+            <h3 className="text-sm font-bold text-slate-900">Akses &amp; Role Portal</h3>
+            <p className="text-xs text-slate-500">Khusus karyawan berstatus Admin Terminal.</p>
           </div>
         </div>
         <button
@@ -102,7 +99,7 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Muat Ulang
+          Refresh
         </button>
       </div>
 
