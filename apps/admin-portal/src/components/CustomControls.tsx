@@ -612,3 +612,49 @@ export function RowActionMenu({ items }: { items: RowActionItem[] }) {
     </div>
   );
 }
+
+
+interface CustomCheckboxProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  label?: React.ReactNode;
+  size?: 'sm' | 'md';
+  className?: string;
+}
+
+export function CustomCheckbox({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+  size = 'md',
+  className = '',
+}: CustomCheckboxProps) {
+  const boxCls = size === 'sm' ? 'h-4 w-4 rounded-md' : 'h-[18px] w-[18px] rounded-[6px]';
+  const iconCls = size === 'sm' ? 'h-2.5 w-2.5' : 'h-3 w-3';
+
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => !disabled && onChange(!checked)}
+      className={`inline-flex items-center gap-2 select-none text-left transition ${
+        disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'
+      } ${className}`}
+    >
+      <span
+        className={`flex shrink-0 items-center justify-center border transition-all duration-150 ${boxCls} ${
+          checked
+            ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-xs shadow-blue-600/25'
+            : 'border-slate-300 bg-white text-transparent hover:border-blue-400'
+        }`}
+      >
+        <Check className={`${iconCls} stroke-[3] transition-transform duration-150 ${checked ? 'scale-100' : 'scale-0'}`} />
+      </span>
+      {label !== undefined && label !== null && <span>{label}</span>}
+    </button>
+  );
+}

@@ -239,10 +239,13 @@ export default function App() {
     canInputOvertime && employee ? `ot:team-emps:${employee.id}` : null,
     canInputOvertime && employee ? '/api/overtime/team-employees' : null
   );
-  const teamEmployees = useMemo(
-    () => (bundle?.teamEmployees && bundle.teamEmployees.length > 0 ? bundle.teamEmployees : fetchedTeamEmployees),
-    [bundle?.teamEmployees, fetchedTeamEmployees]
-  );
+  const teamEmployees = useMemo(() => {
+    const raw =
+      bundle?.teamEmployees && bundle.teamEmployees.length > 0
+        ? bundle.teamEmployees
+        : fetchedTeamEmployees;
+    return raw.filter((t) => t.is_overtime_eligible !== false);
+  }, [bundle?.teamEmployees, fetchedTeamEmployees]);
 
   const { data: teamOvertimeLogs = [], refresh: refreshTeamOt } = useFastQuery<EmployeeBundle['overtimeLogs']>(
     canInputOvertime && employee ? `ot:team-logs:${employee.id}` : null,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type JobLevel, type PortalPermissionKey, type PortalPermissions, getInitials } from '@absensi/shared';
+import { CustomCheckbox } from './CustomControls';
 
 interface PortalAccessUser {
   id: number;
@@ -160,23 +161,19 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
                           Penuh (Direktur)
                         </span>
                       ) : (
-                        <label className="inline-flex cursor-pointer items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(u.can_access_portal)}
-                            onChange={(e) =>
-                              void updateAccess(u, { can_access_portal: e.target.checked })
-                            }
-                            className="h-4 w-4 accent-blue-600"
-                          />
-                          <span
-                            className={`text-[11px] font-bold ${
-                              u.can_access_portal ? 'text-blue-700' : 'text-slate-400'
-                            }`}
-                          >
-                            {u.can_access_portal ? 'Diizinkan' : 'Tidak'}
-                          </span>
-                        </label>
+                        <CustomCheckbox
+                          checked={Boolean(u.can_access_portal)}
+                          onChange={(next) => void updateAccess(u, { can_access_portal: next })}
+                          label={
+                            <span
+                              className={`text-[11px] font-bold ${
+                                u.can_access_portal ? 'text-blue-700' : 'text-slate-400'
+                              }`}
+                            >
+                              {u.can_access_portal ? 'Diizinkan' : 'Tidak'}
+                            </span>
+                          }
+                        />
                       )}
                     </td>
                     <td className="px-5 py-3.5">
@@ -185,29 +182,28 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
                           const checked = lockedDirector || Boolean(u.portal_permissions?.[p.key]);
                           const disabled = lockedDirector || !u.can_access_portal;
                           return (
-                            <label
+                            <div
                               key={p.key}
-                              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              className={`inline-flex items-center rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
                                 checked
                                   ? 'border-blue-200 bg-blue-50 text-blue-800'
                                   : 'border-slate-200 bg-white text-slate-500'
-                              } ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-blue-300'}`}
+                              } ${disabled ? 'opacity-60' : 'hover:border-blue-300'}`}
                             >
-                              <input
-                                type="checkbox"
+                              <CustomCheckbox
+                                size="sm"
                                 disabled={disabled}
                                 checked={checked}
-                                onChange={(e) => {
+                                onChange={(next) => {
                                   const nextPerms: PortalPermissions = {
                                     ...u.portal_permissions,
-                                    [p.key]: e.target.checked,
+                                    [p.key]: next,
                                   };
                                   void updateAccess(u, { portal_permissions: nextPerms });
                                 }}
-                                className="h-3.5 w-3.5 accent-blue-600"
+                                label={p.label}
                               />
-                              <span>{p.label}</span>
-                            </label>
+                            </div>
                           );
                         })}
                       </div>

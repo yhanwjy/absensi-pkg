@@ -133,6 +133,7 @@ export interface Employee {
   gender?: 'L' | 'P';
   leave_quota?: number;
   is_terminal_admin?: boolean;
+  is_overtime_eligible?: boolean;
   system_role?: SystemRole;
   job_level?: JobLevel;
   department_id?: number | null;
@@ -363,6 +364,7 @@ export interface EmployeeBundle {
     department: string;
     role: string;
     job_level?: JobLevel;
+    is_overtime_eligible?: boolean;
   }>;
   teamRequests?: LeaveRequest[];
   shiftSwaps?: ShiftSwapRequest[];

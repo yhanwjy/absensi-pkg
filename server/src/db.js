@@ -124,6 +124,7 @@ export function initDatabase() {
       gender TEXT NOT NULL DEFAULT 'L',
       leave_quota INTEGER NOT NULL DEFAULT 12,
       is_terminal_admin INTEGER NOT NULL DEFAULT 0,
+      is_overtime_eligible INTEGER NOT NULL DEFAULT 1,
       system_role TEXT NOT NULL DEFAULT 'USER',
       payroll_type TEXT NOT NULL DEFAULT 'BULANAN',
       face_descriptor TEXT DEFAULT NULL,
@@ -269,6 +270,7 @@ function ensureMigrations() {
     db.exec(`UPDATE employees SET gender = 'P' WHERE nik IN ('PKG-002', 'PKG-004', 'PKG-006', 'PKG-008')`);
   }
   if (!empCols.includes('is_terminal_admin')) db.exec(`ALTER TABLE employees ADD COLUMN is_terminal_admin INTEGER NOT NULL DEFAULT 0`);
+  if (!empCols.includes('is_overtime_eligible')) db.exec(`ALTER TABLE employees ADD COLUMN is_overtime_eligible INTEGER NOT NULL DEFAULT 1`);
   if (!empCols.includes('leave_quota')) db.exec(`ALTER TABLE employees ADD COLUMN leave_quota INTEGER NOT NULL DEFAULT 12`);
   if (!empCols.includes('face_descriptor')) db.exec(`ALTER TABLE employees ADD COLUMN face_descriptor TEXT DEFAULT NULL`);
   if (!empCols.includes('face_photo')) db.exec(`ALTER TABLE employees ADD COLUMN face_photo TEXT DEFAULT NULL`);

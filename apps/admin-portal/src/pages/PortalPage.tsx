@@ -74,7 +74,7 @@ import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
-import { CustomDatePicker, CustomSelect, RowActionMenu } from '../components/CustomControls';
+import { CustomCheckbox, CustomDatePicker, CustomSelect, RowActionMenu } from '../components/CustomControls';
 import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
@@ -535,7 +535,7 @@ export default function PortalPage({
           setKioskKey(d.kioskKey);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleExportAttendanceXlsx = async () => {
@@ -935,6 +935,24 @@ export default function PortalPage({
     void refreshEmps();
   };
 
+  const handleToggleOvertimeEligible = async (emp: Employee) => {
+    const nextVal = !(emp.is_overtime_eligible !== false);
+    setOptimisticData<Employee[]>('emp:all', (prev = []) =>
+      prev.map((item) => (item.id === emp.id ? { ...item, is_overtime_eligible: nextVal } : item))
+    );
+    await fetch(`/api/employees/${emp.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_overtime_eligible: nextVal }),
+    });
+    showToast(
+      nextVal
+        ? `${emp.name} masuk daftar berhak lembur (SPL)`
+        : `${emp.name} dikeluarkan dari daftar berhak lembur (SPL)`
+    );
+    void refreshEmps();
+  };
+
   const handleReviewRequest = async (reqId: number, status: 'approved' | 'rejected') => {
     setOptimisticData<LeaveRequest[]>('req:all', (prev = []) =>
       prev.map((r) => (r.id === reqId ? { ...r, status, reviewed_by: 'HR Admin' } : r))
@@ -1109,17 +1127,17 @@ export default function PortalPage({
       draft.rules && draft.rules.length > 0
         ? draft.rules
         : [
-            {
-              days: Array.from(parseMaskSet(draft.work_days_mask, draft.work_days ?? 5)),
-              is_flexible: Boolean(draft.is_flexible),
-              start_time: draft.start_time || '08:30',
-              end_time: draft.end_time || '17:30',
-              grace_minutes: Number(draft.grace_minutes ?? 15),
-              duration_minutes: Boolean(draft.is_flexible)
-                ? Number(draft.required_work_minutes ?? 480)
-                : calcRuleDurationMins(draft.start_time || '08:30', draft.end_time || '17:30'),
-            },
-          ];
+          {
+            days: Array.from(parseMaskSet(draft.work_days_mask, draft.work_days ?? 5)),
+            is_flexible: Boolean(draft.is_flexible),
+            start_time: draft.start_time || '08:30',
+            end_time: draft.end_time || '17:30',
+            grace_minutes: Number(draft.grace_minutes ?? 15),
+            duration_minutes: Boolean(draft.is_flexible)
+              ? Number(draft.required_work_minutes ?? 480)
+              : calcRuleDurationMins(draft.start_time || '08:30', draft.end_time || '17:30'),
+          },
+        ];
 
     const syncRules = (nextRules: ShiftRule[]) => {
       const allDays = nextRules.flatMap((r) => r.days);
@@ -1224,41 +1242,35 @@ export default function PortalPage({
                   const checked = rule.days.includes(w.d);
                   const locked = lockedSet.has(w.d);
                   return (
-                    <label
+                    <button
                       key={w.d}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => !locked && toggleRuleDay(idx, w.d)}
                       title={
                         locked
                           ? `${w.label} sudah dipakai di aturan lain`
                           : `Pilih hari ${w.label}`
                       }
-                      className={`flex select-none flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
-                        locked
-                          ? 'cursor-not-allowed border-[#E2E8F0] bg-[#E2E8F0]/60 text-[#B8B2A6] opacity-55'
-                          : checked
-                            ? 'cursor-pointer border-[#0F172A] bg-[#0F172A] text-white'
-                            : 'cursor-pointer border-[#E2E8F0] bg-white text-[#57534E] hover:border-[#0F172A]/40'
-                      }`}
+                      className={`flex select-none flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${locked
+                        ? 'cursor-not-allowed border-[#E2E8F0] bg-[#E2E8F0]/60 text-[#B8B2A6] opacity-55'
+                        : checked
+                          ? 'cursor-pointer border-[#0F172A] bg-[#0F172A] text-white'
+                          : 'cursor-pointer border-[#E2E8F0] bg-white text-[#57534E] hover:border-[#0F172A]/40'
+                        }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={locked}
-                        onChange={() => toggleRuleDay(idx, w.d)}
-                        className="sr-only"
-                      />
                       <span>{w.label}</span>
                       <span
-                        className={`flex h-3 w-3 items-center justify-center rounded-[3px] border text-[8px] ${
-                          locked
-                            ? 'border-[#C8C2B8] bg-[#E2E8F0]'
-                            : checked
-                              ? 'border-white bg-[#2563EB] text-white'
-                              : 'border-[#D6D3D1] bg-white'
-                        }`}
+                        className={`flex h-3 w-3 items-center justify-center rounded-[3px] border text-[8px] ${locked
+                          ? 'border-[#C8C2B8] bg-[#E2E8F0]'
+                          : checked
+                            ? 'border-white bg-[#2563EB] text-white'
+                            : 'border-[#D6D3D1] bg-white'
+                          }`}
                       >
                         {checked && <Check className="h-2.5 w-2.5" />}
                       </span>
-                    </label>
+                    </button>
                   );
                 })}
               </div>
@@ -1271,18 +1283,16 @@ export default function PortalPage({
                       <button
                         type="button"
                         onClick={() => updateRule(idx, { is_flexible: false })}
-                        className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${
-                          !rule.is_flexible ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
-                        }`}
+                        className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${!rule.is_flexible ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
+                          }`}
                       >
                         Jam Tetap
                       </button>
                       <button
                         type="button"
                         onClick={() => updateRule(idx, { is_flexible: true })}
-                        className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${
-                          rule.is_flexible ? 'bg-[#2563EB] text-white' : 'text-[#57534E]'
-                        }`}
+                        className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${rule.is_flexible ? 'bg-[#2563EB] text-white' : 'text-[#57534E]'
+                          }`}
                       >
                         Fleksibel
                       </button>
@@ -1380,7 +1390,7 @@ export default function PortalPage({
         )}
 
         {/* Checkbox Tanggal Merah */}
-        <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+        <div className="flex items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
           <div>
             <div className="text-[11px] font-bold text-[#0F172A]">Tanggal Merah Tetap Masuk</div>
             <div className="text-[10px] text-[#78716C]">
@@ -1389,13 +1399,11 @@ export default function PortalPage({
                 : 'Libur mengikuti daftar tanggal merah nasional'}
             </div>
           </div>
-          <input
-            type="checkbox"
+          <CustomCheckbox
             checked={Boolean(draft.holiday_work)}
-            onChange={(e) => setDraft({ ...draft, holiday_work: e.target.checked })}
-            className="h-4 w-4 accent-[#2563EB]"
+            onChange={(val) => setDraft({ ...draft, holiday_work: val })}
           />
-        </label>
+        </div>
       </div>
     );
   };
@@ -1423,9 +1431,9 @@ export default function PortalPage({
     badge?: number;
     section?: string;
   }> = [
-    { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional' },
-    ...(hasPerm('attendance')
-      ? [
+      { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional' },
+      ...(hasPerm('attendance')
+        ? [
           { id: 'attendance' as PortalTab, label: 'Masa & Data Absen', icon: Calendar },
           {
             id: 'unclosed' as PortalTab,
@@ -1438,34 +1446,34 @@ export default function PortalPage({
           },
           { id: 'monthly' as PortalTab, label: 'Rekap Bulanan', icon: BarChart3 },
         ]
-      : []),
-    ...(hasPerm('overtime')
-      ? [{ id: 'overtime' as PortalTab, label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 }]
-      : []),
-    ...(hasPerm('requests')
-      ? [
+        : []),
+      ...(hasPerm('overtime')
+        ? [{ id: 'overtime' as PortalTab, label: 'Data Lemburan', icon: Timer, badge: dashboard?.kpi.pendingOvertime || 0 }]
+        : []),
+      ...(hasPerm('requests')
+        ? [
           { id: 'approvals' as PortalTab, label: 'Cuti, Izin & Sakit', icon: FileCheck2, badge: dashboard?.kpi.pendingRequests || 0 },
           { id: 'shift_swaps' as PortalTab, label: 'Tukar Shift', icon: ArrowLeftRight },
         ]
-      : []),
-    ...(hasPerm('employees')
-      ? [
+        : []),
+      ...(hasPerm('employees')
+        ? [
           { id: 'employees' as PortalTab, label: 'Karyawan & Wajah', icon: Users },
           { id: 'departments' as PortalTab, label: 'Master Departemen', icon: Building2 },
         ]
-      : []),
-    ...(hasPerm('payroll')
-      ? [{ id: 'payroll' as PortalTab, label: 'Gaji & Slip Gaji', icon: Banknote, section: 'Penggajian' }]
-      : []),
-    ...(hasPerm('shifts_locations')
-      ? [
+        : []),
+      ...(hasPerm('payroll')
+        ? [{ id: 'payroll' as PortalTab, label: 'Gaji & Slip Gaji', icon: Banknote, section: 'Penggajian' }]
+        : []),
+      ...(hasPerm('shifts_locations')
+        ? [
           { id: 'shifts' as PortalTab, label: 'Jadwal Shift', icon: Clock, section: 'Konfigurasi' },
           { id: 'locations' as PortalTab, label: 'Lokasi & GPS', icon: MapPin },
           { id: 'settings' as PortalTab, label: 'Pengaturan', icon: Settings },
         ]
-      : []),
-    ...(canGrantPortal
-      ? [
+        : []),
+      ...(canGrantPortal
+        ? [
           {
             id: 'portal_access' as PortalTab,
             label: 'Akses & Role Portal',
@@ -1473,14 +1481,14 @@ export default function PortalPage({
             section: 'Otorisasi',
           },
         ]
-      : []),
-    ...(isSuperAdmin
-      ? [
+        : []),
+      ...(isSuperAdmin
+        ? [
           { id: 'audit_logs' as PortalTab, label: 'Audit Log Sistem', icon: ShieldAlert, section: 'Super Admin' },
           { id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench },
         ]
-      : []),
-  ];
+        : []),
+    ];
 
   const kpi = dashboard?.kpi;
   const currentNav = navItems.find((n) => n.id === tab);
@@ -1510,9 +1518,8 @@ export default function PortalPage({
 
       {/* Left Editorial Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#E2E8F0] bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#E2E8F0] bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-5 py-5">
           <BrandMark className="h-9 w-9 shrink-0" />
@@ -1542,9 +1549,8 @@ export default function PortalPage({
                     setTab(item.id);
                     setMobileMenuOpen(false);
                   }}
-                  className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${
-                    active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
-                  }`}
+                  className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
+                    }`}
                 >
                   {active && (
                     <motion.span
@@ -1559,9 +1565,8 @@ export default function PortalPage({
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
-                      className={`relative z-10 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        active ? 'bg-[#2563EB] text-white' : 'bg-amber-100 text-amber-800'
-                      }`}
+                      className={`relative z-10 rounded-full px-2 py-0.5 text-[11px] font-bold ${active ? 'bg-[#2563EB] text-white' : 'bg-amber-100 text-amber-800'
+                        }`}
                     >
                       {item.badge}
                     </span>
@@ -1614,9 +1619,8 @@ export default function PortalPage({
           <div className="flex items-center gap-2.5">
             <div className="hidden items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#57534E] md:flex">
               <span
-                className={`h-2 w-2 rounded-full ${
-                  sseConnected ? 'bg-emerald-600' : 'bg-amber-500'
-                }`}
+                className={`h-2 w-2 rounded-full ${sseConnected ? 'bg-emerald-600' : 'bg-amber-500'
+                  }`}
               />
               {sseConnected ? 'Sinkronisasi Real-Time' : 'Mode Lokal'}
             </div>
@@ -2031,11 +2035,10 @@ export default function PortalPage({
                               {rec.clock_out ? `Pulang ${rec.clock_out}` : `Masuk ${rec.clock_in}`}
                             </div>
                             <span
-                              className={`mt-0.5 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                                rec.status === 'Terlambat'
-                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                  : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                              }`}
+                              className={`mt-0.5 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${rec.status === 'Terlambat'
+                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                }`}
                             >
                               {rec.status}
                             </span>
@@ -2225,11 +2228,10 @@ export default function PortalPage({
                           </td>
                           <td className="px-5 py-3.5">
                             <span
-                              className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                row.status === 'Terlambat'
-                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                  : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                              }`}
+                              className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${row.status === 'Terlambat'
+                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                }`}
                             >
                               {row.status}
                               {row.late_minutes > 0 ? ` (${row.late_minutes}m)` : ''}
@@ -2303,11 +2305,10 @@ export default function PortalPage({
                       <button
                         key={f.id}
                         onClick={() => setUnclosedFilter(f.id)}
-                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                          unclosedFilter === f.id
-                            ? 'bg-[#0F172A] text-white'
-                            : 'border border-[#E2E8F0] bg-white text-[#57534E] hover:bg-[#F8FAFC]'
-                        }`}
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${unclosedFilter === f.id
+                          ? 'bg-[#0F172A] text-white'
+                          : 'border border-[#E2E8F0] bg-white text-[#57534E] hover:bg-[#F8FAFC]'
+                          }`}
                       >
                         {f.label}
                       </button>
@@ -2448,11 +2449,10 @@ export default function PortalPage({
                       <button
                         key={f.id}
                         onClick={() => setOtFilter(f.id)}
-                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                          otFilter === f.id
-                            ? 'bg-[#0F172A] text-white'
-                            : 'border border-[#E2E8F0] bg-white text-[#57534E] hover:bg-[#F8FAFC]'
-                        }`}
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${otFilter === f.id
+                          ? 'bg-[#0F172A] text-white'
+                          : 'border border-[#E2E8F0] bg-white text-[#57534E] hover:bg-[#F8FAFC]'
+                          }`}
                       >
                         {f.label}
                       </button>
@@ -2532,11 +2532,10 @@ export default function PortalPage({
                           </>
                         ) : (
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                              ot.status === 'approved'
-                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200'
-                            }`}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${ot.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                              : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200'
+                              }`}
                           >
                             {ot.status === 'approved' ? 'Disetujui' : 'Ditolak'}
                           </span>
@@ -2582,11 +2581,10 @@ export default function PortalPage({
                     <button
                       key={f.id}
                       onClick={() => setReqFilter(f.id)}
-                      className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                        reqFilter === f.id
-                          ? 'bg-[#0F172A] text-white'
-                          : 'border border-[#E2E8F0] bg-white text-[#57534E]'
-                      }`}
+                      className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${reqFilter === f.id
+                        ? 'bg-[#0F172A] text-white'
+                        : 'border border-[#E2E8F0] bg-white text-[#57534E]'
+                        }`}
                     >
                       {f.label}
                     </button>
@@ -2615,11 +2613,10 @@ export default function PortalPage({
                             </span>
                             {r.status === 'pending' && (
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  r.approval_stage === 'SUPERVISOR'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-blue-100 text-blue-800'
-                                }`}
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${r.approval_stage === 'SUPERVISOR'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-blue-100 text-blue-800'
+                                  }`}
                               >
                                 {r.approval_stage === 'SUPERVISOR'
                                   ? 'Tahap 1: Menunggu Atasan'
@@ -2657,11 +2654,10 @@ export default function PortalPage({
                           </>
                         ) : (
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                              r.status === 'approved'
-                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200'
-                            }`}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${r.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                              : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200'
+                              }`}
                           >
                             {r.status === 'approved' ? 'Disetujui' : 'Ditolak'}
                           </span>
@@ -2749,6 +2745,7 @@ export default function PortalPage({
                         <th className="px-3 py-3 font-semibold">Metode Absen</th>
                         <th className="px-3 py-3 font-semibold">Level Jabatan</th>
                         <th className="px-3 py-3 font-semibold">Wajah</th>
+                        <th className="px-3 py-3 font-semibold">Berhak Lembur</th>
                         <th className="px-3 py-3 font-semibold">Admin Terminal</th>
                         <th className="px-4 py-3 text-right font-semibold">Aksi</th>
                       </tr>
@@ -2770,252 +2767,264 @@ export default function PortalPage({
                         .map((emp) => {
                           const canModifyEmp = isSuperAdmin || emp.nik !== 'A001';
                           return (
-                          <tr key={emp.id} className="hover:bg-slate-50/70">
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-2.5">
-                                <div className="relative shrink-0">
-                                  {emp.face_photo ? (
-                                    <img
-                                      src={emp.face_photo}
-                                      alt={emp.name}
-                                      className="h-9 w-9 rounded-full object-cover ring-1 ring-[#E2E8F0]"
-                                    />
-                                  ) : (
-                                    <div
-                                      className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
-                                      style={{ backgroundColor: emp.avatar_color }}
-                                    >
-                                      {getInitials(emp.name)}
-                                    </div>
-                                  )}
-                                  {emp.face_enrolled && (
-                                    <span
-                                      title="Wajah Terdaftar"
-                                      className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white shadow-xs"
-                                    >
-                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                    </span>
-                                  )}
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-1.5 font-bold text-[#1C1917]">
-                                    <span>{emp.name}</span>
-                                    {emp.face_enrolled && (
-                                      <CheckCircle2
-                                        className="h-3.5 w-3.5 shrink-0 text-emerald-600"
-                                        aria-label="Wajah Terdaftar"
+                            <tr key={emp.id} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-3">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="relative shrink-0">
+                                    {emp.face_photo ? (
+                                      <img
+                                        src={emp.face_photo}
+                                        alt={emp.name}
+                                        className="h-9 w-9 rounded-full object-cover ring-1 ring-[#E2E8F0]"
                                       />
+                                    ) : (
+                                      <div
+                                        className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
+                                        style={{ backgroundColor: emp.avatar_color }}
+                                      >
+                                        {getInitials(emp.name)}
+                                      </div>
+                                    )}
+                                    {emp.face_enrolled && (
+                                      <span
+                                        title="Wajah Terdaftar"
+                                        className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white shadow-xs"
+                                      >
+                                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                      </span>
                                     )}
                                   </div>
-                                  <div className="font-mono-num text-[11px] text-[#78716C]">
-                                    {emp.nik}{emp.email ? ` • ${emp.email}` : ''}
+                                  <div>
+                                    <div className="flex items-center gap-1.5 font-bold text-[#1C1917]">
+                                      <span>{emp.name}</span>
+                                      {emp.face_enrolled && (
+                                        <CheckCircle2
+                                          className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                                          aria-label="Wajah Terdaftar"
+                                        />
+                                      )}
+                                    </div>
+                                    <div className="font-mono-num text-[11px] text-[#78716C]">
+                                      {emp.nik}{emp.email ? ` • ${emp.email}` : ''}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                            </td>
+                              </td>
 
-                            <td className="px-3 py-3">
-                              <div className="font-semibold text-[#1C1917]">{emp.role}</div>
-                              <div className="text-[11px] text-[#78716C]">{emp.department}</div>
-                              {emp.supervisor_name && (
-                                <div className="text-[10px] text-slate-400">
-                                  Atasan: {emp.supervisor_name}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="px-3 py-3">
-                              <CustomSelect
-                                value={emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
-                                disabled={!canModifyEmp}
-                                onChange={(val) =>
-                                  void handlePatchEmployeeAccess(emp, {
-                                    payroll_type: val as PayrollType,
-                                  })
-                                }
-                                className="w-[98px]"
-                                buttonClassName={
-                                  emp.payroll_type === 'HARIAN'
-                                    ? '!border-amber-200 !bg-amber-50 !text-amber-800 !py-1 !text-[11px]'
-                                    : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
-                                }
-                                options={[
-                                  { value: 'BULANAN', label: 'Bulanan' },
-                                  { value: 'HARIAN', label: 'Harian' },
-                                ]}
-                              />
-                            </td>
-
-                            <td className="px-3 py-3">
-                              <div className="flex flex-wrap items-center gap-1 font-medium text-[#1C1917]">
-                                <span>{emp.shift_name}</span>
-                                {emp.is_flexible && (
-                                  <span className="rounded bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
-                                    Fleksibel
-                                  </span>
+                              <td className="px-3 py-3">
+                                <div className="font-semibold text-[#1C1917]">{emp.role}</div>
+                                <div className="text-[11px] text-[#78716C]">{emp.department}</div>
+                                {emp.supervisor_name && (
+                                  <div className="text-[10px] text-slate-400">
+                                    Atasan: {emp.supervisor_name}
+                                  </div>
                                 )}
-                                <span className="rounded bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E]">
-                                  {formatMaskSummary(emp.work_days_mask, emp.work_days)}
-                                </span>
-                              </div>
-                              <div className="font-mono-num text-[11px] text-[#78716C]">
-                                {emp.is_flexible
-                                  ? `Durasi ${formatShiftDur(emp.required_work_minutes)}`
-                                  : `${emp.start_time}–${emp.end_time} (${formatShiftDur(emp.required_work_minutes)})`}{' '}
-                                • {emp.holiday_work ? 'Tgl Merah Masuk' : 'Tgl Merah Libur'}
-                              </div>
-                            </td>
+                              </td>
 
-                            <td className="px-3 py-3">
-                              <div className="w-[118px] space-y-1">
+                              <td className="px-3 py-3">
                                 <CustomSelect
-                                  value={emp.attendance_mode || 'TERMINAL_FACE'}
+                                  value={emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
                                   disabled={!canModifyEmp}
                                   onChange={(val) =>
                                     void handlePatchEmployeeAccess(emp, {
-                                      attendance_mode: val as AttendanceMode,
+                                      payroll_type: val as PayrollType,
                                     })
                                   }
+                                  className="w-[98px]"
                                   buttonClassName={
-                                    emp.attendance_mode === 'MOBILE_GPS'
-                                      ? '!border-sky-200 !bg-sky-50 !text-sky-900 !py-1 !text-[11px]'
-                                      : emp.attendance_mode === 'BOTH'
-                                        ? '!border-blue-200 !bg-blue-50 !text-blue-900 !py-1 !text-[11px]'
-                                        : '!py-1 !text-[11px]'
+                                    emp.payroll_type === 'HARIAN'
+                                      ? '!border-amber-200 !bg-amber-50 !text-amber-800 !py-1 !text-[11px]'
+                                      : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
                                   }
                                   options={[
-                                    { value: 'TERMINAL_FACE', label: 'Terminal' },
-                                    { value: 'MOBILE_GPS', label: 'GPS HP' },
-                                    { value: 'BOTH', label: 'Terminal + HP' },
+                                    { value: 'BULANAN', label: 'Bulanan' },
+                                    { value: 'HARIAN', label: 'Harian' },
                                   ]}
                                 />
-                                {(emp.attendance_mode === 'MOBILE_GPS' ||
-                                  emp.attendance_mode === 'BOTH') && (
+                              </td>
+
+                              <td className="px-3 py-3">
+                                <div className="flex flex-wrap items-center gap-1 font-medium text-[#1C1917]">
+                                  <span>{emp.shift_name}</span>
+                                  {emp.is_flexible && (
+                                    <span className="rounded bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                                      Fleksibel
+                                    </span>
+                                  )}
+                                  <span className="rounded bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E]">
+                                    {formatMaskSummary(emp.work_days_mask, emp.work_days)}
+                                  </span>
+                                </div>
+                                <div className="font-mono-num text-[11px] text-[#78716C]">
+                                  {emp.is_flexible
+                                    ? `Durasi ${formatShiftDur(emp.required_work_minutes)}`
+                                    : `${emp.start_time}–${emp.end_time} (${formatShiftDur(emp.required_work_minutes)})`}{' '}
+                                  • {emp.holiday_work ? 'Tgl Merah Masuk' : 'Tgl Merah Libur'}
+                                </div>
+                              </td>
+
+                              <td className="px-3 py-3">
+                                <div className="w-[118px] space-y-1">
                                   <CustomSelect
-                                    value={String(emp.location_id ?? 1)}
+                                    value={emp.attendance_mode || 'TERMINAL_FACE'}
                                     disabled={!canModifyEmp}
                                     onChange={(val) =>
                                       void handlePatchEmployeeAccess(emp, {
-                                        location_id: Number(val),
+                                        attendance_mode: val as AttendanceMode,
                                       })
                                     }
-                                    buttonClassName="!py-0.5 !text-[10px] !bg-slate-50"
-                                    options={locations.map((l) => ({
-                                      value: String(l.id),
-                                      label: `${l.name} (${l.radius_meters}m)`,
-                                    }))}
-                                  />
-                                )}
-                              </div>
-                            </td>
-
-                            <td className="px-3 py-3">
-                              {canModifyEmp &&
-                              (canGrantPortal ||
-                                (emp.job_level !== 'DIREKTUR_UTAMA' && emp.job_level !== 'DIREKTUR_OPS')) ? (
-                                <CustomSelect
-                                  value={emp.job_level || 'KARYAWAN'}
-                                  onChange={(val) =>
-                                    void handlePatchEmployeeAccess(emp, {
-                                      job_level: val as JobLevel,
-                                    })
-                                  }
-                                  className="w-[126px]"
-                                  buttonClassName={
-                                    emp.job_level === 'DIREKTUR_UTAMA'
-                                      ? '!border-slate-900 !bg-slate-900 !text-white !py-1 !text-[11px]'
-                                      : emp.job_level === 'DIREKTUR_OPS'
-                                        ? '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
-                                        : emp.job_level === 'PIMPINAN_DEPT'
-                                          ? '!border-indigo-200 !bg-indigo-50 !text-indigo-800 !py-1 !text-[11px]'
+                                    buttonClassName={
+                                      emp.attendance_mode === 'MOBILE_GPS'
+                                        ? '!border-sky-200 !bg-sky-50 !text-sky-900 !py-1 !text-[11px]'
+                                        : emp.attendance_mode === 'BOTH'
+                                          ? '!border-blue-200 !bg-blue-50 !text-blue-900 !py-1 !text-[11px]'
                                           : '!py-1 !text-[11px]'
-                                  }
-                                  options={
-                                    canGrantPortal
-                                      ? [
+                                    }
+                                    options={[
+                                      { value: 'TERMINAL_FACE', label: 'Terminal' },
+                                      { value: 'MOBILE_GPS', label: 'GPS HP' },
+                                      { value: 'BOTH', label: 'Terminal + HP' },
+                                    ]}
+                                  />
+                                  {(emp.attendance_mode === 'MOBILE_GPS' ||
+                                    emp.attendance_mode === 'BOTH') && (
+                                      <CustomSelect
+                                        value={String(emp.location_id ?? 1)}
+                                        disabled={!canModifyEmp}
+                                        onChange={(val) =>
+                                          void handlePatchEmployeeAccess(emp, {
+                                            location_id: Number(val),
+                                          })
+                                        }
+                                        buttonClassName="!py-0.5 !text-[10px] !bg-slate-50"
+                                        options={locations.map((l) => ({
+                                          value: String(l.id),
+                                          label: `${l.name} (${l.radius_meters}m)`,
+                                        }))}
+                                      />
+                                    )}
+                                </div>
+                              </td>
+
+                              <td className="px-3 py-3">
+                                {canModifyEmp &&
+                                  (canGrantPortal ||
+                                    (emp.job_level !== 'DIREKTUR_UTAMA' && emp.job_level !== 'DIREKTUR_OPS')) ? (
+                                  <CustomSelect
+                                    value={emp.job_level || 'KARYAWAN'}
+                                    onChange={(val) =>
+                                      void handlePatchEmployeeAccess(emp, {
+                                        job_level: val as JobLevel,
+                                      })
+                                    }
+                                    className="w-[126px]"
+                                    buttonClassName={
+                                      emp.job_level === 'DIREKTUR_UTAMA'
+                                        ? '!border-slate-900 !bg-slate-900 !text-white !py-1 !text-[11px]'
+                                        : emp.job_level === 'DIREKTUR_OPS'
+                                          ? '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
+                                          : emp.job_level === 'PIMPINAN_DEPT'
+                                            ? '!border-indigo-200 !bg-indigo-50 !text-indigo-800 !py-1 !text-[11px]'
+                                            : '!py-1 !text-[11px]'
+                                    }
+                                    options={
+                                      canGrantPortal
+                                        ? [
                                           { value: 'KARYAWAN', label: 'Karyawan' },
                                           { value: 'STAFF', label: 'Staff' },
                                           { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept' },
                                           { value: 'DIREKTUR_OPS', label: 'Direktur Ops' },
                                           { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
                                         ]
-                                      : [
+                                        : [
                                           { value: 'KARYAWAN', label: 'Karyawan' },
                                           { value: 'STAFF', label: 'Staff' },
                                           { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept' },
                                         ]
-                                  }
-                                />
-                              ) : (
-                                <span
-                                  className={`inline-flex w-[126px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${
-                                    emp.job_level === 'DIREKTUR_UTAMA'
+                                    }
+                                  />
+                                ) : (
+                                  <span
+                                    className={`inline-flex w-[126px] items-center justify-center whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-bold ${emp.job_level === 'DIREKTUR_UTAMA'
                                       ? 'bg-slate-900 text-white'
                                       : emp.job_level === 'DIREKTUR_OPS'
                                         ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
                                         : emp.job_level === 'PIMPINAN_DEPT'
                                           ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200'
                                           : 'bg-slate-100 text-slate-600'
-                                  }`}
-                                >
-                                  {JOB_LEVEL_LABEL[emp.job_level || 'KARYAWAN']}
-                                </span>
-                              )}
-                            </td>
+                                      }`}
+                                  >
+                                    {JOB_LEVEL_LABEL[emp.job_level || 'KARYAWAN']}
+                                  </span>
+                                )}
+                              </td>
 
-                            <td className="px-3 py-3 whitespace-nowrap">
-                              {emp.face_enrolled ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
-                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                  Terdaftar
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                                  Belum Rekam
-                                </span>
-                              )}
-                            </td>
+                              <td className="px-3 py-3 whitespace-nowrap">
+                                {emp.face_enrolled ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                                    <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                    Terdaftar
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                                    Belum Rekam
+                                  </span>
+                                )}
+                              </td>
 
-                            <td className="px-3 py-3 whitespace-nowrap">
-                              <label
-                                className={`inline-flex items-center gap-1.5 ${
-                                  canModifyEmp ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
+                              <td className="px-3 py-3 whitespace-nowrap">
+                                <CustomCheckbox
+                                  size="sm"
+                                  disabled={!canModifyEmp}
+                                  checked={emp.is_overtime_eligible !== false}
+                                  onChange={() => canModifyEmp && void handleToggleOvertimeEligible(emp)}
+                                  label={
+                                    <span
+                                      className={`text-[11px] font-semibold ${
+                                        emp.is_overtime_eligible !== false ? 'text-emerald-700' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {emp.is_overtime_eligible !== false ? 'Ya (SPL)' : 'Tidak'}
+                                    </span>
+                                  }
+                                />
+                              </td>
+
+                              <td className="px-3 py-3 whitespace-nowrap">
+                                <CustomCheckbox
+                                  size="sm"
                                   disabled={!canModifyEmp}
                                   checked={Boolean(emp.is_terminal_admin)}
                                   onChange={() => canModifyEmp && void handleToggleTerminalAdmin(emp)}
-                                  className="h-3.5 w-3.5 accent-blue-600"
+                                  label={
+                                    <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                                      <ShieldCheck
+                                        className={`h-3.5 w-3.5 ${
+                                          emp.is_terminal_admin ? 'text-blue-600' : 'text-slate-400'
+                                        }`}
+                                      />
+                                      {emp.is_terminal_admin ? 'Aktif' : 'Tidak'}
+                                    </span>
+                                  }
                                 />
-                                <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                                  <ShieldCheck
-                                    className={`h-3.5 w-3.5 ${
-                                      emp.is_terminal_admin ? 'text-blue-600' : 'text-slate-400'
-                                    }`}
-                                  />
-                                  {emp.is_terminal_admin ? 'Aktif' : 'Tidak'}
-                                </span>
-                              </label>
-                            </td>
+                              </td>
 
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                              {canModifyEmp ? (
-                                <RowActionMenu
-                                  items={[
-                                    {
-                                      label: emp.face_enrolled ? 'Perbarui Wajah' : 'Daftar Wajah',
-                                      icon: ScanFace,
-                                      onClick: () => setEnrollEmp(emp),
-                                    },
-                                    {
-                                      label: 'Edit Karyawan',
-                                      icon: Edit3,
-                                      onClick: () => setEditingEmp({ ...emp }),
-                                    },
-                                    ...(emp.nik !== 'A001'
-                                      ? [
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                {canModifyEmp ? (
+                                  <RowActionMenu
+                                    items={[
+                                      {
+                                        label: emp.face_enrolled ? 'Perbarui Wajah' : 'Daftar Wajah',
+                                        icon: ScanFace,
+                                        onClick: () => setEnrollEmp(emp),
+                                      },
+                                      {
+                                        label: 'Edit Karyawan',
+                                        icon: Edit3,
+                                        onClick: () => setEditingEmp({ ...emp }),
+                                      },
+                                      ...(emp.nik !== 'A001'
+                                        ? [
                                           {
                                             label: 'Hapus Karyawan',
                                             icon: Trash2,
@@ -3023,17 +3032,17 @@ export default function PortalPage({
                                             onClick: () => setDeletingEmp(emp),
                                           },
                                         ]
-                                      : []),
-                                  ]}
-                                />
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
-                                  Dilindungi
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
+                                        : []),
+                                    ]}
+                                  />
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+                                    Dilindungi
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
                         })}
                     </tbody>
                   </table>
@@ -3084,11 +3093,10 @@ export default function PortalPage({
                               {formatMaskSummary(s.work_days_mask, s.work_days)}
                             </span>
                             <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                                s.holiday_work
-                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                  : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                              }`}
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${s.holiday_work
+                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                }`}
                             >
                               {s.holiday_work ? 'Tgl Merah Masuk' : 'Tgl Merah Libur'}
                             </span>
@@ -3350,7 +3358,7 @@ export default function PortalPage({
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+                      <div className="flex items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
                         <div>
                           <div className="text-xs font-bold text-[#0F172A]">
                             Kunci Jam Pulang & Durasi Kerja Shift
@@ -3359,18 +3367,16 @@ export default function PortalPage({
                             Scan pulang terkunci sampai durasi & jam pulang shift karyawan tercapai.
                           </div>
                         </div>
-                        <input
-                          type="checkbox"
+                        <CustomCheckbox
                           checked={(settingsDraft.lock_checkout_to_shift ?? settings?.lock_checkout_to_shift ?? 'true') !== 'false'}
-                          onChange={(e) =>
+                          onChange={(next) =>
                             setSettingsDraft((s) => ({
                               ...s,
-                              lock_checkout_to_shift: e.target.checked ? 'true' : 'false',
+                              lock_checkout_to_shift: next ? 'true' : 'false',
                             }))
                           }
-                          className="h-4 w-4 accent-blue-600"
                         />
-                      </label>
+                      </div>
                     </div>
                     <div className="sm:col-span-2">
                       <label className="text-xs font-semibold text-[#57534E]">
@@ -3456,21 +3462,19 @@ export default function PortalPage({
                           Karyawan yang sudah enroll wajah selalu diverifikasi otomatis. Aktifkan ini untuk memblokir karyawan yang belum mendaftar wajah.
                         </p>
                       </div>
-                      <input
-                        type="checkbox"
+                      <CustomCheckbox
                         checked={(settingsDraft.require_mobile_face_enrollment ?? settings?.require_mobile_face_enrollment ?? 'false') === 'true'}
-                        onChange={async (e) => {
-                          const val = e.target.checked ? 'true' : 'false';
+                        onChange={async (next) => {
+                          const val = next ? 'true' : 'false';
                           setSettingsDraft((s) => ({ ...s, require_mobile_face_enrollment: val }));
                           await fetch('/api/settings', {
                             method: 'PATCH',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ require_mobile_face_enrollment: val }),
                           });
-                          showToast(e.target.checked ? 'Wajib enroll wajah untuk absen mobile diaktifkan' : 'Mode fleksibel bagi yang belum enroll wajah');
+                          showToast(next ? 'Wajib enroll wajah untuk absen mobile diaktifkan' : 'Mode fleksibel bagi yang belum enroll wajah');
                           void refreshSettings();
                         }}
-                        className="h-4 w-4 accent-[#2563EB]"
                       />
                     </div>
 
@@ -3524,12 +3528,12 @@ export default function PortalPage({
                             </div>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A]">
-                              <input
-                                type="checkbox"
+                            <div className="inline-flex items-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A]">
+                              <CustomCheckbox
+                                size="sm"
                                 checked={(settingsDraft.auto_update_enabled ?? settings?.auto_update_enabled ?? 'true') === 'true'}
-                                onChange={async (e) => {
-                                  const val = e.target.checked ? 'true' : 'false';
+                                onChange={async (next) => {
+                                  const val = next ? 'true' : 'false';
                                   setSettingsDraft((s) => ({ ...s, auto_update_enabled: val }));
                                   await fetch('/api/settings', {
                                     method: 'PATCH',
@@ -3537,16 +3541,15 @@ export default function PortalPage({
                                     body: JSON.stringify({ auto_update_enabled: val }),
                                   });
                                   showToast(
-                                    e.target.checked
+                                    next
                                       ? 'Auto-update otomatis GitHub (tiap 2 mnt) aktif'
                                       : 'Auto-update otomatis dimatikan'
                                   );
                                   void refreshSettings();
                                 }}
-                                className="h-3.5 w-3.5 accent-[#2563EB]"
+                                label="Auto-Sync (2m)"
                               />
-                              Auto-Sync (2m)
-                            </label>
+                            </div>
                             <button
                               type="button"
                               disabled={checkingUpdate || runningUpdate}
@@ -4007,17 +4010,17 @@ export default function PortalPage({
                     options={
                       canGrantPortal
                         ? [
-                            { value: 'KARYAWAN', label: 'Karyawan' },
-                            { value: 'STAFF', label: 'Staff' },
-                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
-                            { value: 'DIREKTUR_OPS', label: 'Direktur Operasional' },
-                            { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
-                          ]
+                          { value: 'KARYAWAN', label: 'Karyawan' },
+                          { value: 'STAFF', label: 'Staff' },
+                          { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                          { value: 'DIREKTUR_OPS', label: 'Direktur Operasional' },
+                          { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
+                        ]
                         : [
-                            { value: 'KARYAWAN', label: 'Karyawan' },
-                            { value: 'STAFF', label: 'Staff' },
-                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
-                          ]
+                          { value: 'KARYAWAN', label: 'Karyawan' },
+                          { value: 'STAFF', label: 'Staff' },
+                          { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                        ]
                     }
                   />
                 </div>
@@ -4041,22 +4044,20 @@ export default function PortalPage({
                 <button
                   type="button"
                   onClick={() => setNewEmp({ ...newEmp, gender: 'L' })}
-                  className={`rounded-xl border py-2 text-xs font-bold ${
-                    newEmp.gender === 'L'
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                  }`}
+                  className={`rounded-xl border py-2 text-xs font-bold ${newEmp.gender === 'L'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
+                    }`}
                 >
                   Laki-laki (Mas • Jempol)
                 </button>
                 <button
                   type="button"
                   onClick={() => setNewEmp({ ...newEmp, gender: 'P' })}
-                  className={`rounded-xl border py-2 text-xs font-bold ${
-                    newEmp.gender === 'P'
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                  }`}
+                  className={`rounded-xl border py-2 text-xs font-bold ${newEmp.gender === 'P'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
+                    }`}
                 >
                   Perempuan (Mbak • 2 Jari)
                 </button>
@@ -4196,17 +4197,17 @@ export default function PortalPage({
                     options={
                       canGrantPortal
                         ? [
-                            { value: 'KARYAWAN', label: 'Karyawan' },
-                            { value: 'STAFF', label: 'Staff' },
-                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
-                            { value: 'DIREKTUR_OPS', label: 'Direktur Operasional' },
-                            { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
-                          ]
+                          { value: 'KARYAWAN', label: 'Karyawan' },
+                          { value: 'STAFF', label: 'Staff' },
+                          { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                          { value: 'DIREKTUR_OPS', label: 'Direktur Operasional' },
+                          { value: 'DIREKTUR_UTAMA', label: 'Direktur Utama' },
+                        ]
                         : [
-                            { value: 'KARYAWAN', label: 'Karyawan' },
-                            { value: 'STAFF', label: 'Staff' },
-                            { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
-                          ]
+                          { value: 'KARYAWAN', label: 'Karyawan' },
+                          { value: 'STAFF', label: 'Staff' },
+                          { value: 'PIMPINAN_DEPT', label: 'Pimpinan Dept / Atasan' },
+                        ]
                     }
                   />
                 </div>
@@ -4258,22 +4259,20 @@ export default function PortalPage({
                 <button
                   type="button"
                   onClick={() => setEditingEmp({ ...editingEmp, gender: 'L' })}
-                  className={`rounded-xl border py-2 text-xs font-bold ${
-                    (editingEmp.gender || 'L') === 'L'
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                  }`}
+                  className={`rounded-xl border py-2 text-xs font-bold ${(editingEmp.gender || 'L') === 'L'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
+                    }`}
                 >
                   Laki-laki (Mas • Jempol)
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditingEmp({ ...editingEmp, gender: 'P' })}
-                  className={`rounded-xl border py-2 text-xs font-bold ${
-                    editingEmp.gender === 'P'
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
-                  }`}
+                  className={`rounded-xl border py-2 text-xs font-bold ${editingEmp.gender === 'P'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#57534E]'
+                    }`}
                 >
                   Perempuan (Mbak • 2 Jari)
                 </button>
@@ -4813,10 +4812,12 @@ export default function PortalPage({
                   onChange={(val) => setOtForm({ ...otForm, employee_id: val })}
                   className="mt-1 w-full"
                   placeholder="Pilih karyawan..."
-                  options={employees.map((e) => ({
-                    value: String(e.id),
-                    label: `${e.name} (${e.nik} • ${e.department})`,
-                  }))}
+                  options={employees
+                    .filter((e) => e.is_overtime_eligible !== false)
+                    .map((e) => ({
+                      value: String(e.id),
+                      label: `${e.name} (${e.nik} • ${e.department})`,
+                    }))}
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -4933,11 +4934,10 @@ export default function PortalPage({
                   setShowSwitchRoleModal(false);
                   showToast('Beralih ke role Super User (Akses Penuh)');
                 }}
-                className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
-                  isSuperAdmin
-                    ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-200'
-                    : 'border-slate-200 bg-slate-50/70 hover:border-amber-300 hover:bg-amber-50/60'
-                }`}
+                className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition ${isSuperAdmin
+                  ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-200'
+                  : 'border-slate-200 bg-slate-50/70 hover:border-amber-300 hover:bg-amber-50/60'
+                  }`}
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
                   <ShieldCheck className="h-5 w-5" />
@@ -4965,11 +4965,10 @@ export default function PortalPage({
                   setShowSwitchRoleModal(false);
                   showToast('Beralih ke role Karyawan (Sesuai Hak Akses Portal)');
                 }}
-                className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
-                  !isSuperAdmin
-                    ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-200'
-                    : 'border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/60'
-                }`}
+                className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition ${!isSuperAdmin
+                  ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-200'
+                  : 'border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/60'
+                  }`}
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
                   <Users className="h-5 w-5" />

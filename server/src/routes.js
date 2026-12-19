@@ -445,6 +445,7 @@ export function createApiRouter() {
       portal_permissions: perms,
       employee_can_access_portal: Boolean(emp.can_access_portal),
       employee_portal_permissions: empPerms,
+      is_overtime_eligible: emp.is_overtime_eligible !== undefined && emp.is_overtime_eligible !== null ? Boolean(emp.is_overtime_eligible) : true,
       is_super_admin: isSuper,
       has_subordinates: countSubordinates(emp.id) > 0 || (JOB_RANK[emp.job_level || 'KARYAWAN'] || 1) >= JOB_RANK.PIMPINAN_DEPT,
       is_terminal_admin: Boolean(emp.is_terminal_admin),
@@ -468,6 +469,7 @@ export function createApiRouter() {
       payroll_type: emp.payroll_type || 'BULANAN',
       attendance_mode: emp.attendance_mode || 'TERMINAL_FACE',
       is_terminal_admin: Boolean(emp.is_terminal_admin),
+      is_overtime_eligible: emp.is_overtime_eligible !== undefined && emp.is_overtime_eligible !== null ? Boolean(emp.is_overtime_eligible) : true,
       face_enrolled: Boolean(emp.face_enrolled),
     };
 
@@ -1639,8 +1641,9 @@ export function createApiRouter() {
 
         const reqRank = JOB_RANK[emp.job_level || 'KARYAWAN'] || 1;
         const allActiveEmps = db
-          .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id FROM employees WHERE status = 'active' ORDER BY name ASC")
-          .all();
+          .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id, COALESCE(is_overtime_eligible, 1) as is_overtime_eligible FROM employees WHERE status = 'active' ORDER BY name ASC")
+          .all()
+          .map((x) => ({ ...x, is_overtime_eligible: Boolean(x.is_overtime_eligible) }));
         const teamEmployees = allActiveEmps.filter((other) => {
           if (other.id === empId) return false;
           if (other.supervisor_id === empId) return true;
@@ -2289,12 +2292,12 @@ export function createApiRouter() {
     res.send('\uFEFF' + csvLines.join('\r\n'));
   });
 
-  // --- Overtime Logs (Hanya Diinput oleh HR atau Atasan) ---
+  // --- Overtime Logs (Hanya Diinput oleh HR atau Atasan; khusus karyawan berhak lembur / SPL) ---
   router.get('/overtime/team-employees', requireSupervisorOrHr, (req, res) => {
     const reqUser = req.authUser;
     const reqRank = JOB_RANK[reqUser.job_level || 'KARYAWAN'] || 1;
     const all = db
-      .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id, avatar_color FROM employees WHERE status = 'active' ORDER BY name ASC")
+      .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id, avatar_color FROM employees WHERE status = 'active' AND COALESCE(is_overtime_eligible, 1) = 1 ORDER BY name ASC")
       .all();
 
     if (isSuperAdminUser(reqUser) || hasPortalPermission(reqUser, 'overtime') || isDirectorUser(reqUser)) {
@@ -2363,10 +2366,13 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'Semua field lembur wajib diisi' });
     }
     const targetEmp = db
-      .prepare("SELECT id, nik, name, department, job_level, supervisor_id FROM employees WHERE id = ? AND status = 'active'")
+      .prepare("SELECT id, nik, name, department, job_level, supervisor_id, COALESCE(is_overtime_eligible, 1) as is_overtime_eligible FROM employees WHERE id = ? AND status = 'active'")
       .get(Number(employee_id));
     if (!isAllowedToAssignOvertimeFor(req.authUser, targetEmp)) {
       return res.status(403).json({ error: 'Anda hanya dapat menginput lembur untuk karyawan di bawah koordinasi Anda.' });
+    }
+    if (!targetEmp.is_overtime_eligible) {
+      return res.status(400).json({ error: `${targetEmp.name} tidak dicentang berhak menerima lembur (SPL) di Data Karyawan.` });
     }
 
     const canReview = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
@@ -2421,10 +2427,13 @@ export function createApiRouter() {
         return res.status(400).json({ error: 'Semua karyawan yang dipilih wajib memiliki tanggal, jam mulai, jam selesai, dan uraian.' });
       }
       const targetEmp = db
-        .prepare("SELECT id, nik, name, department, job_level, supervisor_id FROM employees WHERE id = ? AND status = 'active'")
+        .prepare("SELECT id, nik, name, department, job_level, supervisor_id, COALESCE(is_overtime_eligible, 1) as is_overtime_eligible FROM employees WHERE id = ? AND status = 'active'")
         .get(empId);
       if (!isAllowedToAssignOvertimeFor(req.authUser, targetEmp)) {
         return res.status(403).json({ error: `Tidak berwenang menginput lembur untuk ${targetEmp?.name || empId}.` });
+      }
+      if (!targetEmp.is_overtime_eligible) {
+        return res.status(400).json({ error: `${targetEmp.name} tidak berhak menerima lembur (SPL).` });
       }
       let duration = parseHHMMToMinutes(String(item.end_time).slice(0, 5)) - parseHHMMToMinutes(String(item.start_time).slice(0, 5));
       if (duration <= 0) duration += 1440;
@@ -2644,7 +2653,8 @@ export function createApiRouter() {
       return db
         .prepare(`
           SELECT e.id, e.nik, e.name, e.email, e.department, e.department_id, e.role, e.pin, e.shift_id,
-                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin, e.system_role,
+                 e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin,
+                 COALESCE(e.is_overtime_eligible, 1) as is_overtime_eligible, e.system_role,
                  COALESCE(e.job_level, 'KARYAWAN') as job_level, e.supervisor_id,
                  sup.name as supervisor_name, sup.nik as supervisor_nik,
                  e.can_access_portal, e.portal_permissions,
@@ -2680,6 +2690,7 @@ export function createApiRouter() {
       gender = 'L',
       leave_quota = 12,
       is_terminal_admin = false,
+      is_overtime_eligible = true,
       job_level = 'KARYAWAN',
       supervisor_id = null,
       payroll_type = 'BULANAN',
@@ -2711,8 +2722,8 @@ export function createApiRouter() {
     try {
       const info = db
         .prepare(`
-          INSERT INTO employees (nik, name, email, department, department_id, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, system_role, job_level, supervisor_id, can_access_portal, portal_permissions, payroll_type, attendance_mode, location_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USER', ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO employees (nik, name, email, department, department_id, role, pin, shift_id, avatar_color, phone, gender, leave_quota, is_terminal_admin, is_overtime_eligible, system_role, job_level, supervisor_id, can_access_portal, portal_permissions, payroll_type, attendance_mode, location_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USER', ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           nik.trim().toUpperCase(),
@@ -2728,6 +2739,7 @@ export function createApiRouter() {
           gender === 'P' ? 'P' : 'L',
           Number(leave_quota),
           is_terminal_admin ? 1 : 0,
+          is_overtime_eligible ? 1 : 0,
           cleanJobLevel,
           resolvedSupervisorId,
           initialPortal,
@@ -2773,6 +2785,7 @@ export function createApiRouter() {
       gender,
       leave_quota,
       is_terminal_admin,
+      is_overtime_eligible,
       job_level,
       supervisor_id,
       payroll_type,
@@ -2826,11 +2839,16 @@ export function createApiRouter() {
         ? 0
         : emp.can_access_portal;
 
+    const nextIsOvertimeEligible =
+      is_overtime_eligible !== undefined
+        ? (is_overtime_eligible ? 1 : 0)
+        : (emp.is_overtime_eligible !== undefined && emp.is_overtime_eligible !== null ? emp.is_overtime_eligible : 1);
+
     try {
       db.prepare(`
         UPDATE employees
         SET name = ?, email = ?, department = ?, department_id = ?, role = ?, pin = ?, shift_id = ?, status = ?,
-            phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, can_access_portal = ?, job_level = ?, supervisor_id = ?,
+            phone = ?, gender = ?, leave_quota = ?, is_terminal_admin = ?, is_overtime_eligible = ?, can_access_portal = ?, job_level = ?, supervisor_id = ?,
             payroll_type = ?, attendance_mode = ?, location_id = ?
         WHERE id = ?
       `).run(
@@ -2846,6 +2864,7 @@ export function createApiRouter() {
         gender ? (gender === 'P' ? 'P' : 'L') : emp.gender,
         leave_quota !== undefined ? Number(leave_quota) : emp.leave_quota,
         nextIsTerminalAdmin,
+        nextIsOvertimeEligible,
         nextCanAccessPortal,
         nextJobLevel,
         nextSupervisor === id ? null : nextSupervisor,
