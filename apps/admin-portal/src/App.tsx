@@ -31,8 +31,16 @@ export default function App() {
   const [initialPortalTab] = useState<'overview' | 'testing'>(() =>
     window.location.hash === '#/testing' ? 'testing' : 'overview'
   );
-  const [kioskLocked] = useState(() => window.location.search.includes('kiosk=1'));
+  const [terminalOnly] = useState(
+    () => Boolean((window as unknown as { __TERMINAL_ONLY__?: boolean }).__TERMINAL_ONLY__)
+  );
+  const [kioskLocked] = useState(
+    () =>
+      Boolean((window as unknown as { __TERMINAL_ONLY__?: boolean }).__TERMINAL_ONLY__) ||
+      window.location.search.includes('kiosk=1')
+  );
   const [mode, setMode] = useState<AppMode>(() => {
+    if ((window as unknown as { __TERMINAL_ONLY__?: boolean }).__TERMINAL_ONLY__) return 'terminal';
     return window.location.hash === '#/terminal' ? 'terminal' : 'portal';
   });
 
@@ -119,12 +127,12 @@ export default function App() {
     }).catch(() => {});
   };
 
-  if (mode === 'terminal') {
+  if (terminalOnly || mode === 'terminal') {
     return (
       <TerminalPage
         sseConnected={connected}
-        kioskLocked={kioskLocked}
-        onSwitchToPortal={() => setMode('portal')}
+        kioskLocked={terminalOnly || kioskLocked}
+        onSwitchToPortal={() => !terminalOnly && setMode('portal')}
       />
     );
   }

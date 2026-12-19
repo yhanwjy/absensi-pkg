@@ -35,6 +35,7 @@ import {
   getAuthToken,
   getInitials,
   getKioskKey,
+  hydrateKioskKeyFromIdb,
   loadFaceModels,
   matchFaceDescriptor,
   setKioskKey,
@@ -667,12 +668,49 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
     }
   };
 
-  const [kioskPaired, setKioskPaired] = useState<boolean>(() => Boolean(getAuthToken() || getKioskKey()));
-  const [pairKeyInput, setPairKeyInput] = useState('');
-  const [pairNikInput, setPairNikInput] = useState('');
-  const [pairPinInput, setPairPinInput] = useState('');
+  const [kioskPaired, setKioskPaired] = useState<boolean>(false);
+  const [checkingPair, setCheckingPair] = useState<boolean>(true);
+  const [pairedTerminal, setPairedTerminal] = useState<{ terminal_code: string; name: string } | null>(null);
+  const [pairTermCode, setPairTermCode] = useState('');
+  const [pairActCode, setPairActCode] = useState('');
   const [pairError, setPairError] = useState('');
   const [pairBusy, setPairBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await hydrateKioskKeyFromIdb();
+      const hasKey = Boolean(getKioskKey());
+      if (!hasKey && !getAuthToken()) {
+        if (active) {
+          setKioskPaired(false);
+          setCheckingPair(false);
+        }
+        return;
+      }
+      try {
+        const res = await fetch('/api/kiosk/verify');
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (res.ok && data.ok) {
+          setKioskPaired(true);
+          if (data.terminal) setPairedTerminal(data.terminal);
+        } else if (getAuthToken() && !kioskLocked) {
+          setKioskPaired(true);
+        } else {
+          setKioskKey(null);
+          setKioskPaired(false);
+        }
+      } catch {
+        if (active) setKioskPaired(hasKey);
+      } finally {
+        if (active) setCheckingPair(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [kioskLocked]);
 
   const handlePairKiosk = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -683,16 +721,16 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          kioskKey: pairKeyInput.trim() || undefined,
-          identifier: pairNikInput.trim() || undefined,
-          pin: pairPinInput.trim() || undefined,
+          terminalCode: pairTermCode.trim().toUpperCase(),
+          activationCode: pairActCode.trim().toUpperCase(),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setPairError(data.error || 'Aktivasi kiosk gagal.');
+        setPairError(data.error || 'Verifikasi terminal gagal.');
       } else {
         setKioskKey(data.kioskKey);
+        if (data.terminal) setPairedTerminal(data.terminal);
         setKioskPaired(true);
         void refreshEmps();
         void refreshFaces();
@@ -706,51 +744,47 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
     }
   };
 
+  if (checkingPair) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-xs font-semibold text-slate-500">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-blue-600" />
+        Memverifikasi perangkat terminal...
+      </div>
+    );
+  }
+
   if (!kioskPaired) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
         <form
           onSubmit={handlePairKiosk}
-          className="w-full max-w-md space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-xl"
+          className="w-full max-w-sm space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-xl"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0F172A] text-white">
               <Lock className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-extrabold text-[#0F172A]">Aktivasi Kiosk</h1>
-              <p className="text-xs text-[#64748B]">Masukkan Kunci Kiosk atau akun Admin.</p>
+              <h1 className="text-base font-extrabold text-[#0F172A]">Verifikasi Terminal</h1>
+              <p className="text-xs text-[#64748B]">Input Terminal ID &amp; Kode Aktivasi dari Portal.</p>
             </div>
           </div>
 
           <div className="space-y-2.5">
-            <div>
-              <label className="mb-1 block text-[11px] font-bold text-[#475569]">Kunci Kiosk (Opsional)</label>
-              <input
-                value={pairKeyInput}
-                onChange={(e) => setPairKeyInput(e.target.value)}
-                placeholder="Contoh: PKG-1A2B3C4D"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs outline-none focus:border-[#0F172A]"
-              />
-            </div>
-            <div className="text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              atau login Admin Terminal / HR
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={pairNikInput}
-                onChange={(e) => setPairNikInput(e.target.value)}
-                placeholder="NIK Admin (cth: A001)"
-                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#0F172A]"
-              />
-              <input
-                type="password"
-                value={pairPinInput}
-                onChange={(e) => setPairPinInput(e.target.value)}
-                placeholder="PIN Admin"
-                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#0F172A]"
-              />
-            </div>
+            <input
+              required
+              value={pairTermCode}
+              onChange={(e) => setPairTermCode(e.target.value.toUpperCase())}
+              placeholder="Terminal ID (cth: TRM-LOBBY-01)"
+              className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
+            />
+            <input
+              required
+              value={pairActCode}
+              onChange={(e) => setPairActCode(e.target.value.toUpperCase())}
+              placeholder="Kode Aktivasi (6 karakter)"
+              className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
+            />
           </div>
 
           {pairError && (
@@ -766,16 +800,16 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                 onClick={onSwitchToPortal}
                 className="rounded-xl border border-[#E2E8F0] px-3.5 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
               >
-                Ke Portal HR
+                Portal HR
               </button>
             )}
             <button
               type="submit"
               disabled={pairBusy}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
+              className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
             >
               {pairBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
-              Aktifkan Terminal
+              Aktifkan
             </button>
           </div>
         </form>

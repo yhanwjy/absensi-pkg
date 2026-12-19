@@ -8,10 +8,12 @@ services:
     restart: unless-stopped
     ports:
       - "4000:4000"
+      - "4001:4001"
     environment:
       - TZ=Asia/Jakarta
       - NODE_ENV=production
       - PORT=4000
+      - TERMINAL_PORT=4001
     volumes:
       - /DATA/AppData/absensi-pkg/data:/app/server/data
     x-casaos:

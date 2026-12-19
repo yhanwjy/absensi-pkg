@@ -1,7 +1,8 @@
 FROM node:22-bookworm-slim
 
 ENV TZ=Asia/Jakarta \
-    PORT=4000
+    PORT=4000 \
+    TERMINAL_PORT=4001
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates tzdata \
@@ -28,6 +29,6 @@ RUN mkdir -p /app/server/data
 
 ENV NODE_ENV=production
 
-EXPOSE 4000
+EXPOSE 4000 4001
 
 CMD ["node", "server/src/index.js"]

@@ -253,6 +253,21 @@ export function initDatabase() {
       FOREIGN KEY (shift_id) REFERENCES shifts(id)
     );
 
+    CREATE TABLE IF NOT EXISTS trusted_terminals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      terminal_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      location_id INTEGER DEFAULT NULL,
+      activation_code TEXT NOT NULL,
+      device_token TEXT DEFAULT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_seen_at TEXT DEFAULT NULL,
+      activated_at TEXT DEFAULT NULL,
+      created_by TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (location_id) REFERENCES locations(id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
     CREATE INDEX IF NOT EXISTS idx_attendance_emp_date ON attendance(employee_id, date);
     CREATE INDEX IF NOT EXISTS idx_overtime_emp ON overtime_logs(employee_id, date);

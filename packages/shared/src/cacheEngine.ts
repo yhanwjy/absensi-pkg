@@ -52,6 +52,27 @@ export function setKioskKey(key: string | null) {
   } catch {
     // ignore storage errors
   }
+  // Mirror to IndexedDB so device token survives localStorage clears
+  void idbSet({
+    key: '__kiosk_device_token__',
+    data: key && key.trim() ? key.trim() : null,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function hydrateKioskKeyFromIdb(): Promise<string | null> {
+  const existing = getKioskKey();
+  if (existing) return existing;
+  const entry = await idbGet<string | null>('__kiosk_device_token__');
+  if (entry?.data && typeof entry.data === 'string' && entry.data.trim()) {
+    try {
+      localStorage.setItem(KIOSK_KEY_STORAGE, entry.data.trim());
+    } catch {
+      // ignore
+    }
+    return entry.data.trim();
+  }
+  return null;
 }
 
 export function getAuthToken(): string | null {

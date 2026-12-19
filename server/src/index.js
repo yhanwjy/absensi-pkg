@@ -9,33 +9,36 @@ import { createApiRouter } from './routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4000);
+const TERMINAL_PORT = Number(process.env.TERMINAL_PORT || 4001);
 
 initDatabase();
 
-const app = express();
-app.use(cors());
-app.use(
-  compression({
-    threshold: 512,
-    filter: (req, res) => {
-      if (req.path === '/api/events') return false; // never buffer SSE
-      return compression.filter(req, res);
-    },
-  })
-);
-app.use(express.json({ limit: '5mb' }));
-
-app.get('/health', (_req, res) => {
-  res.json({ ok: true, service: 'absensi-pkg-api', time: new Date().toISOString() });
-});
-
-app.use('/api', createApiRouter());
-
-// Serve self-hosted AI face models locally (zero CDN dependency)
+const apiRouter = createApiRouter();
 const modelsDir = path.join(__dirname, '..', 'models');
-if (fs.existsSync(modelsDir)) {
-  app.use('/models', express.static(modelsDir, { maxAge: '30d', immutable: true }));
+
+function applyBaseMiddleware(expressApp) {
+  expressApp.use(cors());
+  expressApp.use(
+    compression({
+      threshold: 512,
+      filter: (req, res) => {
+        if (req.path === '/api/events') return false; // never buffer SSE
+        return compression.filter(req, res);
+      },
+    })
+  );
+  expressApp.use(express.json({ limit: '5mb' }));
+  expressApp.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'absensi-pkg-api', time: new Date().toISOString() });
+  });
+  expressApp.use('/api', apiRouter);
+  if (fs.existsSync(modelsDir)) {
+    expressApp.use('/models', express.static(modelsDir, { maxAge: '30d', immutable: true }));
+  }
 }
+
+const app = express();
+applyBaseMiddleware(app);
 
 // Serve production builds if available
 const portalDist = path.join(__dirname, '..', '..', 'apps', 'admin-portal', 'dist');
@@ -79,5 +82,41 @@ if (fs.existsSync(portalDist)) {
 }
 
 app.listen(PORT, () => {
-  console.log(`⚡ Absensi PKG API & Hot-Cache running at http://localhost:${PORT}`);
+  console.log(`⚡ Absensi PKG Portal & Mobile API running at http://localhost:${PORT}`);
 });
+
+// Dedicated Terminal Absen server on separate port (TERMINAL_PORT, default 4001)
+if (TERMINAL_PORT && TERMINAL_PORT !== PORT) {
+  const terminalApp = express();
+  applyBaseMiddleware(terminalApp);
+
+  const sendTerminalOnlyHtml = (res, htmlPath) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    try {
+      const raw = fs.readFileSync(htmlPath, 'utf8');
+      const injected = raw.replace(
+        '<head>',
+        '<head><script>window.__TERMINAL_ONLY__=true;</script>'
+      );
+      res.type('text/html').send(injected);
+    } catch {
+      res.status(500).send('Terminal build tidak ditemukan.');
+    }
+  };
+
+  if (fs.existsSync(portalDist)) {
+    terminalApp.use(express.static(portalDist, { ...staticCacheOpts, index: false }));
+    terminalApp.get('/{*splat}', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/models')) return next();
+      sendTerminalOnlyHtml(res, path.join(portalDist, 'index.html'));
+    });
+  } else {
+    terminalApp.get('/', (_req, res) => {
+      res.json({ ok: true, mode: 'terminal-only', port: TERMINAL_PORT });
+    });
+  }
+
+  terminalApp.listen(TERMINAL_PORT, () => {
+    console.log(`🖥️  Absensi PKG Terminal Kiosk (Terpisah) running at http://localhost:${TERMINAL_PORT}`);
+  });
+}

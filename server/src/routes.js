@@ -625,6 +625,113 @@ export function createApiRouter() {
     });
   });
 
+  // --- Trusted Terminals Management (Perangkat Terminal Terpercaya) ---
+  function generateActivationCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    const bytes = crypto.randomBytes(6);
+    for (let i = 0; i < 6; i++) out += chars[bytes[i] % chars.length];
+    return out;
+  }
+
+  router.get('/terminals', requireHrAdmin, (_req, res) => {
+    const rows = db
+      .prepare(`
+        SELECT t.id, t.terminal_code, t.name, t.location_id, t.activation_code,
+               CASE WHEN t.device_token IS NOT NULL THEN 1 ELSE 0 END as is_paired,
+               t.is_active, t.last_seen_at, t.activated_at, t.created_by, t.created_at,
+               l.name as location_name
+        FROM trusted_terminals t
+        LEFT JOIN locations l ON l.id = t.location_id
+        ORDER BY t.id DESC
+      `)
+      .all()
+      .map((r) => ({
+        ...r,
+        is_paired: Boolean(r.is_paired),
+        is_active: Boolean(r.is_active),
+      }));
+    res.json({
+      terminalPort: Number(process.env.TERMINAL_PORT || 4001),
+      terminals: rows,
+    });
+  });
+
+  router.post('/terminals', requirePortalPermission('shifts_locations'), (req, res) => {
+    const { terminal_code, name, location_id = null } = req.body || {};
+    const cleanCode = String(terminal_code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanName = String(name || '').trim();
+    if (!cleanCode || !cleanName) {
+      return res.status(400).json({ error: 'Terminal ID dan Nama wajib diisi.' });
+    }
+    const activationCode = generateActivationCode();
+    try {
+      const info = db
+        .prepare(`
+          INSERT INTO trusted_terminals (terminal_code, name, location_id, activation_code, is_active, created_by)
+          VALUES (?, ?, ?, ?, 1, ?)
+        `)
+        .run(cleanCode, cleanName, location_id ? Number(location_id) : null, activationCode, req.authUser?.name || 'Admin');
+      audit(req, 'CREATE_TERMINAL', 'system', cleanCode, `Mendaftarkan terminal terpercaya ${cleanCode} (${cleanName})`);
+      res.status(201).json({ ok: true, id: info.lastInsertRowid, terminal_code: cleanCode, activation_code: activationCode });
+    } catch {
+      res.status(409).json({ error: `Terminal ID "${cleanCode}" sudah terdaftar.` });
+    }
+  });
+
+  router.patch('/terminals/:id', requirePortalPermission('shifts_locations'), (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM trusted_terminals WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Terminal tidak ditemukan.' });
+
+    const { name, location_id, is_active, action } = req.body || {};
+    if (action === 'revoke') {
+      const nextCode = generateActivationCode();
+      db.prepare('UPDATE trusted_terminals SET device_token = NULL, activation_code = ?, activated_at = NULL WHERE id = ?')
+        .run(nextCode, id);
+      audit(req, 'REVOKE_TERMINAL', 'system', existing.terminal_code, `Mencabut sesi perangkat terminal ${existing.terminal_code}`);
+      return res.json({ ok: true, activation_code: nextCode });
+    }
+
+    db.prepare(`
+      UPDATE trusted_terminals
+      SET name = ?, location_id = ?, is_active = ?
+      WHERE id = ?
+    `).run(
+      name !== undefined ? String(name).trim() || existing.name : existing.name,
+      location_id !== undefined ? (location_id ? Number(location_id) : null) : existing.location_id,
+      is_active !== undefined ? (is_active ? 1 : 0) : existing.is_active,
+      id
+    );
+    audit(req, 'UPDATE_TERMINAL', 'system', existing.terminal_code, `Memperbarui terminal ${existing.terminal_code}`);
+    res.json({ ok: true });
+  });
+
+  router.delete('/terminals/:id', requirePortalPermission('shifts_locations'), (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM trusted_terminals WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Terminal tidak ditemukan.' });
+    db.prepare('DELETE FROM trusted_terminals WHERE id = ?').run(id);
+    audit(req, 'DELETE_TERMINAL', 'system', existing.terminal_code, `Menghapus terminal ${existing.terminal_code}`);
+    res.json({ ok: true });
+  });
+
+  router.get('/kiosk/verify', (req, res) => {
+    if (isValidKioskRequest(req)) {
+      return res.json({
+        ok: true,
+        terminal: req.terminal
+          ? {
+              terminal_code: req.terminal.terminal_code,
+              name: req.terminal.name,
+              location_name: req.terminal.location_name || null,
+            }
+          : null,
+      });
+    }
+    return res.status(401).json({ ok: false, error: 'Perangkat terminal belum terverifikasi atau akses telah dicabut.' });
+  });
+
   // --- Kiosk Device Pairing & Key Management ---
   router.get('/kiosk/key', requireHrAdmin, (_req, res) => {
     res.json({ kioskKey: getRawSetting('kiosk_secret', '') });
@@ -645,7 +752,51 @@ export function createApiRouter() {
         error: `Terlalu banyak percobaan aktivasi kiosk. Coba lagi dalam ${Math.ceil(rate.retrySec / 60)} menit.`,
       });
     }
-    const { kioskKey, identifier, pin } = req.body || {};
+    const { terminalCode, activationCode, kioskKey, identifier, pin } = req.body || {};
+
+    // 1. Trusted Terminal ID + Activation Code (Recommended permanent device pairing)
+    if (terminalCode && activationCode) {
+      const cleanCode = String(terminalCode).trim().toUpperCase();
+      const cleanAct = String(activationCode).trim().toUpperCase();
+      const term = db
+        .prepare(`
+          SELECT t.*, l.name as location_name
+          FROM trusted_terminals t
+          LEFT JOIN locations l ON l.id = t.location_id
+          WHERE UPPER(t.terminal_code) = ? AND UPPER(t.activation_code) = ?
+        `)
+        .get(cleanCode, cleanAct);
+      if (!term) {
+        recordLoginFailure(req, 'kiosk_pair');
+        return res.status(401).json({ error: 'Terminal ID atau Kode Aktivasi tidak cocok.' });
+      }
+      if (!term.is_active) {
+        return res.status(403).json({ error: 'Terminal ini sedang dinonaktifkan oleh Admin.' });
+      }
+      const deviceToken = term.device_token || `TRMTOK_${crypto.randomBytes(24).toString('hex')}`;
+      db.prepare("UPDATE trusted_terminals SET device_token = ?, activated_at = COALESCE(activated_at, datetime('now')), last_seen_at = datetime('now') WHERE id = ?")
+        .run(deviceToken, term.id);
+      clearLoginFailures(req, 'kiosk_pair');
+      writeAuditLog({
+        actor: { id: null, nik: cleanCode, name: term.name },
+        action: 'TERMINAL_ACTIVATED',
+        entityType: 'system',
+        entityId: cleanCode,
+        summary: `Perangkat Terminal ${cleanCode} (${term.name}) terverifikasi sebagai perangkat terpercaya`,
+        ip: getClientIp(req),
+      });
+      return res.json({
+        ok: true,
+        kioskKey: deviceToken,
+        mode: 'trusted_terminal',
+        terminal: {
+          terminal_code: term.terminal_code,
+          name: term.name,
+          location_name: term.location_name || null,
+        },
+      });
+    }
+
     const expected = String(getRawSetting('kiosk_secret', '')).trim();
     if (kioskKey && expected && String(kioskKey).trim() === expected) {
       clearLoginFailures(req, 'kiosk_pair');
@@ -669,7 +820,7 @@ export function createApiRouter() {
       }
     }
     recordLoginFailure(req, 'kiosk_pair');
-    return res.status(401).json({ error: 'Kunci Kiosk atau akun Admin tidak valid.' });
+    return res.status(401).json({ error: 'Terminal ID / Kode Aktivasi tidak valid.' });
   });
 
   // --- Biometric Face Descriptors (Terminal Kiosk) ---
@@ -1337,11 +1488,15 @@ export function createApiRouter() {
       });
     }
 
+    const termLabel = req.terminal
+      ? `${req.terminal.location_name || req.terminal.name} [${req.terminal.terminal_code}]`
+      : undefined;
     const result = executeClockForEmployee(emp, {
       method,
       selfie_in,
       face_confidence,
       notes,
+      locationLabel: termLabel,
       overtimeSource: 'TERMINAL_FACE',
     });
     return res.status(result.httpStatus).json(result.body);

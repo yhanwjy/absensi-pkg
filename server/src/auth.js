@@ -337,11 +337,31 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
   };
 
   const isValidKioskRequest = (req) => {
+    const supplied = extractKioskKey(req);
+    if (!supplied) return false;
+    // 1. Check trusted_terminals persistent device_token
+    try {
+      const term = db
+        .prepare(`
+          SELECT t.*, l.name as location_name
+          FROM trusted_terminals t
+          LEFT JOIN locations l ON l.id = t.location_id
+          WHERE t.device_token = ? AND t.is_active = 1
+          LIMIT 1
+        `)
+        .get(supplied);
+      if (term) {
+        req.terminal = term;
+        db.prepare("UPDATE trusted_terminals SET last_seen_at = datetime('now') WHERE id = ?").run(term.id);
+        return true;
+      }
+    } catch {
+      // ignore if table not ready
+    }
+    // 2. Fallback to global kiosk_secret
     if (!getKioskSecret) return false;
     const expected = String(getKioskSecret() || '').trim();
     if (!expected) return false;
-    const supplied = extractKioskKey(req);
-    if (!supplied) return false;
     const a = Buffer.from(supplied);
     const b = Buffer.from(expected);
     return a.length === b.length && crypto.timingSafeEqual(a, b);

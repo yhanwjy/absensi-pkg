@@ -86,6 +86,7 @@ import { PayrollTab } from '../components/PayrollTab';
 import { AuditLogTab } from '../components/AuditLogTab';
 import { ShiftSwapsTab } from '../components/ShiftSwapsTab';
 import { RosterTab } from '../components/RosterTab';
+import { TerminalsTab } from '../components/TerminalsTab';
 
 type PortalTab =
   | 'overview'
@@ -101,6 +102,7 @@ type PortalTab =
   | 'shift_swaps'
   | 'shifts'
   | 'locations'
+  | 'terminals'
   | 'settings'
   | 'audit_logs'
   | 'testing';
@@ -1517,6 +1519,7 @@ export default function PortalPage({
         ? [
           { id: 'shifts' as PortalTab, label: 'Jadwal Shift', icon: Clock, section: 'Konfigurasi' },
           { id: 'locations' as PortalTab, label: 'Lokasi & GPS', icon: MapPin },
+          { id: 'terminals' as PortalTab, label: 'Perangkat Terminal', icon: Monitor },
           { id: 'settings' as PortalTab, label: 'Pengaturan', icon: Settings },
         ]
         : []),
@@ -1624,19 +1627,6 @@ export default function PortalPage({
             );
           })}
         </nav>
-
-        <div className="border-t border-[#E2E8F0] p-3.5">
-          <button
-            onClick={onSwitchToTerminal}
-            className="flex w-full items-center justify-between rounded-xl bg-[#0F172A] px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-[#1E293B]"
-          >
-            <span className="flex items-center gap-2">
-              <Monitor className="h-4 w-4 text-[#60A5FA]" />
-              Terminal Wajah Kiosk
-            </span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-white/60" />
-          </button>
-        </div>
       </aside>
 
       {/* Main Content */}
@@ -3396,6 +3386,18 @@ export default function PortalPage({
                     </div>
                   ))}
                 </div>
+              </motion.div>
+            )}
+
+            {/* PERANGKAT TERMINAL TERPERCAYA */}
+            {tab === 'terminals' && hasPerm('shifts_locations') && (
+              <motion.div
+                key="terminals"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <TerminalsTab locations={locations} onToast={showToast} />
               </motion.div>
             )}
 
