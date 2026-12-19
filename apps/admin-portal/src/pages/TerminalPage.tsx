@@ -11,8 +11,11 @@ import {
   Maximize2,
   Minimize2,
   PauseCircle,
+  QrCode,
+  RefreshCw,
   ScanFace,
   ShieldCheck,
+  Smartphone,
   ThumbsUp,
   Unlock,
   UserPlus,
@@ -41,6 +44,7 @@ import {
   setKioskKey,
   useFastQuery,
 } from '@absensi/shared';
+import { QRCodeSVG } from 'qrcode.react';
 import { BrandMark } from '../components/BrandMark';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { playChime } from '../utils/sound';
@@ -675,6 +679,72 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
   const [pairActCode, setPairActCode] = useState('');
   const [pairError, setPairError] = useState('');
   const [pairBusy, setPairBusy] = useState(false);
+  const [qrSession, setQrSession] = useState<{
+    sessionCode: string;
+    secret: string;
+    pairUrl: string;
+    expiresInSec: number;
+  } | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+
+  const createQrSession = async () => {
+    setQrLoading(true);
+    try {
+      const res = await fetch('/api/kiosk/pair-session', { method: 'POST' });
+      if (res.ok) {
+        const d = await res.json();
+        setQrSession({
+          sessionCode: d.sessionCode,
+          secret: d.secret,
+          pairUrl: d.pairUrl,
+          expiresInSec: d.expiresInSec || 300,
+        });
+      }
+    } catch {
+      // ignore
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (checkingPair || kioskPaired) return;
+    if (!qrSession) {
+      void createQrSession();
+      return;
+    }
+    let active = true;
+    const poll = setInterval(async () => {
+      if (!active) return;
+      try {
+        const res = await fetch(
+          `/api/kiosk/pair-session/${encodeURIComponent(qrSession.sessionCode)}/poll?secret=${encodeURIComponent(qrSession.secret)}`
+        );
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!active) return;
+        if (d.status === 'approved' && d.kioskKey) {
+          setKioskKey(d.kioskKey);
+          if (d.terminal) setPairedTerminal(d.terminal);
+          setKioskPaired(true);
+          void refreshEmps();
+          void refreshFaces();
+          void refreshDash();
+          void refreshTodayAtt();
+        } else if (d.status === 'expired') {
+          void createQrSession();
+        } else if (typeof d.expiresInSec === 'number') {
+          setQrSession((cur) => (cur ? { ...cur, expiresInSec: d.expiresInSec } : cur));
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, 2000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [checkingPair, kioskPaired, qrSession?.sessionCode, qrSession?.secret]);
 
   useEffect(() => {
     let active = true;
@@ -754,65 +824,104 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
   }
 
   if (!kioskPaired) {
+    const mins = Math.floor((qrSession?.expiresInSec || 0) / 60);
+    const secs = String((qrSession?.expiresInSec || 0) % 60).padStart(2, '0');
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
-        <form
-          onSubmit={handlePairKiosk}
-          className="w-full max-w-sm space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-xl"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0F172A] text-white">
-              <Lock className="h-5 w-5" />
+        <div className="grid w-full max-w-2xl grid-cols-1 overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-xl md:grid-cols-2">
+          {/* Kiri: Scan QR dari HP Admin (Netflix-style) */}
+          <div className="flex flex-col items-center justify-center border-b border-slate-100 bg-slate-900 p-6 text-center text-white md:border-r md:border-b-0">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/20 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-300">
+              <Smartphone className="h-3 w-3" />
+              Scan dari HP Admin
             </div>
-            <div>
-              <h1 className="text-base font-extrabold text-[#0F172A]">Verifikasi Terminal</h1>
-              <p className="text-xs text-[#64748B]">Input Terminal ID &amp; Kode Aktivasi dari Portal.</p>
+
+            <div className="mt-4 flex h-48 w-48 items-center justify-center rounded-2xl bg-white p-3 shadow-lg">
+              {qrSession?.pairUrl ? (
+                <QRCodeSVG value={qrSession.pairUrl} size={168} level="M" />
+              ) : (
+                <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+              )}
             </div>
-          </div>
 
-          <div className="space-y-2.5">
-            <input
-              required
-              value={pairTermCode}
-              onChange={(e) => setPairTermCode(e.target.value.toUpperCase())}
-              placeholder="Terminal ID (cth: TRM-LOBBY-01)"
-              className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
-            />
-            <input
-              required
-              value={pairActCode}
-              onChange={(e) => setPairActCode(e.target.value.toUpperCase())}
-              placeholder="Kode Aktivasi (6 karakter)"
-              className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
-            />
-          </div>
-
-          {pairError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-              {pairError}
+            <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-300">
+              <QrCode className="h-3.5 w-3.5 text-blue-400" />
+              <span className="font-mono font-bold tracking-wider">
+                {qrSession?.sessionCode || 'Memuat...'}
+              </span>
+              {qrSession && (
+                <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                  {mins}:{secs}
+                </span>
+              )}
             </div>
-          )}
 
-          <div className="flex items-center justify-between gap-2 pt-1">
-            {!kioskLocked && (
-              <button
-                type="button"
-                onClick={onSwitchToPortal}
-                className="rounded-xl border border-[#E2E8F0] px-3.5 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
-              >
-                Portal HR
-              </button>
-            )}
             <button
-              type="submit"
-              disabled={pairBusy}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
+              type="button"
+              onClick={() => void createQrSession()}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white/90 transition hover:bg-white/20"
             >
-              {pairBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
-              Aktifkan
+              <RefreshCw className={`h-3 w-3 ${qrLoading ? 'animate-spin' : ''}`} />
+              QR Baru
             </button>
           </div>
-        </form>
+
+          {/* Kanan: Input Manual Terminal ID + Kode Aktivasi */}
+          <form onSubmit={handlePairKiosk} className="flex flex-col justify-center space-y-4 p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0F172A] text-white">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-extrabold text-[#0F172A]">Verifikasi Terminal</h1>
+                <p className="text-xs text-[#64748B]">Scan QR atau input kode manual.</p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                required
+                value={pairTermCode}
+                onChange={(e) => setPairTermCode(e.target.value.toUpperCase())}
+                placeholder="Terminal ID (cth: TRM-LOBBY-01)"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
+              />
+              <input
+                required
+                value={pairActCode}
+                onChange={(e) => setPairActCode(e.target.value.toUpperCase())}
+                placeholder="Kode Aktivasi (6 karakter)"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
+              />
+            </div>
+
+            {pairError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                {pairError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {!kioskLocked && (
+                <button
+                  type="button"
+                  onClick={onSwitchToPortal}
+                  className="rounded-xl border border-[#E2E8F0] px-3.5 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
+                >
+                  Portal HR
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={pairBusy}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
+              >
+                {pairBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
+                Aktifkan
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     );
   }

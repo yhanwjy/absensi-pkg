@@ -634,7 +634,180 @@ export function createApiRouter() {
     return out;
   }
 
-  router.get('/terminals', requireHrAdmin, (_req, res) => {
+  // --- Netflix-Style QR Terminal Pairing Sessions (In-Memory, 5 min TTL) ---
+  const terminalPairSessions = new Map();
+
+  function cleanupExpiredPairSessions() {
+    const now = Date.now();
+    for (const [k, v] of terminalPairSessions.entries()) {
+      if (now > v.expiresAt) terminalPairSessions.delete(k);
+    }
+  }
+
+  function rememberPortalBaseUrl(req) {
+    try {
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim();
+      if (!host) return;
+      const termPort = String(process.env.TERMINAL_PORT || 4001);
+      if (host.endsWith(`:${termPort}`)) return;
+      const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+      const base = `${proto}://${host}`;
+      if (base && base !== getRawSetting('portal_public_url', '')) {
+        db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_public_url', ?)").run(base);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function resolvePortalBaseUrl(req) {
+    const saved = String(getRawSetting('portal_public_url', '') || '').trim().replace(/\/+$/, '');
+    if (saved) return saved;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:4000').trim();
+    const hostname = host.split(':')[0] || 'localhost';
+    const port = Number(process.env.PORT || 4000);
+    return `http://${hostname}:${port}`;
+  }
+
+  router.post('/kiosk/pair-session', (req, res) => {
+    cleanupExpiredPairSessions();
+    const sessionCode = generateActivationCode() + crypto.randomBytes(1).toString('hex').toUpperCase();
+    const secret = crypto.randomBytes(16).toString('hex');
+    const expiresAt = Date.now() + 5 * 60 * 1000;
+    terminalPairSessions.set(sessionCode, {
+      sessionCode,
+      secret,
+      status: 'pending',
+      expiresAt,
+      deviceToken: null,
+      terminal: null,
+    });
+    const portalBase = resolvePortalBaseUrl(req);
+    const pairUrl = `${portalBase}/#/pair-terminal?code=${encodeURIComponent(sessionCode)}`;
+    res.json({
+      ok: true,
+      sessionCode,
+      secret,
+      expiresAt,
+      expiresInSec: 300,
+      pairUrl,
+    });
+  });
+
+  router.get('/kiosk/pair-session/:code/poll', (req, res) => {
+    cleanupExpiredPairSessions();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const secret = String(req.query.secret || '').trim();
+    const sess = terminalPairSessions.get(code);
+    if (!sess || sess.secret !== secret) {
+      return res.json({ status: 'expired' });
+    }
+    if (Date.now() > sess.expiresAt) {
+      terminalPairSessions.delete(code);
+      return res.json({ status: 'expired' });
+    }
+    if (sess.status === 'approved' && sess.deviceToken) {
+      const payload = {
+        status: 'approved',
+        kioskKey: sess.deviceToken,
+        terminal: sess.terminal,
+      };
+      terminalPairSessions.delete(code);
+      return res.json(payload);
+    }
+    return res.json({
+      status: 'pending',
+      expiresInSec: Math.max(0, Math.ceil((sess.expiresAt - Date.now()) / 1000)),
+    });
+  });
+
+  router.post('/kiosk/pair-session/:code/approve', requirePortalPermission('shifts_locations'), (req, res) => {
+    cleanupExpiredPairSessions();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const sess = terminalPairSessions.get(code);
+    if (!sess || Date.now() > sess.expiresAt) {
+      return res.status(404).json({ error: 'Kode QR sudah kadaluarsa. Muat ulang QR di layar Terminal.' });
+    }
+    if (sess.status === 'approved') {
+      return res.status(409).json({ error: 'Kode QR ini sudah digunakan.' });
+    }
+
+    const { terminal_id, terminal_code, name, location_id = null } = req.body || {};
+    let term = null;
+
+    if (terminal_id) {
+      term = db
+        .prepare(`
+          SELECT t.*, l.name as location_name
+          FROM trusted_terminals t
+          LEFT JOIN locations l ON l.id = t.location_id
+          WHERE t.id = ?
+        `)
+        .get(Number(terminal_id));
+      if (!term) return res.status(404).json({ error: 'Terminal tidak ditemukan.' });
+    } else {
+      const cleanCode = String(terminal_code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      const cleanName = String(name || '').trim();
+      if (!cleanCode || !cleanName) {
+        return res.status(400).json({ error: 'Pilih terminal terdaftar atau isi Terminal ID & Nama baru.' });
+      }
+      const existingByCode = db
+        .prepare(`
+          SELECT t.*, l.name as location_name
+          FROM trusted_terminals t
+          LEFT JOIN locations l ON l.id = t.location_id
+          WHERE UPPER(t.terminal_code) = ?
+        `)
+        .get(cleanCode);
+      if (existingByCode) {
+        term = existingByCode;
+      } else {
+        const actCode = generateActivationCode();
+        const info = db
+          .prepare(`
+            INSERT INTO trusted_terminals (terminal_code, name, location_id, activation_code, is_active, created_by)
+            VALUES (?, ?, ?, ?, 1, ?)
+          `)
+          .run(cleanCode, cleanName, location_id ? Number(location_id) : null, actCode, req.authUser?.name || 'Admin');
+        term = db
+          .prepare(`
+            SELECT t.*, l.name as location_name
+            FROM trusted_terminals t
+            LEFT JOIN locations l ON l.id = t.location_id
+            WHERE t.id = ?
+          `)
+          .get(info.lastInsertRowid);
+      }
+    }
+
+    const deviceToken = term.device_token || `TRMTOK_${crypto.randomBytes(24).toString('hex')}`;
+    db.prepare(`
+      UPDATE trusted_terminals
+      SET device_token = ?, is_active = 1, activated_at = COALESCE(activated_at, datetime('now')), last_seen_at = datetime('now')
+      WHERE id = ?
+    `).run(deviceToken, term.id);
+
+    sess.status = 'approved';
+    sess.deviceToken = deviceToken;
+    sess.terminal = {
+      terminal_code: term.terminal_code,
+      name: term.name,
+      location_name: term.location_name || null,
+    };
+
+    audit(
+      req,
+      'TERMINAL_QR_APPROVED',
+      'system',
+      term.terminal_code,
+      `${req.authUser.name} mengaktifkan Terminal ${term.terminal_code} (${term.name}) via Scan QR`
+    );
+
+    res.json({ ok: true, terminal: sess.terminal });
+  });
+
+  router.get('/terminals', requireHrAdmin, (req, res) => {
+    rememberPortalBaseUrl(req);
     const rows = db
       .prepare(`
         SELECT t.id, t.terminal_code, t.name, t.location_id, t.activation_code,
@@ -1083,6 +1256,7 @@ export function createApiRouter() {
   });
 
   router.get('/auth/me', requireAuth, (req, res) => {
+    rememberPortalBaseUrl(req);
     const emp = db
       .prepare(`
         SELECT e.*, s.name as shift_name, s.code as shift_code, s.start_time, s.end_time, s.grace_minutes,

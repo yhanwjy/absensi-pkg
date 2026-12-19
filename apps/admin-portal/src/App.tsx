@@ -12,6 +12,7 @@ import {
 import TerminalPage from './pages/TerminalPage';
 import PortalPage from './pages/PortalPage';
 import { PortalLoginView } from './components/PortalLoginView';
+import { PairTerminalView } from './components/PairTerminalView';
 
 export type AppMode = 'portal' | 'terminal';
 
@@ -31,6 +32,14 @@ export default function App() {
   const [initialPortalTab] = useState<'overview' | 'testing'>(() =>
     window.location.hash === '#/testing' ? 'testing' : 'overview'
   );
+  const [pairCode, setPairCode] = useState<string | null>(() => {
+    const h = window.location.hash || '';
+    if (h.startsWith('#/pair-terminal')) {
+      const qs = h.includes('?') ? h.slice(h.indexOf('?') + 1) : '';
+      return new URLSearchParams(qs).get('code') || '';
+    }
+    return null;
+  });
   const [terminalOnly] = useState(
     () => Boolean((window as unknown as { __TERMINAL_ONLY__?: boolean }).__TERMINAL_ONLY__)
   );
@@ -102,12 +111,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (pairCode !== null) return;
     if (mode === 'terminal') {
       window.location.hash = '#/terminal';
     } else if (window.location.hash !== '#/testing') {
       window.location.hash = '#/portal';
     }
-  }, [mode]);
+  }, [mode, pairCode]);
 
   const handlePortalLogout = () => {
     setAuthToken(null);
@@ -153,6 +163,19 @@ export default function App() {
           setPortalUser(u);
         }}
         onSwitchToTerminal={() => setMode('terminal')}
+      />
+    );
+  }
+
+  if (pairCode !== null) {
+    return (
+      <PairTerminalView
+        code={pairCode}
+        currentUser={portalUser}
+        onDone={() => {
+          setPairCode(null);
+          window.location.hash = '#/portal';
+        }}
       />
     );
   }
