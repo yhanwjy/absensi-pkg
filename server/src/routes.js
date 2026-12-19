@@ -2060,6 +2060,81 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
+  // --- Employee Monthly Calendar Detail (Klik Nama di Rekap Bulanan) ---
+  router.get('/attendance/employee-calendar', requireHrAdmin, (req, res) => {
+    const empId = Number(req.query.employee_id || 0);
+    const today = getTodayStr();
+    const monthParam = String(req.query.month || '').slice(0, 7);
+    const targetMonth = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    if (!empId) return res.status(400).json({ error: 'employee_id wajib diisi.' });
+
+    const emp = db
+      .prepare(`
+        SELECT e.id, e.nik, e.name, e.department, e.role, e.avatar_color, e.face_photo, e.leave_quota,
+               s.name as shift_name, s.start_time, s.end_time, s.is_flexible, s.required_work_minutes,
+               s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        WHERE e.id = ?
+      `)
+      .get(empId);
+    if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan.' });
+
+    const startDate = `${targetMonth}-01`;
+    const [y, m] = targetMonth.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    const endDate = `${targetMonth}-${String(lastDay).padStart(2, '0')}`;
+
+    const attendance = db
+      .prepare('SELECT * FROM attendance WHERE employee_id = ? AND date >= ? AND date <= ? ORDER BY date ASC')
+      .all(empId, startDate, endDate);
+
+    const requests = db
+      .prepare(`
+        SELECT * FROM requests
+        WHERE employee_id = ? AND status = 'approved'
+          AND start_date <= ? AND end_date >= ?
+        ORDER BY start_date ASC
+      `)
+      .all(empId, endDate, startDate);
+
+    const overtimeLogs = db
+      .prepare('SELECT * FROM overtime_logs WHERE employee_id = ? AND date >= ? AND date <= ? ORDER BY date ASC')
+      .all(empId, startDate, endDate);
+
+    const holidays = db
+      .prepare('SELECT date, name FROM holidays WHERE date >= ? AND date <= ? ORDER BY date ASC')
+      .all(startDate, endDate);
+
+    const metrics = computeMonthMetricsForEmployee(emp, targetMonth);
+    const workDaysMask = normalizeWorkDaysMask(emp.work_days_mask, emp.work_days || 5);
+
+    res.json({
+      employee: {
+        id: emp.id,
+        nik: emp.nik,
+        name: emp.name,
+        department: emp.department,
+        role: emp.role,
+        avatar_color: emp.avatar_color,
+        face_photo: emp.face_photo,
+        shift_name: emp.shift_name,
+        start_time: emp.start_time,
+        end_time: emp.end_time,
+        is_flexible: Boolean(emp.is_flexible),
+      },
+      month: targetMonth,
+      today,
+      workDaysMask,
+      holidayWork: Boolean(emp.holiday_work),
+      holidays,
+      attendance,
+      requests,
+      overtimeLogs,
+      summary: metrics,
+    });
+  });
+
   router.get('/attendance/monthly-summary', requireHrAdmin, (req, res) => {
     const monthParam = String(req.query.month || '').slice(0, 7);
     const today = getTodayStr();

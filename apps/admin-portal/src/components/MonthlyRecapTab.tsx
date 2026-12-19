@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Download, Loader2, RefreshCw } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Calendar, Download, FileSpreadsheet, Loader2, RefreshCw } from 'lucide-react';
 import { type MonthlySummaryRow, formatDurationMinutes } from '@absensi/shared';
 import { CustomMonthPicker, CustomSelect } from './CustomControls';
+import { EmployeeCalendarModal } from './EmployeeCalendarModal';
 
 interface MonthlyRecapTabProps {
   departments: string[];
@@ -15,6 +16,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
   const [payrollType, setPayrollType] = useState('ALL');
   const [rows, setRows] = useState<MonthlySummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [calendarEmpId, setCalendarEmpId] = useState<number | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -48,6 +50,28 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
       { present: 0, late: 0, workMins: 0, otMins: 0, alpha: 0 }
     );
   }, [rows]);
+
+  const handleExportXlsx = async () => {
+    try {
+      const res = await fetch(`/api/attendance/export-xlsx?month=${month}`);
+      if (!res.ok) {
+        onToast('Gagal mengunduh laporan Excel');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laporan-absensi-pkg-${month}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      onToast(`Laporan Excel multi-sheet (Rekap + Detail + Lembur) ${month} diunduh`);
+    } catch {
+      onToast('Gagal mengunduh Excel');
+    }
+  };
 
   const handleExportCsv = async () => {
     try {
@@ -108,15 +132,26 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
           </button>
         </div>
 
-        <motion.button
-          whileTap={{ scale: 0.97 }}
-          type="button"
-          onClick={() => void handleExportCsv()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Export CSV
-        </motion.button>
+        <div className="flex flex-wrap items-center gap-2">
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            onClick={() => void handleExportCsv()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5 text-blue-600" />
+            Rekap CSV
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            onClick={() => void handleExportXlsx()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            Export Excel (Rekap + Detail)
+          </motion.button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -178,10 +213,20 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
                 rows.map((r) => (
                   <tr key={r.employee_id} className="transition hover:bg-slate-50/80">
                     <td className="px-5 py-3.5">
-                      <div className="font-bold text-slate-900">{r.name}</div>
-                      <div className="font-mono-num text-[11px] text-slate-500">
-                        {r.nik} • {r.department}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCalendarEmpId(r.employee_id)}
+                        className="group text-left"
+                        title="Klik untuk melihat kalender kehadiran bulanan"
+                      >
+                        <div className="inline-flex items-center gap-1.5 font-bold text-slate-900 group-hover:text-blue-600 group-hover:underline">
+                          <span>{r.name}</span>
+                          <Calendar className="h-3 w-3 text-slate-400 transition group-hover:text-blue-600" />
+                        </div>
+                        <div className="font-mono-num text-[11px] text-slate-500">
+                          {r.nik} • {r.department}
+                        </div>
+                      </button>
                     </td>
                     <td className="px-4 py-3.5">
                       <span
@@ -234,6 +279,16 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
           </table>
         </div>
       </div>
+
+      <AnimatePresence>
+        {calendarEmpId !== null && (
+          <EmployeeCalendarModal
+            employeeId={calendarEmpId}
+            initialMonth={month}
+            onClose={() => setCalendarEmpId(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
