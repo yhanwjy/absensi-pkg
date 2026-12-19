@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Loader2,
   ScanFace,
+  Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
@@ -23,32 +24,54 @@ export function MobileSelect({
   value,
   onChange,
   options,
+  placeholder = 'Pilih...',
+  searchable,
   className = '',
 }: {
   value: string;
   onChange: (val: string) => void;
-  options: Array<{ value: string; label: string }>;
+  options: Array<{ value: string; label: string; sublabel?: string }>;
+  placeholder?: string;
+  searchable?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [pos, setPos] = useState({ top: 0, left: 0, width: 160, flipUp: false });
 
+  const showSearch = searchable ?? options.length >= 6;
   const selected = options.find((o) => o.value === value);
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!showSearch || !q) return options;
+    return options.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        (o.sublabel || '').toLowerCase().includes(q)
+    );
+  }, [options, query, showSearch]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setQuery('');
+      return;
+    }
     if (btnRef.current) {
       const r = btnRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - r.bottom;
-      const flipUp = spaceBelow < 200 && r.top > spaceBelow;
+      const flipUp = spaceBelow < 240 && r.top > spaceBelow;
       setPos({
         top: flipUp ? r.top - 6 : r.bottom + 6,
         left: Math.max(8, r.left),
         width: r.width,
         flipUp,
       });
+    }
+    if (showSearch) {
+      setTimeout(() => searchRef.current?.focus(), 30);
     }
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -57,7 +80,7 @@ export function MobileSelect({
     };
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
+  }, [open, showSearch]);
 
   return (
     <div className={`relative ${className}`}>
@@ -67,7 +90,7 @@ export function MobileSelect({
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-900 transition focus:border-blue-500"
       >
-        <span className="truncate">{selected?.label || 'Pilih...'}</span>
+        <span className="truncate">{selected?.label || placeholder}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
             open ? 'rotate-180 text-blue-600' : ''
@@ -92,27 +115,54 @@ export function MobileSelect({
                   left: pos.left,
                   width: pos.width,
                 }}
-                className="z-[9999] max-h-56 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                className="z-[9999] flex max-h-64 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
               >
-                {options.map((opt) => {
-                  const active = opt.value === value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
-                        active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-blue-50'
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      {active && <Check className="h-3.5 w-3.5" />}
-                    </button>
-                  );
-                })}
+                {showSearch && (
+                  <div className="relative mb-1.5 shrink-0">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      ref={searchRef}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Ketik untuk cari..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                    />
+                  </div>
+                )}
+                <div className="overflow-y-auto">
+                  {filteredOptions.length === 0 ? (
+                    <div className="px-3 py-3 text-center text-[11px] text-slate-400">
+                      Tidak ditemukan
+                    </div>
+                  ) : (
+                    filteredOptions.map((opt) => {
+                      const active = opt.value === value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            onChange(opt.value);
+                            setOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                            active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-blue-50'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate">{opt.label}</div>
+                            {opt.sublabel && (
+                              <div className={`truncate text-[10px] ${active ? 'text-blue-100' : 'text-slate-400'}`}>
+                                {opt.sublabel}
+                              </div>
+                            )}
+                          </div>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>,

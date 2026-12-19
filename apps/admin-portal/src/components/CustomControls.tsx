@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, X } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, Search, X } from 'lucide-react';
 
 export interface SelectOption {
   value: string;
@@ -16,6 +16,7 @@ interface CustomSelectProps {
   className?: string;
   buttonClassName?: string;
   disabled?: boolean;
+  searchable?: boolean;
 }
 
 export function CustomSelect({
@@ -26,13 +27,22 @@ export function CustomSelect({
   className = '',
   buttonClassName = '',
   disabled = false,
+  searchable,
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [pos, setPos] = useState({ top: 0, left: 0, width: 160, flipUp: false });
 
+  const showSearch = searchable ?? options.length >= 6;
   const selected = options.find((o) => o.value === value);
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!showSearch || !q) return options;
+    return options.filter((o) => o.label.toLowerCase().includes(q));
+  }, [options, query, showSearch]);
 
   const updatePos = () => {
     if (!btnRef.current) return;
@@ -48,8 +58,14 @@ export function CustomSelect({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setQuery('');
+      return;
+    }
     updatePos();
+    if (showSearch) {
+      setTimeout(() => searchRef.current?.focus(), 30);
+    }
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as Node;
       if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
@@ -105,29 +121,49 @@ export function CustomSelect({
                   left: Math.max(8, pos.left),
                   minWidth: pos.width,
                 }}
-                className="z-[9999] max-h-60 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md"
+                className="z-[9999] flex max-h-72 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md"
               >
-                {options.map((opt) => {
-                  const active = opt.value === value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition ${
-                        active
-                          ? 'bg-blue-600 font-bold text-white'
-                          : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
-                      }`}
-                    >
-                      <span className="truncate">{opt.label}</span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
-                    </button>
-                  );
-                })}
+                {showSearch && (
+                  <div className="relative mb-1.5 shrink-0">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      ref={searchRef}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Ketik untuk cari..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                    />
+                  </div>
+                )}
+                <div className="overflow-y-auto">
+                  {filteredOptions.length === 0 ? (
+                    <div className="px-3 py-3 text-center text-[11px] text-slate-400">
+                      Tidak ditemukan
+                    </div>
+                  ) : (
+                    filteredOptions.map((opt) => {
+                      const active = opt.value === value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            onChange(opt.value);
+                            setOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                            active
+                              ? 'bg-blue-600 font-bold text-white'
+                              : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                          }`}
+                        >
+                          <span className="truncate">{opt.label}</span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>,

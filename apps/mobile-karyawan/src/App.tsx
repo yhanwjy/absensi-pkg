@@ -234,7 +234,7 @@ export default function App() {
   );
 
   const { data: fetchedTeamEmployees = [] } = useFastQuery<
-    Array<{ id: number; nik: string; name: string; department: string; role: string }>
+    Array<{ id: number; nik: string; name: string; department: string; role: string; is_overtime_eligible?: boolean }>
   >(
     canInputOvertime && employee ? `ot:team-emps:${employee.id}` : null,
     canInputOvertime && employee ? '/api/overtime/team-employees' : null
