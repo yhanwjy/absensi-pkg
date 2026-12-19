@@ -75,7 +75,7 @@ import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
-import { CustomCheckbox, CustomDatePicker, CustomSelect, RowActionMenu } from '../components/CustomControls';
+import { CustomCheckbox, CustomDatePicker, CustomDateRangePicker, CustomSelect, RowActionMenu } from '../components/CustomControls';
 import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
@@ -2134,20 +2134,15 @@ export default function PortalPage({
                         {p.label}
                       </button>
                     ))}
-                    <CustomDatePicker
-                      value={startDate}
-                      onChange={setStartDate}
-                      placeholder="Dari tgl"
-                      allowClear
-                      className="w-34"
-                    />
-                    <span className="text-xs text-slate-400">s/d</span>
-                    <CustomDatePicker
-                      value={endDate}
-                      onChange={setEndDate}
-                      placeholder="Sampai tgl"
-                      allowClear
-                      className="w-34"
+                    <CustomDateRangePicker
+                      startDate={startDate}
+                      endDate={endDate}
+                      onChange={(s, e) => {
+                        setStartDate(s);
+                        setEndDate(e);
+                      }}
+                      placeholder="Rentang tanggal"
+                      className="w-48"
                     />
                   </div>
 

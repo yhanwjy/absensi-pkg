@@ -45,7 +45,7 @@ import LoginView from './pages/LoginView';
 import { TwoMonthCalendar } from './components/TwoMonthCalendar';
 import { MobileGpsClockModal } from './components/MobileGpsClockModal';
 import { DigitalIdCardModal } from './components/DigitalIdCardModal';
-import { MobileDatePicker, MobileSelect } from './components/MobileControls';
+import { MobileDatePicker, MobileDateRangePicker, MobileSelect } from './components/MobileControls';
 
 type MobileTab = 'home' | 'history' | 'overtime' | 'leave' | 'payslip' | 'profile';
 type MasaFilter = '30d' | '60d' | 'all';
@@ -1466,16 +1466,11 @@ export default function App() {
                       { value: 'Koreksi Absen', label: 'Koreksi Absen / Komplain' },
                     ]}
                   />
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <MobileDatePicker
-                      value={leaveForm.start_date}
-                      onChange={(val) => setLeaveForm({ ...leaveForm, start_date: val })}
-                    />
-                    <MobileDatePicker
-                      value={leaveForm.end_date}
-                      onChange={(val) => setLeaveForm({ ...leaveForm, end_date: val })}
-                    />
-                  </div>
+                  <MobileDateRangePicker
+                    startDate={leaveForm.start_date}
+                    endDate={leaveForm.end_date}
+                    onChange={(s, e) => setLeaveForm({ ...leaveForm, start_date: s, end_date: e })}
+                  />
                   <textarea
                     required
                     rows={3}

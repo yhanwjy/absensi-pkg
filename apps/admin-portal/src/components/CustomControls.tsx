@@ -697,3 +697,264 @@ export function CustomCheckbox({
     </motion.button>
   );
 }
+
+
+interface CustomDateRangePickerProps {
+  startDate: string;
+  endDate: string;
+  onChange: (start: string, end: string) => void;
+  placeholder?: string;
+  allowClear?: boolean;
+  className?: string;
+}
+
+export function CustomDateRangePicker({
+  startDate,
+  endDate,
+  onChange,
+  placeholder = 'Pilih tanggal',
+  allowClear = true,
+  className = '',
+}: CustomDateRangePickerProps) {
+  const [open, setOpen] = useState(false);
+  const [draftStart, setDraftStart] = useState(startDate);
+  const [draftEnd, setDraftEnd] = useState(endDate);
+  const [hoverDate, setHoverDate] = useState<string | null>(null);
+  const [pickingEnd, setPickingEnd] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, flipUp: false });
+
+  const initialYM = useMemo(() => {
+    const src = startDate || endDate;
+    if (src && /^\d{4}-\d{2}-\d{2}$/.test(src)) {
+      const [y, m] = src.split('-').map(Number);
+      return { year: y, month: m - 1 };
+    }
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  }, [startDate, endDate]);
+
+  const [viewYear, setViewYear] = useState(initialYM.year);
+  const [viewMonth, setViewMonth] = useState(initialYM.month);
+
+  useEffect(() => {
+    if (open) {
+      setDraftStart(startDate);
+      setDraftEnd(endDate);
+      setPickingEnd(false);
+      setHoverDate(null);
+      setViewYear(initialYM.year);
+      setViewMonth(initialYM.month);
+    }
+  }, [open, startDate, endDate, initialYM]);
+
+  const updatePos = () => {
+    if (!btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < 320 && rect.top > spaceBelow;
+    setPos({
+      top: flipUp ? rect.top - 6 : rect.bottom + 6,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 290)),
+      flipUp,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    const onDocClick = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || popRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onScroll = () => updatePos();
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [open]);
+
+  const cells = useMemo(() => {
+    const first = new Date(viewYear, viewMonth, 1);
+    const total = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const lead = (first.getDay() + 6) % 7;
+    const arr: Array<{ date: string | null; day?: number }> = [];
+    for (let i = 0; i < lead; i++) arr.push({ date: null });
+    for (let d = 1; d <= total; d++) {
+      arr.push({
+        date: `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+        day: d,
+      });
+    }
+    return arr;
+  }, [viewYear, viewMonth]);
+
+  const handleDayClick = (iso: string) => {
+    if (!pickingEnd) {
+      setDraftStart(iso);
+      setDraftEnd(iso);
+      setPickingEnd(true);
+    } else {
+      const [s, e] = iso < draftStart ? [iso, draftStart] : [draftStart, iso];
+      setDraftStart(s);
+      setDraftEnd(e);
+      setPickingEnd(false);
+      onChange(s, e);
+      setOpen(false);
+    }
+  };
+
+  const previewStart = pickingEnd && hoverDate ? (hoverDate < draftStart ? hoverDate : draftStart) : draftStart;
+  const previewEnd = pickingEnd && hoverDate ? (hoverDate < draftStart ? draftStart : hoverDate) : draftEnd;
+
+  const fmtShort = (iso: string) => {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    const [, m, d] = iso.split('-').map(Number);
+    return `${String(d).padStart(2, '0')} ${MONTH_NAMES_ID[m - 1].slice(0, 3)}`;
+  };
+
+  const labelText =
+    startDate && endDate
+      ? startDate === endDate
+        ? fmtShort(startDate)
+        : `${fmtShort(startDate)} – ${fmtShort(endDate)}`
+      : startDate
+        ? fmtShort(startDate)
+        : placeholder;
+
+  return (
+    <div className={`relative inline-block ${className}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-800 transition hover:border-blue-300 focus:border-blue-500"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Calendar className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+          <span className={`truncate font-mono-num ${startDate ? 'text-slate-800' : 'text-slate-400'}`}>
+            {labelText}
+          </span>
+        </span>
+        {allowClear && (startDate || endDate) && (
+          <span
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange('', '');
+            }}
+            className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            title="Hapus"
+          >
+            <X className="h-3 w-3" />
+          </span>
+        )}
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={popRef}
+                initial={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
+                transition={{ duration: 0.14 }}
+                style={{
+                  position: 'fixed',
+                  top: pos.flipUp ? undefined : pos.top,
+                  bottom: pos.flipUp ? window.innerHeight - pos.top : undefined,
+                  left: pos.left,
+                  width: 276,
+                }}
+                className="z-[9999] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl ring-1 ring-slate-900/5"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (viewMonth === 0) {
+                        setViewYear((y) => y - 1);
+                        setViewMonth(11);
+                      } else setViewMonth((m) => m - 1);
+                    }}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="text-xs font-extrabold text-slate-900">
+                    {MONTH_NAMES_ID[viewMonth]} {viewYear}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (viewMonth === 11) {
+                        setViewYear((y) => y + 1);
+                        setViewMonth(0);
+                      } else setViewMonth((m) => m + 1);
+                    }}
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mb-1.5 text-center text-[10px] font-bold text-blue-600">
+                  {pickingEnd ? 'Pilih tanggal akhir' : 'Pilih tanggal mulai'}
+                </div>
+
+                <div className="mb-1 grid grid-cols-7 text-center text-[10px] font-bold text-slate-400">
+                  {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Mng'].map((d) => (
+                    <div key={d} className="py-1">{d}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-y-0.5">
+                  {cells.map((c, idx) => {
+                    if (!c.date) return <div key={`b-${idx}`} className="h-8" />;
+                    const iso = c.date;
+                    const isStart = Boolean(previewStart && iso === previewStart);
+                    const isEnd = Boolean(previewEnd && iso === previewEnd);
+                    const inRange = Boolean(previewStart && previewEnd && iso > previewStart && iso < previewEnd);
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onMouseEnter={() => pickingEnd && setHoverDate(iso)}
+                        onClick={() => handleDayClick(iso)}
+                        className={`font-mono-num h-8 text-[11px] font-bold transition ${
+                          isStart && isEnd
+                            ? 'rounded-xl bg-blue-600 text-white'
+                            : isStart
+                              ? 'rounded-l-xl bg-blue-600 text-white'
+                              : isEnd
+                                ? 'rounded-r-xl bg-blue-600 text-white'
+                                : inRange
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'rounded-xl text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {c.day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}
