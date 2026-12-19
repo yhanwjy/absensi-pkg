@@ -84,6 +84,7 @@ import { PortalAccessTab } from '../components/PortalAccessTab';
 import { PayrollTab } from '../components/PayrollTab';
 import { AuditLogTab } from '../components/AuditLogTab';
 import { ShiftSwapsTab } from '../components/ShiftSwapsTab';
+import { RosterTab } from '../components/RosterTab';
 
 type PortalTab =
   | 'overview'
@@ -197,11 +198,14 @@ export default function PortalPage({
     leave_quota: 12,
   });
 
+  const [shiftSubTab, setShiftSubTab] = useState<'master' | 'roster'>('master');
   const [showAddShift, setShowAddShift] = useState(false);
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
   const [newShift, setNewShift] = useState<{
     name: string;
     code: string;
+    category: string;
+    short_code: string;
     start_time: string;
     end_time: string;
     grace_minutes: number;
@@ -214,6 +218,8 @@ export default function PortalPage({
   }>({
     name: '',
     code: '',
+    category: 'Umum',
+    short_code: '',
     start_time: '08:00',
     end_time: '17:00',
     grace_minutes: 15,
@@ -1084,6 +1090,8 @@ export default function PortalPage({
       setNewShift({
         name: '',
         code: '',
+        category: 'Umum',
+        short_code: '',
         start_time: '08:00',
         end_time: '17:00',
         grace_minutes: 15,
@@ -3068,8 +3076,33 @@ export default function PortalPage({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+                className="space-y-4"
               >
+                <div className="inline-flex rounded-2xl border border-[#E2E8F0] bg-white p-1 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setShiftSubTab('master')}
+                    className={`rounded-xl px-4 py-1.5 transition ${
+                      shiftSubTab === 'master' ? 'bg-[#0F172A] text-white' : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Master Shift
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShiftSubTab('roster')}
+                    className={`rounded-xl px-4 py-1.5 transition ${
+                      shiftSubTab === 'roster' ? 'bg-[#0F172A] text-white' : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Roster Bulanan
+                  </button>
+                </div>
+
+                {shiftSubTab === 'roster' ? (
+                  <RosterTab departments={departments} onToast={showToast} />
+                ) : (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 lg:col-span-7">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
                     <div className="flex items-center gap-2">
@@ -3095,6 +3128,9 @@ export default function PortalPage({
                           <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#1C1917]">
                             <span>{s.name}</span>
                             <span className="font-mono-num text-[#78716C]">({s.code})</span>
+                            <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                              {s.category || 'Umum'} • Kode: {s.short_code || s.code}
+                            </span>
                             {s.is_flexible && (
                               <span className="rounded-md bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
                                 Fleksibel
@@ -3228,6 +3264,8 @@ export default function PortalPage({
                     </button>
                   </div>
                 </div>
+              </div>
+                )}
               </motion.div>
             )}
 
@@ -4428,6 +4466,20 @@ export default function PortalPage({
                 onChange={(e) => setEditingShift({ ...editingShift, name: e.target.value })}
                 className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  placeholder="Kategori (cth: Security, Produksi)"
+                  value={editingShift.category || 'Umum'}
+                  onChange={(e) => setEditingShift({ ...editingShift, category: e.target.value })}
+                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                />
+                <input
+                  placeholder="Kode Roster (cth: 1, 2, 3)"
+                  value={editingShift.short_code || editingShift.code}
+                  onChange={(e) => setEditingShift({ ...editingShift, short_code: e.target.value.toUpperCase() })}
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 uppercase text-[#1C1917]"
+                />
+              </div>
               {renderShiftConfigControls(editingShift, (next) => setEditingShift(next))}
               <div className="flex justify-end gap-2 pt-3">
                 <button
@@ -4480,6 +4532,20 @@ export default function PortalPage({
                   value={newShift.code}
                   onChange={(e) => setNewShift({ ...newShift, code: e.target.value })}
                   className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  placeholder="Kategori (cth: Security, Produksi)"
+                  value={newShift.category}
+                  onChange={(e) => setNewShift({ ...newShift, category: e.target.value })}
+                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                />
+                <input
+                  placeholder="Kode Roster (cth: 1, 2, 3)"
+                  value={newShift.short_code}
+                  onChange={(e) => setNewShift({ ...newShift, short_code: e.target.value.toUpperCase() })}
+                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 uppercase text-[#1C1917]"
                 />
               </div>
               {renderShiftConfigControls(newShift, (next) => setNewShift(next))}

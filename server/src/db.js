@@ -41,6 +41,8 @@ export function initDatabase() {
       work_days_mask TEXT NOT NULL DEFAULT '1,2,3,4,5',
       holiday_work INTEGER NOT NULL DEFAULT 0,
       rules_json TEXT DEFAULT NULL,
+      category TEXT NOT NULL DEFAULT 'Umum',
+      short_code TEXT NOT NULL DEFAULT '',
       color TEXT NOT NULL DEFAULT '#16a34a'
     );
 
@@ -239,7 +241,8 @@ export function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employee_id INTEGER NOT NULL,
       date TEXT NOT NULL,
-      shift_id INTEGER NOT NULL,
+      shift_id INTEGER DEFAULT NULL,
+      is_off INTEGER NOT NULL DEFAULT 0,
       source TEXT NOT NULL DEFAULT 'SHIFT_SWAP',
       ref_id INTEGER DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -396,6 +399,16 @@ function ensureMigrations() {
   }
   if (!shiftCols.includes('holiday_work')) db.exec(`ALTER TABLE shifts ADD COLUMN holiday_work INTEGER NOT NULL DEFAULT 0`);
   if (!shiftCols.includes('rules_json')) db.exec(`ALTER TABLE shifts ADD COLUMN rules_json TEXT DEFAULT NULL`);
+  if (!shiftCols.includes('category')) db.exec(`ALTER TABLE shifts ADD COLUMN category TEXT NOT NULL DEFAULT 'Umum'`);
+  if (!shiftCols.includes('short_code')) {
+    db.exec(`ALTER TABLE shifts ADD COLUMN short_code TEXT NOT NULL DEFAULT ''`);
+    db.exec(`UPDATE shifts SET short_code = code WHERE short_code = ''`);
+  }
+
+  const ovCols = db.prepare(`PRAGMA table_info(shift_overrides)`).all().map((c) => c.name);
+  if (!ovCols.includes('is_off')) {
+    db.exec(`ALTER TABLE shift_overrides ADD COLUMN is_off INTEGER NOT NULL DEFAULT 0`);
+  }
 
   const upsertHoliday = db.prepare('INSERT OR IGNORE INTO holidays (date, name) VALUES (?, ?)');
   const seedHolidays = [

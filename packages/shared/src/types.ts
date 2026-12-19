@@ -193,6 +193,8 @@ export interface Shift {
   work_days_mask?: string;
   holiday_work?: boolean;
   rules?: ShiftRule[];
+  category?: string;
+  short_code?: string;
   color: string;
 }
 

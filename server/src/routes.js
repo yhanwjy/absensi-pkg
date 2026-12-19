@@ -1710,18 +1710,21 @@ export function createApiRouter() {
                 .all(...subIds, ...subIds, empId)
             : [];
 
+        const empShiftCatRow = db.prepare('SELECT COALESCE(category, \'Umum\') as category FROM shifts WHERE id = ?').get(emp.shift_id);
+        const empShiftCategory = empShiftCatRow?.category || 'Umum';
         const swapCandidates = db
           .prepare(`
             SELECT e.id, e.nik, e.name, e.department, e.role, e.shift_id,
-                   s.name as shift_name, s.start_time, s.end_time
+                   s.name as shift_name, s.start_time, s.end_time, COALESCE(s.category, 'Umum') as shift_category
             FROM employees e
             JOIN shifts s ON s.id = e.shift_id
             WHERE e.status = 'active' AND e.id != ? AND UPPER(e.nik) != 'A001'
+              AND LOWER(COALESCE(s.category, 'Umum')) = LOWER(?)
             ORDER BY CASE WHEN e.shift_id != ? THEN 0 ELSE 1 END,
                      CASE WHEN e.department = ? THEN 0 ELSE 1 END,
                      e.name ASC
           `)
-          .all(empId, emp.shift_id, emp.department);
+          .all(empId, empShiftCategory, emp.shift_id, emp.department);
 
         const selfSerialized = requester.id === empId ? serializeEmployeeSelf(emp) : serializeEmployeeForViewer(emp, requester);
 
@@ -3028,16 +3031,18 @@ export function createApiRouter() {
 
   router.post('/shifts', requireHrAdmin, (req, res) => {
     const body = req.body || {};
-    const { name, code, holiday_work = false, color = '#16a34a' } = body;
+    const { name, code, holiday_work = false, color = '#16a34a', category = 'Umum', short_code = '' } = body;
     const rules = normalizeShiftRules(body.rules, body);
     const hydrated = hydrateShiftFields({ rules_json: JSON.stringify(rules), holiday_work });
     if (!name || !code || hydrated.rules.length === 0) {
       return res.status(400).json({ error: 'Data shift belum lengkap' });
     }
+    const cleanCat = String(category || 'Umum').trim() || 'Umum';
+    const cleanShort = String(short_code || code).trim().toUpperCase();
     try {
       const info = db
         .prepare(
-          'INSERT INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, rules_json, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, rules_json, category, short_code, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .run(
           name,
@@ -3051,6 +3056,8 @@ export function createApiRouter() {
           hydrated.work_days_mask,
           holiday_work ? 1 : 0,
           JSON.stringify(hydrated.rules),
+          cleanCat,
+          cleanShort,
           color
         );
       hotCache.invalidateTags(['shifts', 'employees', 'face', 'bundle']);
@@ -3066,7 +3073,7 @@ export function createApiRouter() {
     const existing = db.prepare('SELECT * FROM shifts WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Shift tidak ditemukan' });
     const body = req.body || {};
-    const { name, code, holiday_work } = body;
+    const { name, code, holiday_work, category, short_code, color } = body;
     const rules = body.rules !== undefined
       ? normalizeShiftRules(body.rules, { ...existing, ...body })
       : normalizeShiftRules(existing.rules_json, { ...existing, ...body });
@@ -3076,10 +3083,12 @@ export function createApiRouter() {
       rules_json: JSON.stringify(rules),
       holiday_work: nextHolidayWork,
     });
+    const nextCat = category !== undefined ? (String(category || 'Umum').trim() || 'Umum') : (existing.category || 'Umum');
+    const nextShort = short_code !== undefined ? String(short_code || '').trim().toUpperCase() : (existing.short_code || existing.code);
 
     db.prepare(`
       UPDATE shifts
-      SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?, is_flexible = ?, required_work_minutes = ?, work_days = ?, work_days_mask = ?, holiday_work = ?, rules_json = ?
+      SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?, is_flexible = ?, required_work_minutes = ?, work_days = ?, work_days_mask = ?, holiday_work = ?, rules_json = ?, category = ?, short_code = ?, color = ?
       WHERE id = ?
     `).run(
       name ?? existing.name,
@@ -3093,11 +3102,278 @@ export function createApiRouter() {
       hydrated.work_days_mask,
       nextHolidayWork,
       JSON.stringify(hydrated.rules),
+      nextCat,
+      nextShort || (code ? code.toUpperCase() : existing.code),
+      color ?? existing.color ?? '#16a34a',
       id
     );
     hotCache.invalidateTags(['shifts', 'employees', 'face', 'bundle', 'dashboard']);
     broadcastEvent('employee_updated', { action: 'SHIFT_UPDATED', id });
     res.json({ ok: true });
+  });
+
+  // --- Roster / Jadwal Shift Bulanan (Ketik 1, 2, 3, OFF + Import/Template Excel dengan Departemen) ---
+  router.get('/roster', requireHrAdmin, (req, res) => {
+    const today = getTodayStr();
+    const monthParam = String(req.query.month || '').slice(0, 7);
+    const month = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    const department = String(req.query.department || 'ALL');
+    const category = String(req.query.category || 'ALL');
+
+    const [y, m] = month.split('-').map(Number);
+    const daysInMonth = new Date(y, m, 0).getDate();
+    const startDate = `${month}-01`;
+    const endDate = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+
+    const shifts = db
+      .prepare('SELECT id, name, code, short_code, category, start_time, end_time, color FROM shifts ORDER BY id ASC')
+      .all()
+      .map((s) => ({
+        ...s,
+        category: s.category || 'Umum',
+        short_code: s.short_code || s.code,
+      }));
+
+    const conds = ["e.status = 'active'", "UPPER(e.nik) != 'A001'"];
+    const params = [];
+    if (department && department !== 'ALL') {
+      conds.push('e.department = ?');
+      params.push(department);
+    }
+    if (category && category !== 'ALL') {
+      conds.push("LOWER(COALESCE(s.category, 'Umum')) = LOWER(?)");
+      params.push(category);
+    }
+
+    const employees = db
+      .prepare(`
+        SELECT e.id, e.nik, e.name, e.department, e.role, e.shift_id,
+               s.name as shift_name, s.code as shift_code, COALESCE(NULLIF(s.short_code, ''), s.code) as shift_short_code,
+               COALESCE(s.category, 'Umum') as shift_category, s.color as shift_color
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        WHERE ${conds.join(' AND ')}
+        ORDER BY e.department ASC, e.name ASC
+      `)
+      .all(...params);
+
+    const overrides = db
+      .prepare(`
+        SELECT o.employee_id, o.date, o.shift_id, COALESCE(o.is_off, 0) as is_off,
+               COALESCE(NULLIF(s.short_code, ''), s.code) as short_code, s.color
+        FROM shift_overrides o
+        LEFT JOIN shifts s ON s.id = o.shift_id
+        WHERE o.date >= ? AND o.date <= ?
+      `)
+      .all(startDate, endDate);
+
+    res.json({ month, daysInMonth, shifts, employees, overrides });
+  });
+
+  function resolveShiftByRosterCode(rawCode, preferredCategory, allShifts) {
+    const clean = String(rawCode || '').trim().toUpperCase();
+    if (!clean) return { type: 'CLEAR' };
+    if (['OFF', 'LIBUR', 'L', '-'].includes(clean)) return { type: 'OFF' };
+    const catLower = String(preferredCategory || '').toLowerCase();
+    const matchInCat = allShifts.find(
+      (s) =>
+        String(s.category || 'Umum').toLowerCase() === catLower &&
+        (String(s.short_code || '').toUpperCase() === clean || String(s.code || '').toUpperCase() === clean)
+    );
+    if (matchInCat) return { type: 'SHIFT', shift: matchInCat };
+    const matchAny = allShifts.find(
+      (s) => String(s.short_code || '').toUpperCase() === clean || String(s.code || '').toUpperCase() === clean
+    );
+    if (matchAny) return { type: 'SHIFT', shift: matchAny };
+    return { type: 'UNKNOWN', code: clean };
+  }
+
+  router.put('/roster/cell', requirePortalPermission('shifts_locations'), (req, res) => {
+    const { employee_id, date, code = '' } = req.body || {};
+    const empId = Number(employee_id || 0);
+    if (!empId || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+      return res.status(400).json({ error: 'Karyawan dan tanggal wajib valid.' });
+    }
+    const emp = db
+      .prepare("SELECT e.id, e.nik, e.name, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ?")
+      .get(empId);
+    if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan.' });
+
+    const allShifts = db.prepare('SELECT id, code, short_code, category, color, name FROM shifts').all();
+    const resolved = resolveShiftByRosterCode(code, emp.shift_category, allShifts);
+    if (resolved.type === 'UNKNOWN') {
+      return res.status(400).json({ error: `Kode shift "${resolved.code}" tidak ditemukan.` });
+    }
+
+    if (resolved.type === 'CLEAR') {
+      db.prepare('DELETE FROM shift_overrides WHERE employee_id = ? AND date = ?').run(empId, String(date));
+    } else if (resolved.type === 'OFF') {
+      db.prepare(`
+        INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
+        VALUES (?, ?, NULL, 1, 'ROSTER')
+        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = NULL, is_off = 1, source = 'ROSTER'
+      `).run(empId, String(date));
+    } else {
+      db.prepare(`
+        INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
+        VALUES (?, ?, ?, 0, 'ROSTER')
+        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, is_off = 0, source = 'ROSTER'
+      `).run(empId, String(date), resolved.shift.id);
+    }
+
+    hotCache.invalidateTags(['shifts', 'employees', 'bundle']);
+    res.json({
+      ok: true,
+      type: resolved.type,
+      shift_id: resolved.type === 'SHIFT' ? resolved.shift.id : null,
+      short_code: resolved.type === 'SHIFT' ? (resolved.shift.short_code || resolved.shift.code) : resolved.type === 'OFF' ? 'OFF' : '',
+      color: resolved.type === 'SHIFT' ? resolved.shift.color : null,
+    });
+  });
+
+  router.get('/roster/import-template', requirePortalPermission('shifts_locations'), (req, res) => {
+    const today = getTodayStr();
+    const monthParam = String(req.query.month || '').slice(0, 7);
+    const month = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    const department = String(req.query.department || 'ALL');
+    const [y, m] = month.split('-').map(Number);
+    const daysInMonth = new Date(y, m, 0).getDate();
+
+    const conds = ["e.status = 'active'", "UPPER(e.nik) != 'A001'"];
+    const params = [];
+    if (department && department !== 'ALL') {
+      conds.push('e.department = ?');
+      params.push(department);
+    }
+
+    const emps = db
+      .prepare(`
+        SELECT e.nik, e.name, e.department, COALESCE(s.category, 'Umum') as shift_category,
+               COALESCE(NULLIF(s.short_code, ''), s.code) as short_code
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        WHERE ${conds.join(' AND ')}
+        ORDER BY e.department ASC, e.name ASC
+      `)
+      .all(...params);
+
+    const rosterRows = (emps.length ? emps : [{ nik: 'PKG-001', name: 'Contoh Karyawan', department: 'Operasional', shift_category: 'Umum', short_code: '1' }]).map((e) => {
+      const row = {
+        NIK: e.nik,
+        Nama: e.name,
+        Departemen: e.department,
+        Kategori_Shift: e.shift_category,
+      };
+      for (let d = 1; d <= daysInMonth; d++) {
+        row[String(d)] = e.short_code;
+      }
+      return row;
+    });
+
+    const shiftRefRows = db
+      .prepare('SELECT COALESCE(NULLIF(short_code, \'\'), code) as Kode_Roster, code as Kode_Shift, name as Nama_Shift, COALESCE(category, \'Umum\') as Kategori, (start_time || \'-\' || end_time) as Jam FROM shifts ORDER BY category, id')
+      .all();
+    shiftRefRows.push({ Kode_Roster: 'OFF', Kode_Shift: 'OFF', Nama_Shift: 'Libur / Off', Kategori: 'Semua', Jam: '-' });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.json_to_sheet(rosterRows);
+    const ws2 = XLSX.utils.json_to_sheet(shiftRefRows);
+    XLSX.utils.book_append_sheet(wb, ws1, `Roster_${month}`);
+    XLSX.utils.book_append_sheet(wb, ws2, 'Referensi_Kode_Shift');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+    const deptSlug = department && department !== 'ALL' ? `-${department.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="template-roster-${month}${deptSlug}.xlsx"`);
+    res.send(buf);
+  });
+
+  router.post('/roster/import', requirePortalPermission('shifts_locations'), (req, res) => {
+    const { fileBase64, month: monthInput } = req.body || {};
+    const today = getTodayStr();
+    const month = /^\d{4}-\d{2}$/.test(String(monthInput || '').slice(0, 7))
+      ? String(monthInput).slice(0, 7)
+      : today.slice(0, 7);
+    if (!fileBase64 || typeof fileBase64 !== 'string') {
+      return res.status(400).json({ error: 'File Excel/CSV wajib diunggah.' });
+    }
+
+    let rows = [];
+    try {
+      const cleanB64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
+      const buf = Buffer.from(cleanB64, 'base64');
+      const wb = XLSX.read(buf, { type: 'buffer' });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet) return res.status(400).json({ error: 'File Excel kosong.' });
+      rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+    } catch (err) {
+      return res.status(400).json({ error: `Gagal membaca file: ${err?.message || 'format tidak valid'}` });
+    }
+
+    const [y, m] = month.split('-').map(Number);
+    const daysInMonth = new Date(y, m, 0).getDate();
+    const allShifts = db.prepare('SELECT id, code, short_code, category, color, name FROM shifts').all();
+    const allEmps = db
+      .prepare("SELECT e.id, e.nik, e.department, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.status = 'active'")
+      .all();
+    const empByNik = new Map(allEmps.map((e) => [String(e.nik).toUpperCase(), e]));
+
+    const upsertShift = db.prepare(`
+      INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
+      VALUES (?, ?, ?, 0, 'ROSTER_IMPORT')
+      ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, is_off = 0, source = 'ROSTER_IMPORT'
+    `);
+    const upsertOff = db.prepare(`
+      INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
+      VALUES (?, ?, NULL, 1, 'ROSTER_IMPORT')
+      ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = NULL, is_off = 1, source = 'ROSTER_IMPORT'
+    `);
+
+    let updatedCells = 0;
+    let employeesAffected = 0;
+    const errors = [];
+
+    db.exec('BEGIN');
+    try {
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const nik = String(r.NIK || r.nik || r.NIP || '').trim().toUpperCase();
+        if (!nik) continue;
+        const emp = empByNik.get(nik);
+        if (!emp) {
+          errors.push(`Baris ${i + 2}: NIK ${nik} tidak ditemukan.`);
+          continue;
+        }
+        const rowCat = String(r.Kategori_Shift || r.kategori_shift || emp.shift_category || 'Umum').trim();
+        let touched = false;
+        for (let d = 1; d <= daysInMonth; d++) {
+          const val = r[String(d)] ?? r[String(d).padStart(2, '0')];
+          if (val === undefined || String(val).trim() === '') continue;
+          const dateStr = `${month}-${String(d).padStart(2, '0')}`;
+          const resolved = resolveShiftByRosterCode(val, rowCat, allShifts);
+          if (resolved.type === 'OFF') {
+            upsertOff.run(emp.id, dateStr);
+            updatedCells++;
+            touched = true;
+          } else if (resolved.type === 'SHIFT') {
+            upsertShift.run(emp.id, dateStr, resolved.shift.id);
+            updatedCells++;
+            touched = true;
+          } else if (resolved.type === 'UNKNOWN') {
+            errors.push(`${nik} tgl ${d}: kode "${resolved.code}" tidak dikenal.`);
+          }
+        }
+        if (touched) employeesAffected++;
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(500).json({ error: err?.message || 'Gagal mengimpor roster.' });
+    }
+
+    audit(req, 'IMPORT_ROSTER', 'shift', month, `Import roster ${month}: ${employeesAffected} karyawan, ${updatedCells} jadwal`);
+    hotCache.invalidateTags(['shifts', 'employees', 'bundle']);
+    res.json({ ok: true, month, employeesAffected, updatedCells, errors: errors.slice(0, 20) });
   });
 
   // --- Requests (Cuti / Izin / Sakit / Koreksi Absen -> ke Atasan Langsung & Portal) ---
@@ -3278,16 +3554,23 @@ export function createApiRouter() {
     }
     const reqEmp = db
       .prepare(`
-        SELECT e.*, d.head_employee_id
-        FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+        SELECT e.*, d.head_employee_id, COALESCE(s.category, 'Umum') as shift_category
+        FROM employees e
+        JOIN shifts s ON s.id = e.shift_id
+        LEFT JOIN departments d ON d.id = e.department_id
         WHERE e.id = ? AND e.status = 'active'
       `)
       .get(requesterId);
     const tgtEmp = db
-      .prepare("SELECT * FROM employees WHERE id = ? AND status = 'active'")
+      .prepare("SELECT e.*, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ? AND e.status = 'active'")
       .get(targetId);
     if (!reqEmp || !tgtEmp) {
       return res.status(404).json({ error: 'Karyawan atau lawan shift tidak ditemukan.' });
+    }
+    if (String(reqEmp.shift_category || 'Umum').toLowerCase() !== String(tgtEmp.shift_category || 'Umum').toLowerCase()) {
+      return res.status(400).json({
+        error: `Kategori shift berbeda (${reqEmp.shift_category} vs ${tgtEmp.shift_category}). Tukar shift hanya untuk kategori sama.`,
+      });
     }
     if (reqEmp.shift_id === tgtEmp.shift_id) {
       return res.status(400).json({ error: `Shift Anda dan ${tgtEmp.name} sama. Pilih rekan dengan shift berbeda.` });
