@@ -51,6 +51,7 @@ export function MobileGpsClockModal({
   const [samples, setSamples] = useState<GpsSample[]>([]);
   const [anchor, setAnchor] = useState<GpsAnchor | null>(() => readGpsAnchor());
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsSpinning, setGpsSpinning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -319,17 +320,20 @@ export function MobileGpsClockModal({
               </div>
             </div>
           </div>
-          <button
+          <motion.button
+            whileTap={{ scale: 0.9 }}
             type="button"
             onClick={() => {
+              setGpsSpinning(true);
               setSamples([]);
               startGpsWatch();
+              setTimeout(() => setGpsSpinning(false), 700);
             }}
             className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-[#57534E]"
             title="Refresh GPS"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
+            <RefreshCw className={`h-3.5 w-3.5 ${gpsSpinning ? 'animate-spin text-blue-600' : ''}`} />
+          </motion.button>
         </div>
 
         {/* Anti-Fake-GPS Guard Matrix */}

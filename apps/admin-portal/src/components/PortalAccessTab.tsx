@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type JobLevel, type PortalPermissionKey, type PortalPermissions, getInitials } from '@absensi/shared';
 import { CustomCheckbox } from './CustomControls';
@@ -37,6 +38,13 @@ const JOB_LABEL: Record<JobLevel, string> = {
 export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void }) {
   const [rows, setRows] = useState<PortalAccessUser[]>([]);
   const [loading, setLoading] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+
+  const handleManualRefresh = async () => {
+    setSpinning(true);
+    await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]);
+    setSpinning(false);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,14 +101,15 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
             <p className="text-xs text-slate-500">Khusus karyawan berstatus Admin Terminal.</p>
           </div>
         </div>
-        <button
+        <motion.button
+          whileTap={{ scale: 0.96 }}
           type="button"
-          onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          onClick={() => void handleManualRefresh()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${spinning || loading ? 'animate-spin text-blue-600' : ''}`} />
           Refresh
-        </button>
+        </motion.button>
       </div>
 
       <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white">

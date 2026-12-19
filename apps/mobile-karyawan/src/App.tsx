@@ -112,6 +112,13 @@ export default function App() {
   const [selectedSlip, setSelectedSlip] = useState<Payslip | null>(null);
   const [showIdCard, setShowIdCard] = useState(false);
   const [showPinForm, setShowPinForm] = useState(false);
+  const [refreshSpinning, setRefreshSpinning] = useState(false);
+
+  const handleManualRefreshBundle = async () => {
+    setRefreshSpinning(true);
+    await Promise.all([refreshBundle(), new Promise((r) => setTimeout(r, 600))]);
+    setRefreshSpinning(false);
+  };
   const [leaveSubTab, setLeaveSubTab] = useState<'leave' | 'swap'>('leave');
   const [showSwapSheet, setShowSwapSheet] = useState(false);
   const [swapForm, setSwapForm] = useState({
@@ -226,11 +233,11 @@ export default function App() {
   const activeJobLevel = bundle?.employee?.job_level || employee?.job_level || 'KARYAWAN';
   const canInputOvertime = Boolean(
     bundle?.subordinatesCount ||
-      employee?.has_subordinates ||
-      activeJobLevel === 'PIMPINAN_DEPT' ||
-      activeJobLevel === 'DIREKTUR_OPS' ||
-      activeJobLevel === 'DIREKTUR_UTAMA' ||
-      employee?.is_super_admin
+    employee?.has_subordinates ||
+    activeJobLevel === 'PIMPINAN_DEPT' ||
+    activeJobLevel === 'DIREKTUR_OPS' ||
+    activeJobLevel === 'DIREKTUR_UTAMA' ||
+    employee?.is_super_admin
   );
 
   const { data: fetchedTeamEmployees = [] } = useFastQuery<
@@ -426,11 +433,10 @@ export default function App() {
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
-                className={`absolute inset-x-4 top-2 z-40 flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-semibold shadow-lg ${
-                  banner.ok
-                    ? 'border-[#E2E8F0] bg-white text-[#0F172A]'
-                    : 'border-rose-200 bg-rose-50 text-rose-800'
-                }`}
+                className={`absolute inset-x-4 top-2 z-40 flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-semibold shadow-lg ${banner.ok
+                  ? 'border-[#E2E8F0] bg-white text-[#0F172A]'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
+                  }`}
               >
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
                 <span className="flex-1">{banner.text}</span>
@@ -653,12 +659,13 @@ export default function App() {
                     <h2 className="font-serif-display text-2xl text-[#0F172A]">
                       Riwayat Absensi
                     </h2>
-                    <button
-                      onClick={() => void refreshBundle()}
+                    <motion.button
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => void handleManualRefreshBundle()}
                       className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E]"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    </button>
+                      <RefreshCw className={`h-3.5 w-3.5 ${refreshSpinning ? 'animate-spin text-blue-600' : ''}`} />
+                    </motion.button>
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -673,11 +680,10 @@ export default function App() {
                       <button
                         key={m.id}
                         onClick={() => setMasaFilter(m.id)}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                          masaFilter === m.id
-                            ? 'bg-[#0F172A] text-white'
-                            : 'bg-white text-[#57534E] ring-1 ring-[#E2E8F0]'
-                        }`}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${masaFilter === m.id
+                          ? 'bg-[#0F172A] text-white'
+                          : 'bg-white text-[#57534E] ring-1 ring-[#E2E8F0]'
+                          }`}
                       >
                         {m.label}
                       </button>
@@ -708,11 +714,10 @@ export default function App() {
                                 {formatIndonesianDate(item.date)}
                               </span>
                               <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                                  item.status === 'Terlambat'
-                                    ? 'bg-amber-50 text-amber-800'
-                                    : 'bg-emerald-50 text-emerald-800'
-                                }`}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${item.status === 'Terlambat'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-emerald-50 text-emerald-800'
+                                  }`}
                               >
                                 {item.status}
                               </span>
@@ -804,13 +809,12 @@ export default function App() {
                             {ot.end_time || 'Aktif'}
                           </span>
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                              ot.status === 'approved'
-                                ? 'bg-emerald-50 text-emerald-800'
-                                : ot.status === 'rejected'
-                                  ? 'bg-rose-50 text-rose-800'
-                                  : 'bg-amber-50 text-amber-800'
-                            }`}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${ot.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : ot.status === 'rejected'
+                                ? 'bg-rose-50 text-rose-800'
+                                : 'bg-amber-50 text-amber-800'
+                              }`}
                           >
                             {ot.status === 'approved'
                               ? 'Disetujui'
@@ -872,18 +876,16 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setLeaveSubTab('leave')}
-                      className={`rounded-xl py-2 text-xs font-bold transition ${
-                        leaveSubTab === 'leave' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-slate-500'
-                      }`}
+                      className={`rounded-xl py-2 text-xs font-bold transition ${leaveSubTab === 'leave' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-slate-500'
+                        }`}
                     >
                       Cuti &amp; Izin
                     </button>
                     <button
                       type="button"
                       onClick={() => setLeaveSubTab('swap')}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                        leaveSubTab === 'swap' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-slate-500'
-                      }`}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${leaveSubTab === 'swap' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-slate-500'
+                        }`}
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5" />
                       Tukar Shift
@@ -893,15 +895,15 @@ export default function App() {
                         (bundle?.teamShiftSwaps || []).filter(
                           (s) => s.status === 'pending_supervisor' || s.status === 'pending_hr'
                         ).length) > 0 && (
-                        <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
-                          {(bundle?.shiftSwaps || []).filter(
-                            (s) => s.target_employee_id === employee.id && s.status === 'pending_target'
-                          ).length +
-                            (bundle?.teamShiftSwaps || []).filter(
-                              (s) => s.status === 'pending_supervisor' || s.status === 'pending_hr'
-                            ).length}
-                        </span>
-                      )}
+                          <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                            {(bundle?.shiftSwaps || []).filter(
+                              (s) => s.target_employee_id === employee.id && s.status === 'pending_target'
+                            ).length +
+                              (bundle?.teamShiftSwaps || []).filter(
+                                (s) => s.status === 'pending_supervisor' || s.status === 'pending_hr'
+                              ).length}
+                          </span>
+                        )}
                     </button>
                   </div>
 
@@ -976,13 +978,12 @@ export default function App() {
                                   {sw.swap_date}
                                 </span>
                                 <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                                    sw.status === 'approved'
-                                      ? 'bg-emerald-50 text-emerald-800'
-                                      : sw.status === 'rejected'
-                                        ? 'bg-rose-50 text-rose-700'
-                                        : 'bg-amber-50 text-amber-800'
-                                  }`}
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${sw.status === 'approved'
+                                    ? 'bg-emerald-50 text-emerald-800'
+                                    : sw.status === 'rejected'
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : 'bg-amber-50 text-amber-800'
+                                    }`}
                                 >
                                   {sw.status === 'pending_target'
                                     ? 'Menunggu Rekan'
@@ -1030,118 +1031,116 @@ export default function App() {
                   ) : (
                     <>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0F172A] p-4 text-center text-white">
-                    <div>
-                      <div className="font-mono-num text-xl font-bold">{summary?.leaveQuota ?? 12}</div>
-                      <div className="text-[10px] text-white/60">Kuota Tahunan</div>
-                    </div>
-                    <div>
-                      <div className="font-mono-num text-xl font-bold text-[#2563EB]">
-                        {summary?.leaveUsed ?? 0}
+                      <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0F172A] p-4 text-center text-white">
+                        <div>
+                          <div className="font-mono-num text-xl font-bold">{summary?.leaveQuota ?? 12}</div>
+                          <div className="text-[10px] text-white/60">Kuota Tahunan</div>
+                        </div>
+                        <div>
+                          <div className="font-mono-num text-xl font-bold text-[#2563EB]">
+                            {summary?.leaveUsed ?? 0}
+                          </div>
+                          <div className="text-[10px] text-white/60">Terpakai</div>
+                        </div>
+                        <div>
+                          <div className="font-mono-num text-xl font-bold text-emerald-400">
+                            {summary?.leaveRemaining ?? 12}
+                          </div>
+                          <div className="text-[10px] text-white/60">Sisa Cuti</div>
+                        </div>
                       </div>
-                      <div className="text-[10px] text-white/60">Terpakai</div>
-                    </div>
-                    <div>
-                      <div className="font-mono-num text-xl font-bold text-emerald-400">
-                        {summary?.leaveRemaining ?? 12}
-                      </div>
-                      <div className="text-[10px] text-white/60">Sisa Cuti</div>
-                    </div>
-                  </div>
 
-                  {/* Persetujuan Cuti/Izin/Sakit Bawahan (khusus Atasan) */}
-                  {canInputOvertime && (bundle?.teamRequests?.length || 0) > 0 && (
-                    <div className="space-y-2 rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-900">
-                          <Users className="h-3.5 w-3.5 text-blue-600" />
-                          Persetujuan Bawahan ({pendingTeamReqCount} menunggu)
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {(bundle?.teamRequests || []).slice(0, 12).map((tr) => (
-                          <div key={tr.id} className="rounded-xl bg-white p-3 ring-1 ring-blue-100">
-                            <div className="flex items-center justify-between gap-2">
-                              <div>
-                                <div className="text-xs font-bold text-[#0F172A]">
-                                  {tr.name} <span className="font-mono-num text-[10px] text-slate-400">({tr.nik})</span>
+                      {/* Persetujuan Cuti/Izin/Sakit Bawahan (khusus Atasan) */}
+                      {canInputOvertime && (bundle?.teamRequests?.length || 0) > 0 && (
+                        <div className="space-y-2 rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5">
+                          <div className="flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-900">
+                              <Users className="h-3.5 w-3.5 text-blue-600" />
+                              Persetujuan Bawahan ({pendingTeamReqCount} menunggu)
+                            </span>
+                          </div>
+                          <div className="space-y-2">
+                            {(bundle?.teamRequests || []).slice(0, 12).map((tr) => (
+                              <div key={tr.id} className="rounded-xl bg-white p-3 ring-1 ring-blue-100">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div>
+                                    <div className="text-xs font-bold text-[#0F172A]">
+                                      {tr.name} <span className="font-mono-num text-[10px] text-slate-400">({tr.nik})</span>
+                                    </div>
+                                    <div className="font-mono-num text-[10px] text-slate-500">
+                                      {tr.type} • {tr.start_date} s/d {tr.end_date} ({tr.days_count || 1} hr)
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tr.status === 'approved'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : tr.status === 'rejected'
+                                        ? 'bg-rose-50 text-rose-700'
+                                        : 'bg-amber-50 text-amber-800'
+                                      }`}
+                                  >
+                                    {tr.status === 'approved' ? 'Disetujui' : tr.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                                  </span>
                                 </div>
-                                <div className="font-mono-num text-[10px] text-slate-500">
-                                  {tr.type} • {tr.start_date} s/d {tr.end_date} ({tr.days_count || 1} hr)
-                                </div>
+                                <p className="mt-1 text-[11px] text-slate-600">{tr.reason}</p>
+                                {tr.status === 'pending' && (
+                                  <div className="mt-2 flex gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleReviewTeamRequest(tr.id, 'rejected')}
+                                      className="flex-1 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-[11px] font-bold text-rose-700"
+                                    >
+                                      Tolak
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleReviewTeamRequest(tr.id, 'approved')}
+                                      className="flex-1 rounded-lg bg-blue-600 py-1.5 text-[11px] font-bold text-white"
+                                    >
+                                      Setujui
+                                    </button>
+                                  </div>
+                                )}
                               </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-2.5">
+                        {(bundle?.requests || []).map((r) => (
+                          <div
+                            key={r.id}
+                            className="rounded-2xl border border-[#E2E8F0] bg-white p-4"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="rounded-lg bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                                {r.type} • {r.days_count || 1} hr
+                              </span>
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  tr.status === 'approved'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : tr.status === 'rejected'
-                                      ? 'bg-rose-50 text-rose-700'
-                                      : 'bg-amber-50 text-amber-800'
-                                }`}
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${r.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-800'
+                                  : r.status === 'rejected'
+                                    ? 'bg-rose-50 text-rose-800'
+                                    : 'bg-amber-50 text-amber-800'
+                                  }`}
                               >
-                                {tr.status === 'approved' ? 'Disetujui' : tr.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                                {r.status === 'approved'
+                                  ? 'Disetujui'
+                                  : r.status === 'rejected'
+                                    ? 'Ditolak'
+                                    : r.approval_stage === 'SUPERVISOR'
+                                      ? 'Menunggu Atasan'
+                                      : 'Menunggu HR'}
                               </span>
                             </div>
-                            <p className="mt-1 text-[11px] text-slate-600">{tr.reason}</p>
-                            {tr.status === 'pending' && (
-                              <div className="mt-2 flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleReviewTeamRequest(tr.id, 'rejected')}
-                                  className="flex-1 rounded-lg border border-rose-200 bg-rose-50 py-1.5 text-[11px] font-bold text-rose-700"
-                                >
-                                  Tolak
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleReviewTeamRequest(tr.id, 'approved')}
-                                  className="flex-1 rounded-lg bg-blue-600 py-1.5 text-[11px] font-bold text-white"
-                                >
-                                  Setujui
-                                </button>
-                              </div>
-                            )}
+                            <p className="mt-2 text-xs text-[#1C1917]">{r.reason}</p>
+                            <p className="font-mono-num mt-1 text-[10px] text-[#78716C]">
+                              {r.start_date} s/d {r.end_date}
+                            </p>
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-2.5">
-                    {(bundle?.requests || []).map((r) => (
-                      <div
-                        key={r.id}
-                        className="rounded-2xl border border-[#E2E8F0] bg-white p-4"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="rounded-lg bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
-                            {r.type} • {r.days_count || 1} hr
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                              r.status === 'approved'
-                                ? 'bg-emerald-50 text-emerald-800'
-                                : r.status === 'rejected'
-                                  ? 'bg-rose-50 text-rose-800'
-                                  : 'bg-amber-50 text-amber-800'
-                            }`}
-                          >
-                            {r.status === 'approved'
-                              ? 'Disetujui'
-                              : r.status === 'rejected'
-                                ? 'Ditolak'
-                                : r.approval_stage === 'SUPERVISOR'
-                                  ? 'Menunggu Atasan'
-                                  : 'Menunggu HR'}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-xs text-[#1C1917]">{r.reason}</p>
-                        <p className="font-mono-num mt-1 text-[10px] text-[#78716C]">
-                          {r.start_date} s/d {r.end_date}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
                     </>
                   )}
                 </motion.div>
@@ -1158,13 +1157,14 @@ export default function App() {
                 >
                   <div className="flex items-center justify-between">
                     <h2 className="font-serif-display text-2xl text-[#0F172A]">Slip Gaji</h2>
-                    <button
+                    <motion.button
+                      whileTap={{ scale: 0.9 }}
                       type="button"
-                      onClick={() => void refreshBundle()}
+                      onClick={() => void handleManualRefreshBundle()}
                       className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E]"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    </button>
+                      <RefreshCw className={`h-3.5 w-3.5 ${refreshSpinning ? 'animate-spin text-blue-600' : ''}`} />
+                    </motion.button>
                   </div>
 
                   {(bundle?.payslips || []).length === 0 ? (
@@ -1305,14 +1305,15 @@ export default function App() {
                       </div>
                     </div>
 
-                    <button
+                    <motion.button
+                      whileTap={{ scale: 0.97 }}
                       type="button"
                       onClick={() => setShowIdCard(true)}
                       className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3 text-xs font-bold text-white shadow-md hover:bg-[#1D4ED8]"
                     >
                       <CreditCard className="h-4 w-4" />
                       ID Card Digital
-                    </button>
+                    </motion.button>
                   </div>
 
                   {(employee.system_role === 'SUPER_ADMIN' || employee.system_role === 'HR_ADMIN') && (
@@ -1406,9 +1407,8 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`relative flex flex-1 flex-col items-center gap-1 py-1 transition ${
-                    active ? 'text-[#0F172A]' : 'text-[#A8A29E]'
-                  }`}
+                  className={`relative flex flex-1 flex-col items-center gap-1 py-1 transition ${active ? 'text-[#0F172A]' : 'text-[#A8A29E]'
+                    }`}
                 >
                   <Icon
                     className={`h-4 w-4 ${active ? 'text-[#2563EB] stroke-[2.4]' : 'stroke-[1.9]'}`}
@@ -1537,18 +1537,16 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setOtForm({ ...otForm, mode: 'uniform' })}
-                      className={`rounded-lg py-1.5 transition ${
-                        otForm.mode === 'uniform' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
-                      }`}
+                      className={`rounded-lg py-1.5 transition ${otForm.mode === 'uniform' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
+                        }`}
                     >
                       Jam Sama Semua
                     </button>
                     <button
                       type="button"
                       onClick={() => setOtForm({ ...otForm, mode: 'per_person' })}
-                      className={`rounded-lg py-1.5 transition ${
-                        otForm.mode === 'per_person' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
-                      }`}
+                      className={`rounded-lg py-1.5 transition ${otForm.mode === 'per_person' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
+                        }`}
                     >
                       Atur Jam Per Orang
                     </button>
@@ -1620,9 +1618,8 @@ export default function App() {
                                 <span className="font-mono-num text-[10px] text-slate-400">({empItem.nik})</span>
                               </span>
                               <span
-                                className={`flex h-4 w-4 items-center justify-center rounded ${
-                                  checked ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white'
-                                }`}
+                                className={`flex h-4 w-4 items-center justify-center rounded ${checked ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white'
+                                  }`}
                               >
                                 {checked && <Check className="h-3 w-3" />}
                               </span>

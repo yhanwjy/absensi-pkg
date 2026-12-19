@@ -305,9 +305,11 @@ export function EmployeeCalendarModal({
                       };
                       const cls = styleMap[cell.statusType || 'libur'];
                       return (
-                        <button
+                        <motion.button
                           key={cell.date}
                           type="button"
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.96 }}
                           onClick={() => setSelectedDate(cell.date)}
                           className={`flex h-14 flex-col items-start justify-between rounded-xl border p-1.5 text-left transition ${cls} ${
                             isSelected ? 'ring-2 ring-blue-600 ring-offset-1' : 'hover:brightness-95'
@@ -327,7 +329,7 @@ export function EmployeeCalendarModal({
                                       ? 'Off'
                                       : ''}
                           </span>
-                        </button>
+                        </motion.button>
                       );
                     })}
                   </div>

@@ -513,6 +513,8 @@ export default function PortalPage({
   const [importingEmp, setImportingEmp] = useState(false);
   const [showSwitchRoleModal, setShowSwitchRoleModal] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [spinningDash, setSpinningDash] = useState(false);
+  const [spinningUnclosed, setSpinningUnclosed] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -1985,12 +1987,18 @@ export default function PortalPage({
                           Otomatis tersinkron dengan Aplikasi Karyawan
                         </p>
                       </div>
-                      <button
-                        onClick={() => void refreshDash()}
-                        className="rounded-xl border border-[#E2E8F0] p-2 text-[#57534E] hover:bg-[#F8FAFC]"
+                      <motion.button
+                        whileTap={{ scale: 0.92 }}
+                        onClick={async () => {
+                          setSpinningDash(true);
+                          await Promise.all([refreshDash(), new Promise((r) => setTimeout(r, 600))]);
+                          setSpinningDash(false);
+                        }}
+                        className="rounded-xl border border-[#E2E8F0] p-2 text-[#57534E] transition hover:bg-[#F8FAFC]"
+                        title="Refresh"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      </button>
+                        <RefreshCw className={`h-3.5 w-3.5 ${spinningDash ? 'animate-spin text-blue-600' : ''}`} />
+                      </motion.button>
                     </div>
 
                     <div className="max-h-[380px] divide-y divide-[#E2E8F0] overflow-y-auto pr-1">
@@ -2318,14 +2326,19 @@ export default function PortalPage({
                     <span className="text-[11px] text-[#78716C]">
                       Karyawan yang lewat 20 jam tidak absen keluar wajib dikonfirmasi Admin.
                     </span>
-                    <button
+                    <motion.button
+                      whileTap={{ scale: 0.96 }}
                       type="button"
-                      onClick={() => void refreshUnclosed()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#E2E8F0]"
+                      onClick={async () => {
+                        setSpinningUnclosed(true);
+                        await Promise.all([refreshUnclosed(), new Promise((r) => setTimeout(r, 600))]);
+                        setSpinningUnclosed(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#E2E8F0]"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Muat Ulang
-                    </button>
+                      <RefreshCw className={`h-3.5 w-3.5 ${spinningUnclosed ? 'animate-spin text-blue-600' : ''}`} />
+                      Refresh
+                    </motion.button>
                   </div>
                 </div>
 

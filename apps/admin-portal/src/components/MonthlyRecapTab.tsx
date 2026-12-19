@@ -17,7 +17,14 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState<MonthlySummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [spinning, setSpinning] = useState(false);
   const [calendarEmpId, setCalendarEmpId] = useState<number | null>(null);
+
+  const handleManualRefresh = async () => {
+    setSpinning(true);
+    await Promise.all([loadSummary(), new Promise((r) => setTimeout(r, 600))]);
+    setSpinning(false);
+  };
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -144,14 +151,15 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
               { value: 'HARIAN', label: 'Harian' },
             ]}
           />
-          <button
+          <motion.button
+            whileTap={{ scale: 0.96 }}
             type="button"
-            onClick={() => void loadSummary()}
+            onClick={() => void handleManualRefresh()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-bold text-slate-800 transition hover:bg-slate-100"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${spinning || loading ? 'animate-spin text-blue-600' : ''}`} />
             Refresh
-          </button>
+          </motion.button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
