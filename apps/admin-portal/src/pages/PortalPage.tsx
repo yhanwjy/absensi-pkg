@@ -59,6 +59,7 @@ import {
   type PortalRoleMode,
   type Shift,
   type ShiftRule,
+  type ShiftTab,
   type UnclosedAttendanceRecord,
   type WorkLocation,
   formatDurationMinutes,
@@ -199,6 +200,7 @@ export default function PortalPage({
   });
 
   const [shiftSubTab, setShiftSubTab] = useState<'master' | 'roster'>('master');
+  const [activeShiftSlot, setActiveShiftSlot] = useState<number>(1);
   const [showAddShift, setShowAddShift] = useState(false);
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
   const [newShift, setNewShift] = useState<{
@@ -215,6 +217,7 @@ export default function PortalPage({
     work_days_mask: string;
     holiday_work: boolean;
     rules: ShiftRule[];
+    shift_tabs: ShiftTab[];
   }>({
     name: '',
     code: '',
@@ -236,6 +239,23 @@ export default function PortalPage({
         end_time: '17:00',
         grace_minutes: 15,
         duration_minutes: 540,
+      },
+    ],
+    shift_tabs: [
+      {
+        slot: 1,
+        label: 'Shift 1',
+        holiday_work: false,
+        rules: [
+          {
+            days: [1, 2, 3, 4, 5],
+            is_flexible: false,
+            start_time: '08:00',
+            end_time: '17:00',
+            grace_minutes: 15,
+            duration_minutes: 540,
+          },
+        ],
       },
     ],
   });
@@ -1110,7 +1130,25 @@ export default function PortalPage({
             duration_minutes: 540,
           },
         ],
+        shift_tabs: [
+          {
+            slot: 1,
+            label: 'Shift 1',
+            holiday_work: false,
+            rules: [
+              {
+                days: [1, 2, 3, 4, 5],
+                is_flexible: false,
+                start_time: '08:00',
+                end_time: '17:00',
+                grace_minutes: 15,
+                duration_minutes: 540,
+              },
+            ],
+          },
+        ],
       });
+      setActiveShiftSlot(1);
       showToast('Jadwal shift baru ditambahkan');
       void refreshShifts();
       void refreshEmps();
@@ -3095,7 +3133,7 @@ export default function PortalPage({
                       shiftSubTab === 'roster' ? 'bg-[#0F172A] text-white' : 'text-slate-500 hover:text-slate-900'
                     }`}
                   >
-                    Roster Bulanan
+                    Jadwal Shift Bulanan
                   </button>
                 </div>
 
@@ -3129,7 +3167,8 @@ export default function PortalPage({
                             <span>{s.name}</span>
                             <span className="font-mono-num text-[#78716C]">({s.code})</span>
                             <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                              {s.category || 'Umum'} • Kode: {s.short_code || s.code}
+                              {s.category || 'Umum'}
+                              {(s.shift_tabs?.length || 1) > 1 ? ` • ${s.shift_tabs?.length} Shift` : ''}
                             </span>
                             {s.is_flexible && (
                               <span className="rounded-md bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
@@ -4468,19 +4507,103 @@ export default function PortalPage({
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
-                  placeholder="Kategori (cth: Security, Produksi)"
+                  placeholder="Kategori (cth: Operasional, Security)"
                   value={editingShift.category || 'Umum'}
                   onChange={(e) => setEditingShift({ ...editingShift, category: e.target.value })}
                   className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
-                  placeholder="Kode Roster (cth: 1, 2, 3)"
+                  placeholder="Kode (cth: 1, OPS)"
                   value={editingShift.short_code || editingShift.code}
                   onChange={(e) => setEditingShift({ ...editingShift, short_code: e.target.value.toUpperCase() })}
                   className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 uppercase text-[#1C1917]"
                 />
               </div>
-              {renderShiftConfigControls(editingShift, (next) => setEditingShift(next))}
+              {(() => {
+                const tabs: ShiftTab[] =
+                  editingShift.shift_tabs && editingShift.shift_tabs.length > 0
+                    ? editingShift.shift_tabs
+                    : [{ slot: 1, label: 'Shift 1', rules: editingShift.rules || [], holiday_work: editingShift.holiday_work }];
+                const curTab = tabs.find((t) => t.slot === activeShiftSlot) || tabs[0];
+                const updateTabs = (nextTabs: ShiftTab[]) => {
+                  const first = nextTabs[0];
+                  setEditingShift({
+                    ...editingShift,
+                    shift_tabs: nextTabs,
+                    rules: first?.rules || editingShift.rules,
+                    holiday_work: first?.holiday_work ?? editingShift.holiday_work,
+                  });
+                };
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+                      {tabs.map((t) => {
+                        const isAct = t.slot === curTab.slot;
+                        return (
+                          <div key={t.slot} className="inline-flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => setActiveShiftSlot(t.slot)}
+                              className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                                isAct ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-600 hover:bg-white'
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                            {tabs.length > 1 && t.slot > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const rem = tabs.filter((x) => x.slot !== t.slot);
+                                  updateTabs(rem);
+                                  setActiveShiftSlot(rem[0].slot);
+                                }}
+                                className="-ml-1 rounded-full p-0.5 text-slate-400 hover:text-rose-600"
+                                title="Hapus Shift"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextSlot = Math.max(...tabs.map((x) => x.slot)) + 1;
+                          const nextTabs: ShiftTab[] = [
+                            ...tabs,
+                            {
+                              slot: nextSlot,
+                              label: `Shift ${nextSlot}`,
+                              holiday_work: false,
+                              rules: [
+                                { days: [1, 2, 3, 4, 5], is_flexible: false, start_time: '15:00', end_time: '23:00', grace_minutes: 15, duration_minutes: 480 },
+                              ],
+                            },
+                          ];
+                          updateTabs(nextTabs);
+                          setActiveShiftSlot(nextSlot);
+                        }}
+                        className="ml-auto inline-flex items-center gap-1 rounded-xl bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Plus className="h-3 w-3" /> Shift
+                      </button>
+                    </div>
+                    {renderShiftConfigControls(
+                      { ...editingShift, rules: curTab.rules, holiday_work: curTab.holiday_work },
+                      (next) => {
+                        const nextTabs = tabs.map((t) =>
+                          t.slot === curTab.slot
+                            ? { ...t, rules: next.rules || t.rules, holiday_work: next.holiday_work }
+                            : t
+                        );
+                        updateTabs(nextTabs);
+                      }
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
@@ -4536,19 +4659,100 @@ export default function PortalPage({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <input
-                  placeholder="Kategori (cth: Security, Produksi)"
+                  placeholder="Kategori (cth: Operasional, Security)"
                   value={newShift.category}
                   onChange={(e) => setNewShift({ ...newShift, category: e.target.value })}
                   className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
                 <input
-                  placeholder="Kode Roster (cth: 1, 2, 3)"
+                  placeholder="Kode (cth: 1, OPS)"
                   value={newShift.short_code}
                   onChange={(e) => setNewShift({ ...newShift, short_code: e.target.value.toUpperCase() })}
                   className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 uppercase text-[#1C1917]"
                 />
               </div>
-              {renderShiftConfigControls(newShift, (next) => setNewShift(next))}
+              {(() => {
+                const tabs = newShift.shift_tabs.length > 0 ? newShift.shift_tabs : [{ slot: 1, label: 'Shift 1', rules: newShift.rules, holiday_work: newShift.holiday_work }];
+                const curTab = tabs.find((t) => t.slot === activeShiftSlot) || tabs[0];
+                const updateTabs = (nextTabs: ShiftTab[]) => {
+                  const first = nextTabs[0];
+                  setNewShift({
+                    ...newShift,
+                    shift_tabs: nextTabs,
+                    rules: first?.rules || newShift.rules,
+                    holiday_work: Boolean(first?.holiday_work),
+                  });
+                };
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+                      {tabs.map((t) => {
+                        const isAct = t.slot === curTab.slot;
+                        return (
+                          <div key={t.slot} className="inline-flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => setActiveShiftSlot(t.slot)}
+                              className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                                isAct ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-600 hover:bg-white'
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                            {tabs.length > 1 && t.slot > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const rem = tabs.filter((x) => x.slot !== t.slot);
+                                  updateTabs(rem);
+                                  setActiveShiftSlot(rem[0].slot);
+                                }}
+                                className="-ml-1 rounded-full p-0.5 text-slate-400 hover:text-rose-600"
+                                title="Hapus Shift"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextSlot = Math.max(...tabs.map((x) => x.slot)) + 1;
+                          const nextTabs: ShiftTab[] = [
+                            ...tabs,
+                            {
+                              slot: nextSlot,
+                              label: `Shift ${nextSlot}`,
+                              holiday_work: false,
+                              rules: [
+                                { days: [1, 2, 3, 4, 5], is_flexible: false, start_time: '15:00', end_time: '23:00', grace_minutes: 15, duration_minutes: 480 },
+                              ],
+                            },
+                          ];
+                          updateTabs(nextTabs);
+                          setActiveShiftSlot(nextSlot);
+                        }}
+                        className="ml-auto inline-flex items-center gap-1 rounded-xl bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Plus className="h-3 w-3" /> Shift
+                      </button>
+                    </div>
+                    {renderShiftConfigControls(
+                      { ...newShift, rules: curTab.rules, holiday_work: Boolean(curTab.holiday_work) },
+                      (next) => {
+                        const nextTabs = tabs.map((t) =>
+                          t.slot === curTab.slot
+                            ? { ...t, rules: next.rules || t.rules, holiday_work: Boolean(next.holiday_work) }
+                            : t
+                        );
+                        updateTabs(nextTabs);
+                      }
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"

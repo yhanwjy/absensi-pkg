@@ -180,6 +180,13 @@ export interface HolidayItem {
   name: string;
 }
 
+export interface ShiftTab {
+  slot: number;
+  label: string;
+  rules: ShiftRule[];
+  holiday_work?: boolean;
+}
+
 export interface Shift {
   id: number;
   name: string;
@@ -193,6 +200,7 @@ export interface Shift {
   work_days_mask?: string;
   holiday_work?: boolean;
   rules?: ShiftRule[];
+  shift_tabs?: ShiftTab[];
   category?: string;
   short_code?: string;
   color: string;

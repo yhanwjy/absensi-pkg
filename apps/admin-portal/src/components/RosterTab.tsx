@@ -148,7 +148,7 @@ export function RosterTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `template-roster-${month}${department !== 'ALL' ? `-${department}` : ''}.xlsx`;
+    a.download = `template-jadwal-shift-${month}${department !== 'ALL' ? `-${department}` : ''}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -261,19 +261,11 @@ export function RosterTab({
 
       {/* Kode Shift Legend */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-[11px]">
-        <span className="font-bold text-slate-500">Kode Ketik:</span>
-        {(data?.shifts || []).map((s) => (
-          <span
-            key={s.id}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-700"
-          >
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
-            <b className="font-mono text-slate-900">{s.short_code}</b> = {s.name} ({s.category})
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 font-bold text-rose-700">
-          OFF = Libur
-        </span>
+        <span className="font-bold text-slate-500">Ketik Angka Shift:</span>
+        <span className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono font-bold text-blue-800">1 = Shift 1</span>
+        <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono font-bold text-indigo-800">2 = Shift 2</span>
+        <span className="rounded-lg border border-purple-200 bg-purple-50 px-2 py-0.5 font-mono font-bold text-purple-800">3 = Shift 3</span>
+        <span className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono font-bold text-rose-700">OFF = Libur</span>
       </div>
 
       {/* Matrix Table */}
@@ -297,7 +289,7 @@ export function RosterTab({
                 <tr>
                   <td colSpan={days.length + 1} className="py-10 text-center text-slate-400">
                     <Loader2 className="mx-auto mb-1.5 h-5 w-5 animate-spin text-blue-600" />
-                    Memuat roster...
+                    Memuat jadwal...
                   </td>
                 </tr>
               ) : filteredEmployees.length === 0 ? (

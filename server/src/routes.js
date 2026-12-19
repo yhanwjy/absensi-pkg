@@ -1035,20 +1035,34 @@ export function createApiRouter() {
     const nowMs = Date.now();
     const nowMins = parseHHMMToMinutes(nowTime.slice(0, 5));
 
-    // Apply approved Shift Swap override for today if any
+    // Apply approved Shift Swap or Monthly Shift Schedule override for today if any
     let effectiveEmp = emp;
     const todayOverride = db
       .prepare(`
-        SELECT s.id as shift_id, s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
-               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
+        SELECT o.shift_slot, o.is_off, s.id as shift_id, s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
+               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json, s.shift_tabs_json
         FROM shift_overrides o
-        JOIN shifts s ON s.id = o.shift_id
+        LEFT JOIN shifts s ON s.id = COALESCE(o.shift_id, ?)
         WHERE o.employee_id = ? AND o.date = ?
         LIMIT 1
       `)
-      .get(emp.id, today);
-    if (todayOverride) {
-      effectiveEmp = { ...emp, ...todayOverride };
+      .get(emp.shift_id, emp.id, today);
+    if (todayOverride && !todayOverride.is_off) {
+      let overriddenRulesJson = todayOverride.rules_json;
+      if (todayOverride.shift_slot && todayOverride.shift_tabs_json) {
+        try {
+          const tabs = JSON.parse(todayOverride.shift_tabs_json);
+          const matchedTab = Array.isArray(tabs)
+            ? tabs.find((t) => Number(t.slot) === Number(todayOverride.shift_slot))
+            : null;
+          if (matchedTab && Array.isArray(matchedTab.rules) && matchedTab.rules.length > 0) {
+            overriddenRulesJson = JSON.stringify(matchedTab.rules);
+          }
+        } catch {
+          // fallback to base shift rules
+        }
+      }
+      effectiveEmp = { ...emp, ...todayOverride, rules_json: overriddenRulesJson };
     }
 
     const hydratedShift = hydrateShiftFields(effectiveEmp);
@@ -3016,24 +3030,61 @@ export function createApiRouter() {
     res.json({ ok: true, id, name: emp.name });
   });
 
+  function normalizeShiftTabs(rawTabs, fallbackRules, holidayWork = false) {
+    let parsed = rawTabs;
+    if (typeof rawTabs === 'string' && rawTabs.trim()) {
+      try {
+        parsed = JSON.parse(rawTabs);
+      } catch {
+        parsed = null;
+      }
+    }
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((t, idx) => {
+        const slot = Number(t?.slot) || idx + 1;
+        const tabRules = normalizeShiftRules(t?.rules, t || {});
+        return {
+          slot,
+          label: String(t?.label || `Shift ${slot}`).trim() || `Shift ${slot}`,
+          rules: tabRules,
+          holiday_work: Boolean(t?.holiday_work ?? holidayWork),
+        };
+      });
+    }
+    return [
+      {
+        slot: 1,
+        label: 'Shift 1',
+        rules: fallbackRules,
+        holiday_work: Boolean(holidayWork),
+      },
+    ];
+  }
+
   // --- Shifts ---
   router.get('/shifts', (req, res) => {
     cachedJson(req, res, { key: 'shifts:all', ttlMs: 60000, tags: ['shifts'] }, () => {
       return db
         .prepare('SELECT * FROM shifts ORDER BY id ASC')
         .all()
-        .map((s) => ({
-          ...s,
-          ...hydrateShiftFields(s),
-        }));
+        .map((s) => {
+          const hydrated = hydrateShiftFields(s);
+          return {
+            ...s,
+            ...hydrated,
+            shift_tabs: normalizeShiftTabs(s.shift_tabs_json, hydrated.rules, s.holiday_work),
+          };
+        });
     });
   });
 
   router.post('/shifts', requireHrAdmin, (req, res) => {
     const body = req.body || {};
     const { name, code, holiday_work = false, color = '#16a34a', category = 'Umum', short_code = '' } = body;
-    const rules = normalizeShiftRules(body.rules, body);
-    const hydrated = hydrateShiftFields({ rules_json: JSON.stringify(rules), holiday_work });
+    const baseRules = normalizeShiftRules(body.rules, body);
+    const shiftTabs = normalizeShiftTabs(body.shift_tabs, baseRules, holiday_work);
+    const primaryRules = shiftTabs[0]?.rules || baseRules;
+    const hydrated = hydrateShiftFields({ rules_json: JSON.stringify(primaryRules), holiday_work });
     if (!name || !code || hydrated.rules.length === 0) {
       return res.status(400).json({ error: 'Data shift belum lengkap' });
     }
@@ -3042,7 +3093,7 @@ export function createApiRouter() {
     try {
       const info = db
         .prepare(
-          'INSERT INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, rules_json, category, short_code, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO shifts (name, code, start_time, end_time, grace_minutes, is_flexible, required_work_minutes, work_days, work_days_mask, holiday_work, rules_json, shift_tabs_json, category, short_code, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .run(
           name,
@@ -3056,6 +3107,7 @@ export function createApiRouter() {
           hydrated.work_days_mask,
           holiday_work ? 1 : 0,
           JSON.stringify(hydrated.rules),
+          JSON.stringify(shiftTabs),
           cleanCat,
           cleanShort,
           color
@@ -3074,13 +3126,17 @@ export function createApiRouter() {
     if (!existing) return res.status(404).json({ error: 'Shift tidak ditemukan' });
     const body = req.body || {};
     const { name, code, holiday_work, category, short_code, color } = body;
-    const rules = body.rules !== undefined
+    const baseRules = body.rules !== undefined
       ? normalizeShiftRules(body.rules, { ...existing, ...body })
       : normalizeShiftRules(existing.rules_json, { ...existing, ...body });
     const nextHolidayWork =
       holiday_work !== undefined ? (holiday_work ? 1 : 0) : Number(existing.holiday_work || 0);
+    const shiftTabs = body.shift_tabs !== undefined
+      ? normalizeShiftTabs(body.shift_tabs, baseRules, nextHolidayWork)
+      : normalizeShiftTabs(existing.shift_tabs_json, baseRules, nextHolidayWork);
+    const primaryRules = shiftTabs[0]?.rules || baseRules;
     const hydrated = hydrateShiftFields({
-      rules_json: JSON.stringify(rules),
+      rules_json: JSON.stringify(primaryRules),
       holiday_work: nextHolidayWork,
     });
     const nextCat = category !== undefined ? (String(category || 'Umum').trim() || 'Umum') : (existing.category || 'Umum');
@@ -3088,7 +3144,7 @@ export function createApiRouter() {
 
     db.prepare(`
       UPDATE shifts
-      SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?, is_flexible = ?, required_work_minutes = ?, work_days = ?, work_days_mask = ?, holiday_work = ?, rules_json = ?, category = ?, short_code = ?, color = ?
+      SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?, is_flexible = ?, required_work_minutes = ?, work_days = ?, work_days_mask = ?, holiday_work = ?, rules_json = ?, shift_tabs_json = ?, category = ?, short_code = ?, color = ?
       WHERE id = ?
     `).run(
       name ?? existing.name,
@@ -3102,6 +3158,7 @@ export function createApiRouter() {
       hydrated.work_days_mask,
       nextHolidayWork,
       JSON.stringify(hydrated.rules),
+      JSON.stringify(shiftTabs),
       nextCat,
       nextShort || (code ? code.toUpperCase() : existing.code),
       color ?? existing.color ?? '#16a34a',
@@ -3159,8 +3216,8 @@ export function createApiRouter() {
 
     const overrides = db
       .prepare(`
-        SELECT o.employee_id, o.date, o.shift_id, COALESCE(o.is_off, 0) as is_off,
-               COALESCE(NULLIF(s.short_code, ''), s.code) as short_code, s.color
+        SELECT o.employee_id, o.date, o.shift_id, o.shift_slot, COALESCE(o.is_off, 0) as is_off,
+               COALESCE(CAST(o.shift_slot AS TEXT), NULLIF(s.short_code, ''), s.code) as short_code, s.color
         FROM shift_overrides o
         LEFT JOIN shifts s ON s.id = o.shift_id
         WHERE o.date >= ? AND o.date <= ?
@@ -3170,10 +3227,23 @@ export function createApiRouter() {
     res.json({ month, daysInMonth, shifts, employees, overrides });
   });
 
-  function resolveShiftByRosterCode(rawCode, preferredCategory, allShifts) {
+  function resolveShiftByRosterCode(rawCode, preferredCategory, allShifts, empShiftId = null) {
     const clean = String(rawCode || '').trim().toUpperCase();
     if (!clean) return { type: 'CLEAR' };
     if (['OFF', 'LIBUR', 'L', '-'].includes(clean)) return { type: 'OFF' };
+
+    // 1) Numeric slot 1, 2, 3... -> matches Shift 1 / Shift 2 / Shift 3 tab on employee's operational shift!
+    if (/^\d+$/.test(clean) && empShiftId) {
+      const slotNum = Number(clean);
+      const empShift = allShifts.find((s) => Number(s.id) === Number(empShiftId));
+      if (empShift) {
+        const tabs = normalizeShiftTabs(empShift.shift_tabs_json, normalizeShiftRules(empShift.rules_json, empShift), empShift.holiday_work);
+        if (tabs.some((t) => Number(t.slot) === slotNum)) {
+          return { type: 'SLOT', shift: empShift, slot: slotNum };
+        }
+      }
+    }
+
     const catLower = String(preferredCategory || '').toLowerCase();
     const matchInCat = allShifts.find(
       (s) =>
@@ -3195,12 +3265,12 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'Karyawan dan tanggal wajib valid.' });
     }
     const emp = db
-      .prepare("SELECT e.id, e.nik, e.name, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ?")
+      .prepare("SELECT e.id, e.nik, e.name, e.shift_id, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.id = ?")
       .get(empId);
     if (!emp) return res.status(404).json({ error: 'Karyawan tidak ditemukan.' });
 
-    const allShifts = db.prepare('SELECT id, code, short_code, category, color, name FROM shifts').all();
-    const resolved = resolveShiftByRosterCode(code, emp.shift_category, allShifts);
+    const allShifts = db.prepare('SELECT * FROM shifts').all();
+    const resolved = resolveShiftByRosterCode(code, emp.shift_category, allShifts, emp.shift_id);
     if (resolved.type === 'UNKNOWN') {
       return res.status(400).json({ error: `Kode shift "${resolved.code}" tidak ditemukan.` });
     }
@@ -3209,15 +3279,21 @@ export function createApiRouter() {
       db.prepare('DELETE FROM shift_overrides WHERE employee_id = ? AND date = ?').run(empId, String(date));
     } else if (resolved.type === 'OFF') {
       db.prepare(`
-        INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
-        VALUES (?, ?, NULL, 1, 'ROSTER')
-        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = NULL, is_off = 1, source = 'ROSTER'
+        INSERT INTO shift_overrides (employee_id, date, shift_id, shift_slot, is_off, source)
+        VALUES (?, ?, NULL, NULL, 1, 'SCHEDULE')
+        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = NULL, shift_slot = NULL, is_off = 1, source = 'SCHEDULE'
       `).run(empId, String(date));
+    } else if (resolved.type === 'SLOT') {
+      db.prepare(`
+        INSERT INTO shift_overrides (employee_id, date, shift_id, shift_slot, is_off, source)
+        VALUES (?, ?, ?, ?, 0, 'SCHEDULE')
+        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, shift_slot = excluded.shift_slot, is_off = 0, source = 'SCHEDULE'
+      `).run(empId, String(date), resolved.shift.id, resolved.slot);
     } else {
       db.prepare(`
-        INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
-        VALUES (?, ?, ?, 0, 'ROSTER')
-        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, is_off = 0, source = 'ROSTER'
+        INSERT INTO shift_overrides (employee_id, date, shift_id, shift_slot, is_off, source)
+        VALUES (?, ?, ?, NULL, 0, 'SCHEDULE')
+        ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, shift_slot = NULL, is_off = 0, source = 'SCHEDULE'
       `).run(empId, String(date), resolved.shift.id);
     }
 
@@ -3225,9 +3301,10 @@ export function createApiRouter() {
     res.json({
       ok: true,
       type: resolved.type,
-      shift_id: resolved.type === 'SHIFT' ? resolved.shift.id : null,
-      short_code: resolved.type === 'SHIFT' ? (resolved.shift.short_code || resolved.shift.code) : resolved.type === 'OFF' ? 'OFF' : '',
-      color: resolved.type === 'SHIFT' ? resolved.shift.color : null,
+      shift_id: resolved.shift ? resolved.shift.id : null,
+      shift_slot: resolved.type === 'SLOT' ? resolved.slot : null,
+      short_code: resolved.type === 'SLOT' ? String(resolved.slot) : resolved.type === 'SHIFT' ? (resolved.shift.short_code || resolved.shift.code) : resolved.type === 'OFF' ? 'OFF' : '',
+      color: resolved.shift ? resolved.shift.color : null,
     });
   });
 
@@ -3312,21 +3389,21 @@ export function createApiRouter() {
 
     const [y, m] = month.split('-').map(Number);
     const daysInMonth = new Date(y, m, 0).getDate();
-    const allShifts = db.prepare('SELECT id, code, short_code, category, color, name FROM shifts').all();
+    const allShifts = db.prepare('SELECT * FROM shifts').all();
     const allEmps = db
-      .prepare("SELECT e.id, e.nik, e.department, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.status = 'active'")
+      .prepare("SELECT e.id, e.nik, e.department, e.shift_id, COALESCE(s.category, 'Umum') as shift_category FROM employees e JOIN shifts s ON s.id = e.shift_id WHERE e.status = 'active'")
       .all();
     const empByNik = new Map(allEmps.map((e) => [String(e.nik).toUpperCase(), e]));
 
     const upsertShift = db.prepare(`
-      INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
-      VALUES (?, ?, ?, 0, 'ROSTER_IMPORT')
-      ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, is_off = 0, source = 'ROSTER_IMPORT'
+      INSERT INTO shift_overrides (employee_id, date, shift_id, shift_slot, is_off, source)
+      VALUES (?, ?, ?, ?, 0, 'SCHEDULE_IMPORT')
+      ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, shift_slot = excluded.shift_slot, is_off = 0, source = 'SCHEDULE_IMPORT'
     `);
     const upsertOff = db.prepare(`
-      INSERT INTO shift_overrides (employee_id, date, shift_id, is_off, source)
-      VALUES (?, ?, NULL, 1, 'ROSTER_IMPORT')
-      ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = NULL, is_off = 1, source = 'ROSTER_IMPORT'
+      INSERT INTO shift_overrides (employee_id, date, shift_id, shift_slot, is_off, source)
+      VALUES (?, ?, NULL, NULL, 1, 'SCHEDULE_IMPORT')
+      ON CONFLICT(employee_id, date) DO UPDATE SET shift_id = NULL, shift_slot = NULL, is_off = 1, source = 'SCHEDULE_IMPORT'
     `);
 
     let updatedCells = 0;
@@ -3350,13 +3427,17 @@ export function createApiRouter() {
           const val = r[String(d)] ?? r[String(d).padStart(2, '0')];
           if (val === undefined || String(val).trim() === '') continue;
           const dateStr = `${month}-${String(d).padStart(2, '0')}`;
-          const resolved = resolveShiftByRosterCode(val, rowCat, allShifts);
+          const resolved = resolveShiftByRosterCode(val, rowCat, allShifts, emp.shift_id);
           if (resolved.type === 'OFF') {
             upsertOff.run(emp.id, dateStr);
             updatedCells++;
             touched = true;
+          } else if (resolved.type === 'SLOT') {
+            upsertShift.run(emp.id, dateStr, resolved.shift.id, resolved.slot);
+            updatedCells++;
+            touched = true;
           } else if (resolved.type === 'SHIFT') {
-            upsertShift.run(emp.id, dateStr, resolved.shift.id);
+            upsertShift.run(emp.id, dateStr, resolved.shift.id, null);
             updatedCells++;
             touched = true;
           } else if (resolved.type === 'UNKNOWN') {
