@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, Download, FileSpreadsheet, Loader2, RefreshCw } from 'lucide-react';
+import { Calendar, Download, FileSpreadsheet, Loader2, RefreshCw, Search } from 'lucide-react';
 import { type MonthlySummaryRow, formatDurationMinutes } from '@absensi/shared';
 import { CustomMonthPicker, CustomSelect } from './CustomControls';
 import { EmployeeCalendarModal } from './EmployeeCalendarModal';
@@ -14,6 +14,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [department, setDepartment] = useState('ALL');
   const [payrollType, setPayrollType] = useState('ALL');
+  const [search, setSearch] = useState('');
   const [rows, setRows] = useState<MonthlySummaryRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [calendarEmpId, setCalendarEmpId] = useState<number | null>(null);
@@ -37,8 +38,20 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
     void loadSummary();
   }, [loadSummary]);
 
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.nik.toLowerCase().includes(q) ||
+        r.department.toLowerCase().includes(q) ||
+        (r.shift_name || '').toLowerCase().includes(q)
+    );
+  }, [rows, search]);
+
   const totals = useMemo(() => {
-    return rows.reduce(
+    return filteredRows.reduce(
       (acc, r) => {
         acc.present += r.present_days;
         acc.late += r.late_days;
@@ -49,7 +62,7 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
       },
       { present: 0, late: 0, workMins: 0, otMins: 0, alpha: 0 }
     );
-  }, [rows]);
+  }, [filteredRows]);
 
   const handleExportXlsx = async () => {
     try {
@@ -102,6 +115,15 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama atau NIK..."
+              className="w-48 rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-8 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white sm:w-56"
+            />
+          </div>
           <CustomMonthPicker value={month} onChange={setMonth} />
           <CustomSelect
             value={department}
@@ -203,14 +225,16 @@ export function MonthlyRecapTab({ departments, onToast }: MonthlyRecapTabProps) 
                     Memuat rekap...
                   </td>
                 </tr>
-              ) : rows.length === 0 ? (
+              ) : filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="px-5 py-10 text-center text-slate-400">
-                    Belum ada data karyawan aktif.
+                    {search.trim()
+                      ? `Tidak ada karyawan yang cocok dengan "${search.trim()}".`
+                      : 'Belum ada data karyawan aktif.'}
                   </td>
                 </tr>
               ) : (
-                rows.map((r) => (
+                filteredRows.map((r) => (
                   <tr key={r.employee_id} className="transition hover:bg-slate-50/80">
                     <td className="px-5 py-3.5">
                       <button
