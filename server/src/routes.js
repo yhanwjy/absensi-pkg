@@ -3518,7 +3518,7 @@ export function createApiRouter() {
     const monthParam = String(req.query.month || '').slice(0, 7);
     const month = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
     const department = String(req.query.department || 'ALL');
-    const category = String(req.query.category || 'ALL');
+    const shiftIdFilter = String(req.query.shift_id || 'ALL');
 
     const [y, m] = month.split('-').map(Number);
     const daysInMonth = new Date(y, m, 0).getDate();
@@ -3530,7 +3530,7 @@ export function createApiRouter() {
       .all()
       .map((s) => ({
         ...s,
-        category: s.category || 'Umum',
+        category: s.name,
         short_code: s.short_code || s.code,
       }));
 
@@ -3540,9 +3540,9 @@ export function createApiRouter() {
       conds.push('e.department = ?');
       params.push(department);
     }
-    if (category && category !== 'ALL') {
-      conds.push("LOWER(COALESCE(s.category, 'Umum')) = LOWER(?)");
-      params.push(category);
+    if (shiftIdFilter && shiftIdFilter !== 'ALL') {
+      conds.push('e.shift_id = ?');
+      params.push(Number(shiftIdFilter));
     }
 
     const employees = db
@@ -3668,7 +3668,7 @@ export function createApiRouter() {
 
     const emps = db
       .prepare(`
-        SELECT e.nik, e.name, e.department, COALESCE(s.category, 'Umum') as shift_category,
+        SELECT e.nik, e.name, e.department, s.name as shift_name,
                COALESCE(NULLIF(s.short_code, ''), s.code) as short_code
         FROM employees e
         JOIN shifts s ON s.id = e.shift_id
@@ -3677,23 +3677,24 @@ export function createApiRouter() {
       `)
       .all(...params);
 
-    const rosterRows = (emps.length ? emps : [{ nik: 'PKG-001', name: 'Contoh Karyawan', department: 'Operasional', shift_category: 'Umum', short_code: '1' }]).map((e) => {
+    const rosterRows = (emps.length ? emps : [{ nik: 'PKG-001', name: 'Contoh Karyawan', department: 'Operasional', shift_name: 'Reguler Kantor', short_code: '1' }]).map((e) => {
       const row = {
         NIK: e.nik,
         Nama: e.name,
         Departemen: e.department,
-        Kategori_Shift: e.shift_category,
+        Jadwal_Shift: e.shift_name,
       };
       for (let d = 1; d <= daysInMonth; d++) {
-        row[String(d)] = e.short_code;
+        row[String(d)] = '1';
       }
       return row;
     });
 
     const shiftRefRows = db
-      .prepare('SELECT COALESCE(NULLIF(short_code, \'\'), code) as Kode_Roster, code as Kode_Shift, name as Nama_Shift, COALESCE(category, \'Umum\') as Kategori, (start_time || \'-\' || end_time) as Jam FROM shifts ORDER BY category, id')
+      .prepare('SELECT code as Kode_Shift, name as Nama_Shift, (start_time || \'-\' || end_time) as Jam FROM shifts ORDER BY id')
       .all();
-    shiftRefRows.push({ Kode_Roster: 'OFF', Kode_Shift: 'OFF', Nama_Shift: 'Libur / Off', Kategori: 'Semua', Jam: '-' });
+    shiftRefRows.push({ Kode_Shift: '1 / 2 / 3', Nama_Shift: 'Tab Shift 1 / 2 / 3 sesuai Jadwal Shift karyawan', Jam: '-' });
+    shiftRefRows.push({ Kode_Shift: 'OFF', Nama_Shift: 'Libur / Off', Jam: '-' });
 
     const wb = XLSX.utils.book_new();
     const ws1 = XLSX.utils.json_to_sheet(rosterRows);

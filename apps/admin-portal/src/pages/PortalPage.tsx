@@ -3122,10 +3122,11 @@ export default function PortalPage({
                           <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#1C1917]">
                             <span>{s.name}</span>
                             <span className="font-mono-num text-[#78716C]">({s.code})</span>
-                            <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                              {s.category || 'Umum'}
-                              {(s.shift_tabs?.length || 1) > 1 ? ` • ${s.shift_tabs?.length} Shift` : ''}
-                            </span>
+                            {(s.shift_tabs?.length || 1) > 1 && (
+                              <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                                {s.shift_tabs?.length} Shift
+                              </span>
+                            )}
                             {s.is_flexible && (
                               <span className="rounded-md bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
                                 Fleksibel
@@ -4473,20 +4474,6 @@ export default function PortalPage({
                 onChange={(e) => setEditingShift({ ...editingShift, name: e.target.value })}
                 className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  placeholder="Kategori (cth: Operasional, Security)"
-                  value={editingShift.category || 'Umum'}
-                  onChange={(e) => setEditingShift({ ...editingShift, category: e.target.value })}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
-                <input
-                  placeholder="Kode (cth: 1, OPS)"
-                  value={editingShift.short_code || editingShift.code}
-                  onChange={(e) => setEditingShift({ ...editingShift, short_code: e.target.value.toUpperCase() })}
-                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 uppercase text-[#1C1917]"
-                />
-              </div>
               {(() => {
                 const tabs: ShiftTab[] =
                   editingShift.shift_tabs && editingShift.shift_tabs.length > 0
@@ -4623,20 +4610,6 @@ export default function PortalPage({
                   value={newShift.code}
                   onChange={(e) => setNewShift({ ...newShift, code: e.target.value })}
                   className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  placeholder="Kategori (cth: Operasional, Security)"
-                  value={newShift.category}
-                  onChange={(e) => setNewShift({ ...newShift, category: e.target.value })}
-                  className="rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
-                />
-                <input
-                  placeholder="Kode (cth: 1, OPS)"
-                  value={newShift.short_code}
-                  onChange={(e) => setNewShift({ ...newShift, short_code: e.target.value.toUpperCase() })}
-                  className="font-mono-num rounded-xl border border-[#E2E8F0] px-3 py-2 uppercase text-[#1C1917]"
                 />
               </div>
               {(() => {

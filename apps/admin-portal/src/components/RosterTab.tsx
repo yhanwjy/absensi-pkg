@@ -54,7 +54,7 @@ export function RosterTab({
 }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [department, setDepartment] = useState('ALL');
-  const [category, setCategory] = useState('ALL');
+  const [shiftFilter, setShiftFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [data, setData] = useState<RosterData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -65,7 +65,7 @@ export function RosterTab({
   const loadRoster = useCallback(async () => {
     setLoading(true);
     try {
-      const p = new URLSearchParams({ month, department, category });
+      const p = new URLSearchParams({ month, department, shift_id: shiftFilter });
       const res = await fetch(`/api/roster?${p.toString()}`);
       if (!res.ok) return;
       const json = (await res.json()) as RosterData;
@@ -74,7 +74,7 @@ export function RosterTab({
     } finally {
       setLoading(false);
     }
-  }, [month, department, category]);
+  }, [month, department, shiftFilter]);
 
   useEffect(() => {
     void loadRoster();
@@ -85,12 +85,6 @@ export function RosterTab({
     await Promise.all([loadRoster(), new Promise((r) => setTimeout(r, 600))]);
     setSpinning(false);
   };
-
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of data?.shifts || []) set.add(s.category || 'Umum');
-    return Array.from(set).sort();
-  }, [data?.shifts]);
 
   const overrideMap = useMemo(() => {
     const m = new Map<string, RosterOverride>();
@@ -213,12 +207,12 @@ export function RosterTab({
             ]}
           />
           <CustomSelect
-            value={category}
-            onChange={setCategory}
-            className="w-40"
+            value={shiftFilter}
+            onChange={setShiftFilter}
+            className="w-44"
             options={[
-              { value: 'ALL', label: 'Semua Kategori' },
-              ...categories.map((c) => ({ value: c, label: c })),
+              { value: 'ALL', label: 'Semua Jadwal Shift' },
+              ...(data?.shifts || []).map((s) => ({ value: String(s.id), label: s.name })),
             ]}
           />
           <motion.button
