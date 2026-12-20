@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   Keyboard,
+  Link2,
   Loader2,
   Monitor,
   Plus,
@@ -46,16 +47,17 @@ export function TerminalsTab({
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
 
-  // Modal Tambah & Hubungkan Terminal
-  const [modalOpen, setModalOpen] = useState(false);
-  const [pairMethod, setPairMethod] = useState<'qr' | 'code'>('qr');
-  const [targetMode, setTargetMode] = useState<'new' | 'existing'>('new');
-  const [existingId, setExistingId] = useState('');
-  const [termCode, setTermCode] = useState('');
+  // Modal: step 'create' (Nama + Lokasi) -> otomatis lanjut ke step 'pair' (By QR / Kode Pairing)
+  const [modalStep, setModalStep] = useState<'closed' | 'create' | 'pair'>('closed');
   const [termName, setTermName] = useState('');
   const [locationId, setLocationId] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  // Target terminal for pairing / re-pairing
+  const [pairingTarget, setPairingTarget] = useState<{ id: number; terminal_code: string; name: string } | null>(null);
+  const [pairMethod, setPairMethod] = useState<'qr' | 'code'>('qr');
   const [pairCodeInput, setPairCodeInput] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [pairingBusy, setPairingBusy] = useState(false);
   const [scanError, setScanError] = useState('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -68,9 +70,7 @@ export function TerminalsTab({
       const res = await fetch('/api/terminals');
       if (!res.ok) return;
       const d = await res.json();
-      const list = (d.terminals || []) as TrustedTerminal[];
-      setTerminals(list);
-      setExistingId((cur) => cur || (list[0] ? String(list[0].id) : ''));
+      setTerminals((d.terminals || []) as TrustedTerminal[]);
     } finally {
       setLoading(false);
     }
@@ -88,7 +88,7 @@ export function TerminalsTab({
   };
 
   useEffect(() => {
-    if (!modalOpen || pairMethod !== 'qr' || pairCodeInput) {
+    if (modalStep !== 'pair' || pairMethod !== 'qr' || pairCodeInput) {
       stopCamera();
       return;
     }
@@ -146,7 +146,7 @@ export function TerminalsTab({
       cancelAnimationFrame(rafId);
       stopCamera();
     };
-  }, [modalOpen, pairMethod, pairCodeInput, onToast]);
+  }, [modalStep, pairMethod, pairCodeInput, onToast]);
 
   const handleRefresh = async () => {
     setSpinning(true);
@@ -154,50 +154,79 @@ export function TerminalsTab({
     setSpinning(false);
   };
 
-  const openAddModal = () => {
-    setPairCodeInput('');
-    setTermCode('');
+  const openCreateModal = () => {
     setTermName('');
+    setLocationId('');
+    setPairingTarget(null);
+    setPairCodeInput('');
     setScanError('');
-    setPairMethod('qr');
-    setTargetMode('new');
-    setModalOpen(true);
+    setModalStep('create');
   };
 
-  const handleSubmitModal = async (e: React.FormEvent) => {
+  const openPairModalFor = (t: { id: number; terminal_code: string; name: string }) => {
+    setPairingTarget(t);
+    setPairCodeInput('');
+    setScanError('');
+    setPairMethod('qr');
+    setModalStep('pair');
+  };
+
+  const handleCreateTerminal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!termName.trim()) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/terminals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: termName.trim(),
+          location_id: locationId ? Number(locationId) : null,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        onToast(d.error || 'Gagal menambah terminal');
+        return;
+      }
+      void load();
+      // Langsung lanjut ke pilihan QR / Kode Pairing
+      openPairModalFor({ id: d.id, terminal_code: d.terminal_code, name: d.name });
+      onToast(`${d.terminal_code} dibuat — lanjut hubungkan`);
+    } catch {
+      onToast('Gagal terhubung ke server');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleApprovePairing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pairingTarget) return;
     const cleanPairCode = extractPairCode(pairCodeInput);
     if (!cleanPairCode) {
-      onToast('Scan QR atau masukkan kode di layar Terminal');
+      onToast('Scan QR atau masukkan kode pairing');
       return;
     }
-    setSubmitting(true);
+    setPairingBusy(true);
     try {
-      const payload =
-        targetMode === 'existing' && existingId
-          ? { terminal_id: Number(existingId) }
-          : {
-              terminal_code: termCode.trim().toUpperCase(),
-              name: termName.trim(),
-              location_id: locationId ? Number(locationId) : null,
-            };
       const res = await fetch(`/api/kiosk/pair-session/${encodeURIComponent(cleanPairCode)}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ terminal_id: pairingTarget.id }),
       });
       const d = await res.json();
       if (!res.ok) {
         onToast(d.error || 'Gagal menghubungkan terminal');
       } else {
-        setModalOpen(false);
-        onToast(`Terminal ${d.terminal?.terminal_code || ''} terhubung!`);
+        setModalStep('closed');
+        onToast(`${pairingTarget.terminal_code} berhasil terhubung!`);
         void load();
       }
     } catch {
       onToast('Gagal terhubung ke server');
     } finally {
-      setSubmitting(false);
+      setPairingBusy(false);
     }
   };
 
@@ -247,7 +276,7 @@ export function TerminalsTab({
           <motion.button
             whileTap={{ scale: 0.96 }}
             type="button"
-            onClick={openAddModal}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -277,9 +306,9 @@ export function TerminalsTab({
               <div key={t.id} className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-mono-num text-sm font-extrabold text-slate-900">{t.terminal_code}</div>
-                    <div className="text-xs text-slate-500">
-                      {t.name} • {t.location_name || 'Default'}
+                    <div className="font-mono-num text-sm font-extrabold text-slate-900">{t.name}</div>
+                    <div className="font-mono-num text-[11px] text-slate-500">
+                      {t.terminal_code} • {t.location_name || 'Default'}
                     </div>
                   </div>
                   <span
@@ -304,11 +333,21 @@ export function TerminalsTab({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => void handleRevoke(t)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800"
+                      onClick={() => openPairModalFor(t)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
                     >
-                      <RotateCcw className="h-3 w-3" /> Putus
+                      <Link2 className="h-3 w-3" /> {t.is_paired ? 'Re-pair' : 'Scan / Pair'}
                     </button>
+                    {t.is_paired && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRevoke(t)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800"
+                        title="Putus"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleDelete(t)}
@@ -337,8 +376,8 @@ export function TerminalsTab({
                 {terminals.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <div className="font-mono-num font-extrabold text-slate-900">{t.terminal_code}</div>
-                      <div className="text-[11px] text-slate-500">{t.name}</div>
+                      <div className="font-extrabold text-slate-900">{t.name}</div>
+                      <div className="font-mono-num text-[11px] text-slate-500">{t.terminal_code}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">{t.location_name || 'Default'}</td>
                     <td className="px-4 py-3">
@@ -370,14 +409,25 @@ export function TerminalsTab({
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => void handleRevoke(t)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                          onClick={() => openPairModalFor(t)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700"
                         >
-                          <RotateCcw className="h-3 w-3" /> Putus
+                          <Link2 className="h-3 w-3" /> {t.is_paired ? 'Re-pair' : 'Scan / Pair'}
                         </button>
+                        {t.is_paired && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRevoke(t)}
+                            title="Putus koneksi"
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Putus
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void handleDelete(t)}
+                          title="Hapus"
                           className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -392,14 +442,14 @@ export function TerminalsTab({
         </>
       )}
 
-      {/* Modal Tambah & Hubungkan Terminal (Pilih by QR atau Kode Pairing) */}
+      {/* Modal Step 1: Tambah Terminal (Nama + Lokasi, ID Otomatis) */}
       <AnimatePresence>
-        {modalOpen && (
+        {modalStep === 'create' && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModalOpen(false)}
+            onClick={() => setModalStep('closed')}
             className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/65 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           >
             <motion.form
@@ -407,21 +457,89 @@ export function TerminalsTab({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              onSubmit={handleSubmitModal}
-              className="max-h-[90vh] w-full max-w-md space-y-3.5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"
+              onSubmit={handleCreateTerminal}
+              className="w-full max-w-sm space-y-3.5 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-extrabold text-slate-900">Tambah Terminal</h3>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={() => setModalStep('closed')}
                   className="rounded-xl p-1 text-slate-400 hover:bg-slate-100"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              {/* Metode Pairing: Scan QR vs Kode Pairing */}
+              <div className="space-y-2.5 text-xs">
+                <input
+                  required
+                  autoFocus
+                  value={termName}
+                  onChange={(e) => setTermName(e.target.value)}
+                  placeholder="Nama Terminal (cth: Lobby Utama)"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                />
+                <CustomSelect
+                  value={locationId}
+                  onChange={setLocationId}
+                  placeholder="Lokasi Default"
+                  className="w-full"
+                  options={[
+                    { value: '', label: 'Lokasi Default' },
+                    ...locations.map((l) => ({ value: String(l.id), label: l.name })),
+                  ]}
+                />
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="submit"
+                disabled={creating || !termName.trim()}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
+              >
+                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                Simpan &amp; Lanjut Pairing
+              </motion.button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Step 2: Hubungkan / Re-pair (By QR atau Kode Pairing) */}
+      <AnimatePresence>
+        {modalStep === 'pair' && pairingTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setModalStep('closed')}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/65 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          >
+            <motion.form
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleApprovePairing}
+              className="max-h-[90vh] w-full max-w-sm space-y-3.5 overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">Hubungkan Terminal</h3>
+                  <p className="font-mono-num text-[11px] text-slate-500">
+                    {pairingTarget.name} ({pairingTarget.terminal_code})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalStep('closed')}
+                  className="rounded-xl p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold">
                 <button
                   type="button"
@@ -453,7 +571,7 @@ export function TerminalsTab({
                   <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs">
                     <span className="inline-flex items-center gap-2 font-bold text-emerald-800">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      Kode QR: <code className="font-mono">{pairCodeInput}</code>
+                      QR: <code className="font-mono">{pairCodeInput}</code>
                     </span>
                     <button
                       type="button"
@@ -469,7 +587,7 @@ export function TerminalsTab({
                       <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
                       <canvas ref={canvasRef} className="hidden" />
                       <div className="pointer-events-none absolute inset-8 rounded-2xl border-2 border-blue-400/80" />
-                      <div className="absolute bottom-2 inset-x-0 flex justify-center">
+                      <div className="absolute inset-x-0 bottom-2 flex justify-center">
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/75 px-3 py-1 text-[10px] font-semibold text-white">
                           <Camera className="h-3 w-3 text-blue-400" /> Arahkan ke QR Terminal
                         </span>
@@ -485,86 +603,32 @@ export function TerminalsTab({
               ) : (
                 <input
                   required
+                  autoFocus
                   value={pairCodeInput}
                   onChange={(e) => setPairCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Ketik kode di layar Terminal (cth: ABCD-1234)"
+                  placeholder="Kode di layar Terminal (cth: ABCD-1234)"
                   className="font-mono-num w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-extrabold uppercase tracking-widest outline-none focus:border-blue-500 focus:bg-white"
                 />
               )}
 
-              {/* Pilih Terminal Baru atau Terdaftar */}
-              {terminals.length > 0 && (
-                <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setTargetMode('new')}
-                    className={`rounded-lg py-1.5 transition ${
-                      targetMode === 'new' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-                    }`}
-                  >
-                    Terminal Baru
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTargetMode('existing')}
-                    className={`rounded-lg py-1.5 transition ${
-                      targetMode === 'existing' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-                    }`}
-                  >
-                    Terminal Terdaftar
-                  </button>
-                </div>
-              )}
-
-              {targetMode === 'existing' && terminals.length > 0 ? (
-                <CustomSelect
-                  value={existingId}
-                  onChange={setExistingId}
-                  placeholder="Pilih Terminal..."
-                  className="w-full"
-                  options={terminals.map((t) => ({
-                    value: String(t.id),
-                    label: `${t.terminal_code} — ${t.name}`,
-                  }))}
-                />
-              ) : (
-                <div className="space-y-2 text-xs">
-                  <input
-                    required
-                    value={termCode}
-                    onChange={(e) => setTermCode(e.target.value.toUpperCase())}
-                    placeholder="ID Terminal (cth: TRM-LOBBY-01)"
-                    className="font-mono-num w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
-                  />
-                  <input
-                    required
-                    value={termName}
-                    onChange={(e) => setTermName(e.target.value)}
-                    placeholder="Nama Terminal (cth: Lobby Utama)"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-medium outline-none focus:border-blue-500 focus:bg-white"
-                  />
-                  <CustomSelect
-                    value={locationId}
-                    onChange={setLocationId}
-                    placeholder="Lokasi Default"
-                    className="w-full"
-                    options={[
-                      { value: '', label: 'Lokasi Default' },
-                      ...locations.map((l) => ({ value: String(l.id), label: l.name })),
-                    ]}
-                  />
-                </div>
-              )}
-
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                type="submit"
-                disabled={submitting || !pairCodeInput.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
-              >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                Hubungkan Terminal
-              </motion.button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalStep('closed')}
+                  className="flex-1 rounded-2xl border border-slate-200 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Nanti Saja
+                </button>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  type="submit"
+                  disabled={pairingBusy || !pairCodeInput.trim()}
+                  className="flex flex-[2] items-center justify-center gap-1.5 rounded-2xl bg-blue-600 py-2.5 text-xs font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {pairingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                  Hubungkan
+                </motion.button>
+              </div>
             </motion.form>
           </motion.div>
         )}

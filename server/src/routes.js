@@ -832,10 +832,19 @@ export function createApiRouter() {
 
   router.post('/terminals', requirePortalPermission('shifts_locations'), (req, res) => {
     const { terminal_code, name, location_id = null } = req.body || {};
-    const cleanCode = String(terminal_code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     const cleanName = String(name || '').trim();
-    if (!cleanCode || !cleanName) {
-      return res.status(400).json({ error: 'Terminal ID dan Nama wajib diisi.' });
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Nama Terminal wajib diisi.' });
+    }
+    let cleanCode = String(terminal_code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!cleanCode) {
+      const countRow = db.prepare('SELECT MAX(id) as maxId FROM trusted_terminals').get();
+      let seq = Number(countRow?.maxId || 0) + 1;
+      cleanCode = `TRM-${String(seq).padStart(3, '0')}`;
+      while (db.prepare('SELECT 1 FROM trusted_terminals WHERE UPPER(terminal_code) = ?').get(cleanCode)) {
+        seq++;
+        cleanCode = `TRM-${String(seq).padStart(3, '0')}`;
+      }
     }
     const activationCode = generateActivationCode();
     try {
@@ -846,7 +855,12 @@ export function createApiRouter() {
         `)
         .run(cleanCode, cleanName, location_id ? Number(location_id) : null, activationCode, req.authUser?.name || 'Admin');
       audit(req, 'CREATE_TERMINAL', 'system', cleanCode, `Mendaftarkan terminal terpercaya ${cleanCode} (${cleanName})`);
-      res.status(201).json({ ok: true, id: info.lastInsertRowid, terminal_code: cleanCode, activation_code: activationCode });
+      res.status(201).json({
+        ok: true,
+        id: Number(info.lastInsertRowid),
+        terminal_code: cleanCode,
+        name: cleanName,
+      });
     } catch {
       res.status(409).json({ error: `Terminal ID "${cleanCode}" sudah terdaftar.` });
     }
