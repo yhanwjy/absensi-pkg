@@ -3087,7 +3087,7 @@ export function createApiRouter() {
     cachedJson(req, res, { key, ttlMs: 30000, tags: ['employees', 'departments'] }, () => {
       return db
         .prepare(`
-          SELECT e.id, e.nik, e.name, e.email, e.department, e.department_id, e.role, e.pin, e.shift_id,
+          SELECT e.id, e.nik, e.name, e.email, e.department, e.department_id, e.role, e.shift_id,
                  e.avatar_color, e.phone, e.gender, e.leave_quota, e.is_terminal_admin,
                  COALESCE(e.is_overtime_eligible, 1) as is_overtime_eligible, e.system_role,
                  COALESCE(e.job_level, 'KARYAWAN') as job_level, e.supervisor_id,
@@ -3292,7 +3292,9 @@ export function createApiRouter() {
         deptObj ? deptObj.name : (department ?? emp.department),
         deptObj ? deptObj.id : emp.department_id,
         role ?? emp.role,
-        pin !== undefined && String(pin).trim() ? hashPin(String(pin).trim()) : emp.pin,
+        pin !== undefined && String(pin).trim() && !String(pin).trim().startsWith('scrypt$')
+          ? hashPin(String(pin).trim())
+          : emp.pin,
         shift_id !== undefined ? Number(shift_id) : emp.shift_id,
         isSuperAdminUser(emp) ? 'active' : (status ?? emp.status),
         phone ?? emp.phone,

@@ -794,7 +794,9 @@ export default function PortalPage({
         role: editingEmp.role,
         job_level: editingEmp.job_level || 'KARYAWAN',
         supervisor_id: editingEmp.supervisor_id ?? null,
-        pin: editingEmp.pin,
+        ...(editingEmp.pin && editingEmp.pin.trim() && !editingEmp.pin.startsWith('scrypt$')
+          ? { pin: editingEmp.pin.trim() }
+          : {}),
         gender: editingEmp.gender,
         shift_id: editingEmp.shift_id,
         attendance_mode: editingEmp.attendance_mode || 'TERMINAL_FACE',
@@ -4381,9 +4383,11 @@ export default function PortalPage({
               <div>
                 <label className="text-[10px] font-semibold text-[#57534E]">Reset PIN (opsional)</label>
                 <input
-                  value={editingEmp.pin || ''}
+                  type="password"
+                  inputMode="numeric"
+                  value={editingEmp.pin && !editingEmp.pin.startsWith('scrypt$') ? editingEmp.pin : ''}
                   onChange={(e) => setEditingEmp({ ...editingEmp, pin: e.target.value })}
-                  placeholder="Biarkan atau ubah PIN (4-12 digit)"
+                  placeholder="Kosongkan jika tidak ingin reset PIN"
                   className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
                 />
               </div>
