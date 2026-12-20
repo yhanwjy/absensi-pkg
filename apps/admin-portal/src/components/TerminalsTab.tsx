@@ -306,7 +306,7 @@ export function TerminalsTab({
               <div key={t.id} className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-mono-num text-sm font-extrabold text-slate-900">{t.name}</div>
+                    <div className="text-sm font-extrabold text-slate-900">{t.name}</div>
                     <div className="font-mono-num text-[11px] text-slate-500">
                       {t.terminal_code} • {t.location_name || 'Default'}
                     </div>
