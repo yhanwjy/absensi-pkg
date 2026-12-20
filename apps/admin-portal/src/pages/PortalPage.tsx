@@ -2869,7 +2869,7 @@ export default function PortalPage({
 
                               <td className="px-3 py-3">
                                 <div className="font-bold text-[#1C1917]">
-                                  {emp.shift_category || emp.shift_name}
+                                  {emp.shift_name}
                                 </div>
                                 <div className="mt-0.5 text-[11px] font-medium text-[#78716C]">
                                   {formatMaskSummary(emp.work_days_mask, emp.work_days)}
