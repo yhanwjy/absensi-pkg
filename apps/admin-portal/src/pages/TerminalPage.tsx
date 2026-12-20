@@ -826,102 +826,56 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
   if (!kioskPaired) {
     const mins = Math.floor((qrSession?.expiresInSec || 0) / 60);
     const secs = String((qrSession?.expiresInSec || 0) % 60).padStart(2, '0');
+    const prettyCode = qrSession?.sessionCode
+      ? `${qrSession.sessionCode.slice(0, 4)}-${qrSession.sessionCode.slice(4)}`
+      : '----';
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
-        <div className="grid w-full max-w-2xl grid-cols-1 overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-xl md:grid-cols-2">
-          {/* Kiri: Scan QR dari HP Admin (Netflix-style) */}
-          <div className="flex flex-col items-center justify-center border-b border-slate-100 bg-slate-900 p-6 text-center text-white md:border-r md:border-b-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/20 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-300">
-              <Smartphone className="h-3 w-3" />
-              Scan dari HP Admin
-            </div>
-
-            <div className="mt-4 flex h-48 w-48 items-center justify-center rounded-2xl bg-white p-3 shadow-lg">
-              {qrSession?.pairUrl ? (
-                <QRCodeSVG value={qrSession.pairUrl} size={168} level="M" />
-              ) : (
-                <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-              )}
-            </div>
-
-            <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-300">
-              <QrCode className="h-3.5 w-3.5 text-blue-400" />
-              <span className="font-mono font-bold tracking-wider">
-                {qrSession?.sessionCode || 'Memuat...'}
-              </span>
-              {qrSession && (
-                <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                  {mins}:{secs}
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void createQrSession()}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white/90 transition hover:bg-white/20"
-            >
-              <RefreshCw className={`h-3 w-3 ${qrLoading ? 'animate-spin' : ''}`} />
-              QR Baru
-            </button>
+      <div className="flex min-h-screen items-center justify-center bg-[#0F172A] p-4 text-white">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          className="w-full max-w-sm space-y-5 rounded-3xl border border-white/10 bg-white/[0.06] p-7 text-center shadow-2xl backdrop-blur-md"
+        >
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-blue-300">
+            <Smartphone className="h-3.5 w-3.5" />
+            Hubungkan Terminal
           </div>
 
-          {/* Kanan: Input Manual Terminal ID + Kode Aktivasi */}
-          <form onSubmit={handlePairKiosk} className="flex flex-col justify-center space-y-4 p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0F172A] text-white">
-                <Lock className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-base font-extrabold text-[#0F172A]">Verifikasi Terminal</h1>
-                <p className="text-xs text-[#64748B]">Scan QR atau input kode manual.</p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <input
-                required
-                value={pairTermCode}
-                onChange={(e) => setPairTermCode(e.target.value.toUpperCase())}
-                placeholder="Terminal ID (cth: TRM-LOBBY-01)"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
-              />
-              <input
-                required
-                value={pairActCode}
-                onChange={(e) => setPairActCode(e.target.value.toUpperCase())}
-                placeholder="Kode Aktivasi (6 karakter)"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-blue-500 focus:bg-white"
-              />
-            </div>
-
-            {pairError && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                {pairError}
-              </div>
+          <div className="mx-auto flex h-56 w-56 items-center justify-center rounded-3xl bg-white p-4 shadow-xl">
+            {qrSession?.pairUrl ? (
+              <QRCodeSVG value={qrSession.pairUrl} size={196} level="M" />
+            ) : (
+              <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
             )}
+          </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
-              {!kioskLocked && (
-                <button
-                  type="button"
-                  onClick={onSwitchToPortal}
-                  className="rounded-xl border border-[#E2E8F0] px-3.5 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
-                >
-                  Portal HR
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={pairBusy}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1E293B] disabled:opacity-60"
-              >
-                {pairBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unlock className="h-3.5 w-3.5" />}
-                Aktifkan
-              </button>
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-400">
+              Scan QR atau ketik kode ini di Portal HR
             </div>
-          </form>
-        </div>
+            <div className="font-mono text-3xl font-black tracking-[0.18em] text-white">
+              {prettyCode}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center gap-2 pt-1">
+            {qrSession && (
+              <span className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-1.5 font-mono text-xs font-bold text-slate-200">
+                <QrCode className="h-3.5 w-3.5 text-blue-400" />
+                {mins}:{secs}
+              </span>
+            )}
+            <motion.button
+              whileTap={{ scale: 0.94 }}
+              type="button"
+              onClick={() => void createQrSession()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/20"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${qrLoading ? 'animate-spin text-blue-400' : ''}`} />
+              QR Baru
+            </motion.button>
+          </div>
+        </motion.div>
       </div>
     );
   }

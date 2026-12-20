@@ -1788,7 +1788,7 @@ export default function PortalPage({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8">
+        <main className="flex-1 p-4 pb-24 sm:p-8 lg:pb-8">
           <AnimatePresence mode="wait">
             {/* OVERVIEW: ASYMMETRIC BENTO GRID */}
             {tab === 'overview' && (
@@ -5259,6 +5259,43 @@ export default function PortalPage({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Mobile Bottom Navigation Bar (< lg) */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-md items-center justify-around">
+          {[
+            { id: 'overview' as PortalTab, label: 'Ringkasan', icon: LayoutGrid, show: true },
+            { id: 'attendance' as PortalTab, label: 'Absensi', icon: Calendar, show: hasPerm('attendance') },
+            { id: 'employees' as PortalTab, label: 'Karyawan', icon: Users, show: hasPerm('employees') },
+            { id: 'terminals' as PortalTab, label: 'Terminal', icon: Monitor, show: hasPerm('shifts_locations') },
+          ]
+            .filter((x) => x.show)
+            .map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[10px] font-bold transition ${
+                    active ? 'text-[#2563EB]' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? 'scale-110' : ''} transition-transform`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className="flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[10px] font-bold text-slate-500 hover:text-slate-900"
+          >
+            <Menu className="h-4 w-4" />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }
