@@ -1125,7 +1125,7 @@ export function createApiRouter() {
                  e.gender, e.leave_quota, e.is_terminal_admin, e.attendance_mode, e.location_id,
                  e.face_photo, e.face_enrolled_at,
                  CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
-                 s.name as shift_name, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
+                 s.name as shift_name, COALESCE(s.category, 'Umum') as shift_category, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
                  s.work_days_mask, s.holiday_work, s.rules_json,
                  l.name as location_name, l.lat as location_lat, l.lng as location_lng, l.radius_meters as location_radius
           FROM employees e
@@ -3096,7 +3096,7 @@ export function createApiRouter() {
                  COALESCE(e.payroll_type, 'BULANAN') as payroll_type, e.attendance_mode, e.location_id,
                  e.face_photo, e.face_enrolled_at, e.status,
                  CASE WHEN e.face_descriptor IS NOT NULL THEN 1 ELSE 0 END as face_enrolled,
-                 s.name as shift_name, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
+                 s.name as shift_name, COALESCE(s.category, 'Umum') as shift_category, s.start_time, s.end_time, s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days,
                  s.work_days_mask, s.holiday_work, s.rules_json,
                  l.name as location_name, l.lat as location_lat, l.lng as location_lng, l.radius_meters as location_radius
           FROM employees e

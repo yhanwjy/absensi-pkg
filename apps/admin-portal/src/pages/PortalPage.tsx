@@ -2868,22 +2868,11 @@ export default function PortalPage({
                               </td>
 
                               <td className="px-3 py-3">
-                                <div className="flex flex-wrap items-center gap-1 font-medium text-[#1C1917]">
-                                  <span>{emp.shift_name}</span>
-                                  {emp.is_flexible && (
-                                    <span className="rounded bg-[#2563EB]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
-                                      Fleksibel
-                                    </span>
-                                  )}
-                                  <span className="rounded bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E]">
-                                    {formatMaskSummary(emp.work_days_mask, emp.work_days)}
-                                  </span>
+                                <div className="font-bold text-[#1C1917]">
+                                  {emp.shift_category || emp.shift_name}
                                 </div>
-                                <div className="font-mono-num text-[11px] text-[#78716C]">
-                                  {emp.is_flexible
-                                    ? `Durasi ${formatShiftDur(emp.required_work_minutes)}`
-                                    : `${emp.start_time}–${emp.end_time} (${formatShiftDur(emp.required_work_minutes)})`}{' '}
-                                  • {emp.holiday_work ? 'Tgl Merah Masuk' : 'Tgl Merah Libur'}
+                                <div className="mt-0.5 text-[11px] font-medium text-[#78716C]">
+                                  {formatMaskSummary(emp.work_days_mask, emp.work_days)}
                                 </div>
                               </td>
 

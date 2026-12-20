@@ -113,6 +113,7 @@ export interface Employee {
   shift_id: number;
   shift_name?: string;
   shift_code?: string;
+  shift_category?: string;
   start_time?: string;
   end_time?: string;
   grace_minutes?: number;

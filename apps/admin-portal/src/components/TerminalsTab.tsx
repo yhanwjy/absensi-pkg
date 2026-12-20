@@ -478,13 +478,14 @@ export function TerminalsTab({
                   value={termName}
                   onChange={(e) => setTermName(e.target.value)}
                   placeholder="Nama Terminal (cth: Lobby Utama)"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white"
                 />
                 <CustomSelect
                   value={locationId}
                   onChange={setLocationId}
                   placeholder="Lokasi Default"
                   className="w-full"
+                  buttonClassName="!h-10 !rounded-xl !border-slate-200 !bg-slate-50 !px-3 !py-0 !text-xs !font-semibold hover:!border-blue-300"
                   options={[
                     { value: '', label: 'Lokasi Default' },
                     ...locations.map((l) => ({ value: String(l.id), label: l.name })),
