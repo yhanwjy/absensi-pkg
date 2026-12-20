@@ -1552,26 +1552,16 @@ export default function PortalPage({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-2xl border border-[#0F172A]/15 bg-[#0F172A] px-4 py-3 text-xs font-medium text-[#F8FAFC] shadow-xl"
+            className="fixed right-4 bottom-20 left-4 z-50 flex items-center gap-2.5 rounded-2xl border border-[#0F172A]/15 bg-[#0F172A] px-4 py-3 text-xs font-medium text-[#F8FAFC] shadow-xl sm:left-auto sm:right-6 lg:bottom-6"
           >
-            <CheckCircle2 className="h-4 w-4 text-[#2563EB]" />
-            {toast}
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2563EB]" />
+            <span>{toast}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-[#0F172A]/40 lg:hidden"
-        />
-      )}
-
-      {/* Left Editorial Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#E2E8F0] bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
-      >
+      {/* Desktop Sidebar Only (Hidden completely on Mobile/Tablet) */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#E2E8F0] bg-white lg:flex">
         <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-5 py-5">
           <BrandMark className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
@@ -1596,10 +1586,7 @@ export default function PortalPage({
                   </div>
                 )}
                 <button
-                  onClick={() => {
-                    setTab(item.id);
-                    setMobileMenuOpen(false);
-                  }}
+                  onClick={() => setTab(item.id)}
                   className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
                     }`}
                 >
@@ -1631,19 +1618,14 @@ export default function PortalPage({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC]/90 px-4 py-4 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="rounded-xl border border-[#E2E8F0] bg-white p-2 text-[#57534E] lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#E2E8F0] bg-white/95 px-4 py-3 backdrop-blur-md lg:bg-[#F8FAFC]/90 lg:px-8 lg:py-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark className="h-8 w-8 shrink-0 lg:hidden" />
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-extrabold tracking-tight text-[#0F172A] lg:text-xl">
                 {currentNav?.label}
               </h1>
-              <p className="text-xs text-[#78716C]">
+              <p className="hidden text-xs text-[#78716C] sm:block">
                 {new Date().toLocaleDateString('id-ID', {
                   weekday: 'long',
                   day: 'numeric',
@@ -5259,11 +5241,77 @@ export default function PortalPage({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Native Mobile Bottom Sheet Menu Grid (< lg, NO sidebar!) */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-50 flex items-end bg-[#0F172A]/55 backdrop-blur-xs lg:hidden"
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[82vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 shadow-2xl"
+            >
+              <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200" />
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-[#0F172A]">Semua Menu</h3>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-xl p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <motion.button
+                      key={item.id}
+                      whileTap={{ scale: 0.94 }}
+                      type="button"
+                      onClick={() => {
+                        setTab(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-center transition ${
+                        active
+                          ? 'border-blue-600 bg-blue-50 text-blue-700'
+                          : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="absolute top-1.5 right-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                          {item.badge}
+                        </span>
+                      )}
+                      <Icon className={`h-5 w-5 ${active ? 'text-blue-600' : 'text-slate-500'}`} />
+                      <span className="line-clamp-2 text-[10px] font-bold leading-tight">
+                        {item.label}
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Mobile Bottom Navigation Bar (< lg) */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/95 px-2 py-1.5 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-md items-center justify-around">
           {[
-            { id: 'overview' as PortalTab, label: 'Ringkasan', icon: LayoutGrid, show: true },
+            { id: 'overview' as PortalTab, label: 'Beranda', icon: LayoutGrid, show: true },
             { id: 'attendance' as PortalTab, label: 'Absensi', icon: Calendar, show: hasPerm('attendance') },
             { id: 'employees' as PortalTab, label: 'Karyawan', icon: Users, show: hasPerm('employees') },
             { id: 'terminals' as PortalTab, label: 'Terminal', icon: Monitor, show: hasPerm('shifts_locations') },
@@ -5273,27 +5321,37 @@ export default function PortalPage({
               const Icon = item.icon;
               const active = tab === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
+                  whileTap={{ scale: 0.9 }}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[10px] font-bold transition ${
+                  className={`relative flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-bold transition ${
                     active ? 'text-[#2563EB]' : 'text-slate-400 hover:text-slate-700'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${active ? 'scale-110' : ''} transition-transform`} />
+                  <Icon className="h-4 w-4" />
                   <span>{item.label}</span>
-                </button>
+                  {active && (
+                    <motion.span
+                      layoutId="portal-mobile-dot"
+                      className="h-1 w-4 rounded-full bg-[#2563EB]"
+                    />
+                  )}
+                </motion.button>
               );
             })}
-          <button
+          <motion.button
+            whileTap={{ scale: 0.9 }}
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[10px] font-bold text-slate-500 hover:text-slate-900"
+            className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-bold transition ${
+              mobileMenuOpen ? 'text-[#2563EB]' : 'text-slate-500 hover:text-slate-900'
+            }`}
           >
             <Menu className="h-4 w-4" />
-            <span>Menu</span>
-          </button>
+            <span>Lainnya</span>
+          </motion.button>
         </div>
       </nav>
     </div>
