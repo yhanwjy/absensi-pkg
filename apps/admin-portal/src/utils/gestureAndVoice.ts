@@ -229,7 +229,8 @@ export type TerminalVoiceAction =
   | 'ack_in_late'
   | 'ack_out'
   | 'already_in'
-  | 'already_done';
+  | 'already_done'
+  | 'locked_20h';
 
 export async function speakTerminalVoice(opts: {
   employeeId?: number;

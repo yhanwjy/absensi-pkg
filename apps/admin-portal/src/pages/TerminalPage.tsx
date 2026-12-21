@@ -126,6 +126,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
 
   const lastAutoClockRef = useRef<Record<string, number>>({});
   const lastAlreadyNotifiedRef = useRef<Record<string, number>>({});
+  const lastOverdueNotifiedRef = useRef<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -161,6 +162,14 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
     for (const r of todayAttendance) m.set(r.employee_id, r);
     return m;
   }, [todayAttendance]);
+
+  const overdueLockMap = useMemo(() => {
+    const m = new Map<number, { employee_id: number; date: string; clock_in: string; elapsed_minutes: number }>();
+    for (const lock of dashboard?.overdueLocks || []) {
+      m.set(lock.employee_id, lock);
+    }
+    return m;
+  }, [dashboard?.overdueLocks]);
 
   const adminDescriptors = useMemo(
     () => descriptors.filter((d) => d.is_terminal_admin),
@@ -229,6 +238,23 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
           subtitle: data.error || 'Tidak dapat mencatat absensi',
           photo: opts.selfie_in,
         });
+        if (data.overdueLock) {
+          const empMatched = employees.find((e) => e.nik === opts.nik);
+          const firstName = empMatched?.name?.split(' ')[0] || '';
+          const honorific = empMatched?.gender === 'P' ? 'Teh' : 'Kang';
+          lastOverdueNotifiedRef.current[opts.nik] = Date.now();
+          if (soundOn) {
+            void speakTerminalVoice({
+              employeeId: empMatched?.id,
+              nik: opts.nik,
+              name: empMatched?.name,
+              gender: empMatched?.gender || 'L',
+              actionType: 'locked_20h',
+              fallbackText: `Punten ${honorific} ${firstName}, akses absen terkunci lebih dari 20 jam belum absen pulang. Silakan konfirmasi ke Admin atau HR dulu.`,
+            });
+          }
+          void refreshDash();
+        }
       } else {
         const rec: AttendanceRecord | undefined = data.record;
         const firstName = rec?.name?.split(' ')[0] || '';
@@ -458,9 +484,39 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       return h * 60 + m;
                     };
 
-                    // Skip gesture challenge if employee already completed today OR shift checkout/duration hasn't arrived
+                    // Check >20h overdue lock IMMEDIATELY before asking gesture challenge
+                    const overdueRec = overdueLockMap.get(match.employee.id);
+                    // Skip gesture challenge if locked >20h, already completed today, OR shift checkout/duration hasn't arrived
                     let skipText: string | null = null;
-                    if (todayRec?.clock_in && todayRec?.clock_out) {
+                    if (overdueRec) {
+                      const hrs = Math.max(20, Math.floor(overdueRec.elapsed_minutes / 60));
+                      skipText = `${match.employee.name} — Akses terkunci (>20 jam belum absen pulang). Konfirmasi Admin!`;
+                      const lastLockTs = lastOverdueNotifiedRef.current[match.employee.nik] || 0;
+                      if (Date.now() - lastLockTs > 15000 && !submitting) {
+                        lastOverdueNotifiedRef.current[match.employee.nik] = Date.now();
+                        const firstName = match.employee.name.split(' ')[0];
+                        const honorific = match.employee.gender === 'P' ? 'Teh' : 'Kang';
+                        const lockMsg = `Belum absen pulang sejak ${overdueRec.date} pukul ${overdueRec.clock_in.slice(0, 5)} (${hrs} jam lalu). Silakan konfirmasi ke Admin/HR.`;
+                        showResult({
+                          ok: false,
+                          title: 'Akses Terkunci (>20 Jam)',
+                          subtitle: lockMsg,
+                          employeeName: match.employee.name,
+                          nik: match.employee.nik,
+                          photo: match.employee.face_photo || captureSquareThumbnail(v, 200),
+                        });
+                        if (soundOn) {
+                          void speakTerminalVoice({
+                            employeeId: match.employee.id,
+                            nik: match.employee.nik,
+                            name: match.employee.name,
+                            gender: match.employee.gender,
+                            actionType: 'locked_20h',
+                            fallbackText: `Punten ${honorific} ${firstName}, akses absen terkunci karena belum absen pulang lebih dari 20 jam. Silakan konfirmasi ke Admin dulu ya.`,
+                          });
+                        }
+                      }
+                    } else if (todayRec?.clock_in && todayRec?.clock_out) {
                       skipText = `${match.employee.name} — Sudah absen hari ini`;
                     } else if (todayRec?.clock_in && !todayRec.clock_out) {
                       const inMins = toMins(todayRec.clock_in.slice(0, 5));

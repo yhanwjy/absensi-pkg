@@ -83,6 +83,14 @@ export const SUNDA_PHRASES = {
     text: 'Absen lebet sareng mulih dinten ieu tos lengkep. Wilujeng istirahat!',
     charForCross: 'kabayan',
   },
+  overdue_lock_kang: {
+    text: 'Punten Kang, aksés absén dikonci margi langkung ti dua puluh jam teu acan absén mulih. Mangga konfirmasi ka Admin heula nya!',
+    charForCross: 'iteung',
+  },
+  overdue_lock_teh: {
+    text: 'Punten Téh, aksés absén dikonci margi langkung ti dua puluh jam teu acan absén mulih. Mangga konfirmasi ka Admin heula nya!',
+    charForCross: 'kabayan',
+  },
 };
 
 export function getSyllableInventory() {
@@ -695,7 +703,11 @@ export class VoiceBatchManager {
         ? resolvedGender === 'P'
           ? 'ack_in_late_teh'
           : 'ack_in_late_kang'
-        : actionType;
+        : actionType === 'locked_20h'
+          ? resolvedGender === 'P'
+            ? 'overdue_lock_teh'
+            : 'overdue_lock_kang'
+          : actionType;
     const phraseCfg = SUNDA_PHRASES[resolvedActionKey];
     if (phraseCfg) {
       const phraseChar = characterMode === 'cross' ? phraseCfg.charForCross : characterMode;

@@ -424,6 +424,12 @@ export interface DashboardData {
     attendanceRate: number;
   };
   recentFeed: AttendanceRecord[];
+  overdueLocks?: Array<{
+    employee_id: number;
+    date: string;
+    clock_in: string;
+    elapsed_minutes: number;
+  }>;
   trend: Array<{
     date: string;
     total: number;

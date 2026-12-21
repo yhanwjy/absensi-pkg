@@ -2153,13 +2153,19 @@ export function createApiRouter() {
         const pendingOvertime = db.prepare(`SELECT COUNT(*) as c FROM overtime_logs WHERE status = 'pending'`).get().c;
         const openUnclosedRows = db
           .prepare(
-            `SELECT date, clock_in FROM attendance WHERE clock_in IS NOT NULL AND (clock_out IS NULL OR TRIM(clock_out) = '')`
+            `SELECT employee_id, date, clock_in FROM attendance WHERE clock_in IS NOT NULL AND (clock_out IS NULL OR TRIM(clock_out) = '')`
           )
           .all();
         const unclosedCount = openUnclosedRows.length;
-        const overdueUnclosedCount = openUnclosedRows.filter(
-          (r) => calcElapsedMinutesFromDateTime(r.date, r.clock_in) >= OVERDUE_LOCK_MINUTES
-        ).length;
+        const overdueLocks = openUnclosedRows
+          .map((r) => ({
+            employee_id: r.employee_id,
+            date: r.date,
+            clock_in: r.clock_in,
+            elapsed_minutes: calcElapsedMinutesFromDateTime(r.date, r.clock_in),
+          }))
+          .filter((r) => r.elapsed_minutes >= OVERDUE_LOCK_MINUTES);
+        const overdueUnclosedCount = overdueLocks.length;
 
         const trend = db
           .prepare(`
@@ -2205,6 +2211,7 @@ export function createApiRouter() {
             attendanceRate: totalEmployees > 0 ? Math.round((presentCount / totalEmployees) * 100) : 0,
           },
           recentFeed: todayRows.slice(0, 12),
+          overdueLocks,
           trend,
           departments,
         };
@@ -5452,7 +5459,11 @@ export function createApiRouter() {
           ? resolvedGender === 'P'
             ? `Halo Teh ${firstName}, dua ramona atuh!`
             : `Halo Kang ${firstName}, jempolna atuh!`
-          : '';
+          : actionType === 'locked_20h'
+            ? resolvedGender === 'P'
+              ? `Punten Teh ${firstName}, akses absen terkunci lebih dari 20 jam belum absen pulang. Silakan konfirmasi ke Admin dulu ya.`
+              : `Punten Kang ${firstName}, akses absen terkunci lebih dari 20 jam belum absen pulang. Silakan konfirmasi ke Admin dulu ya.`
+            : '';
       return res.json({ mode: 'browser_tts', text: fallbackText });
     }
 
