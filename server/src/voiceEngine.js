@@ -872,7 +872,7 @@ export class VoiceBatchManager {
       error: ok
         ? undefined
         : missingTokens.length > 0
-          ? `Audio Bank Data belum tersedia di cache untuk: ${missingTokens.join(', ')}. Klik "Generate Bank Vokal & Suku Kata" atau gunakan Uji via Gemini.`
+          ? `Audio belum ada di Bank Data untuk: ${missingTokens.join(', ')}. Generate Bank Vokal & Suku Kata terlebih dahulu agar bisa diputar offline.`
           : 'Tidak ada suku kata yang dapat diputar.',
     };
   }

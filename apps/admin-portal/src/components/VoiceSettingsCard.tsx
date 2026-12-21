@@ -526,46 +526,36 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {['Euis', 'Geulis', 'Cecep', 'Dédi', 'Halo Kang Budi'].map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => setBankTestText(preset)}
-              className="rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#57534E] hover:border-[#2563EB] hover:text-[#2563EB]"
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
+          <div className="flex flex-wrap gap-1.5">
+            {['Euis', 'Geulis', 'Cecep', 'Dédi', 'Halo Kang', 'Wilujeng mulih, hatur nuhun tos damel keras dinten ieu. Ati-ati di jalan!'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setBankTestText(preset)}
+                className="max-w-[200px] truncate rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#57534E] hover:border-[#2563EB] hover:text-[#2563EB]"
+              >
+                {preset.length > 26 ? `${preset.slice(0, 24)}…` : preset}
+              </button>
+            ))}
+          </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <input
-            type="text"
-            value={bankTestText}
-            onChange={(e) => setBankTestText(e.target.value)}
-            placeholder="Ketik kata/kalimat Sunda (misal: Geulis, Euis, Halo Kang Asep)..."
-            className="min-w-[180px] flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
-          />
-          <button
-            type="submit"
-            disabled={bankBusy || !bankTestText.trim()}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#2563EB] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
-          >
-            {bankBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
-            Putar Bank Data
-          </button>
-          <button
-            type="button"
-            disabled={testingChar !== null || !bankTestText.trim()}
-            onClick={() => void handleTestVoice(bankTestChar, bankTestText)}
-            title="Buat & putar langsung kalimat ini lewat Gemini TTS"
-            className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
-          >
-            <Sparkles className="h-3 w-3 text-[#2563EB]" />
-            Uji Gemini
-          </button>
-        </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <input
+              type="text"
+              value={bankTestText}
+              onChange={(e) => setBankTestText(e.target.value)}
+              placeholder="Ketik kata/kalimat Sunda (misal: Geulis, Euis, Halo Kang Asep)..."
+              className="min-w-[180px] flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+            />
+            <button
+              type="submit"
+              disabled={bankBusy || !bankTestText.trim()}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#2563EB] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+            >
+              {bankBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
+              Putar dari Bank Data
+            </button>
+          </div>
 
         {bankResult && (
           <div className="mt-2 rounded-xl bg-white px-3 py-2 text-[10px] ring-1 ring-[#E2E8F0]">
