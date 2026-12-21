@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
-import { type JobLevel, type PortalPermissionKey, type PortalPermissions, getInitials } from '@absensi/shared';
+import { KeyRound, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  type JobLevel,
+  type PortalPermissionKey,
+  type PortalPermissions,
+  type SuperPermissionKey,
+  type SuperPermissions,
+  getInitials,
+} from '@absensi/shared';
 import { CustomCheckbox } from './CustomControls';
-import { SuperAccessTab } from './SuperAccessTab';
 
 interface PortalAccessUser {
   id: number;
@@ -17,6 +23,7 @@ interface PortalAccessUser {
   is_super_admin?: boolean;
   can_access_portal: boolean;
   portal_permissions: PortalPermissions;
+  super_permissions?: SuperPermissions;
 }
 
 const PERM_LABELS: Array<{ key: PortalPermissionKey; label: string }> = [
@@ -26,6 +33,13 @@ const PERM_LABELS: Array<{ key: PortalPermissionKey; label: string }> = [
   { key: 'employees', label: 'Karyawan & Departemen' },
   { key: 'shifts_locations', label: 'Shift, Lokasi & Pengaturan' },
   { key: 'payroll', label: 'Gaji & Terbitkan Slip' },
+];
+
+const SUPER_PERM_LABELS: Array<{ key: SuperPermissionKey; label: string }> = [
+  { key: 'audit_logs', label: 'Audit Log Sistem' },
+  { key: 'attendance_testing', label: 'Hapus & Atur Absen' },
+  { key: 'system_maintenance', label: 'Backup DB & Update Sistem' },
+  { key: 'kiosk_rotate_key', label: 'Rotasi Kunci Terminal' },
 ];
 
 const JOB_LABEL: Record<JobLevel, string> = {
@@ -46,14 +60,6 @@ export function PortalAccessTab({
   const [rows, setRows] = useState<PortalAccessUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
-  const [superRefreshTick, setSuperRefreshTick] = useState(0);
-
-  const handleManualRefresh = async () => {
-    setSpinning(true);
-    setSuperRefreshTick((t) => t + 1);
-    await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]);
-    setSpinning(false);
-  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -69,20 +75,27 @@ export function PortalAccessTab({
     void load();
   }, [load]);
 
+  const handleManualRefresh = async () => {
+    setSpinning(true);
+    await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]);
+    setSpinning(false);
+  };
+
   const updateAccess = async (
     user: PortalAccessUser,
     patch: { can_access_portal?: boolean; portal_permissions?: PortalPermissions }
   ) => {
-    const nextRows = rows.map((r) =>
-      r.id === user.id
-        ? {
-            ...r,
-            can_access_portal: patch.can_access_portal ?? r.can_access_portal,
-            portal_permissions: patch.portal_permissions ?? r.portal_permissions,
-          }
-        : r
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === user.id
+          ? {
+              ...r,
+              can_access_portal: patch.can_access_portal ?? r.can_access_portal,
+              portal_permissions: patch.portal_permissions ?? r.portal_permissions,
+            }
+          : r
+      )
     );
-    setRows(nextRows);
 
     const res = await fetch(`/api/portal-access/${user.id}`, {
       method: 'PATCH',
@@ -96,9 +109,25 @@ export function PortalAccessTab({
       return;
     }
     onToast(`Akses portal ${user.name} diperbarui`);
-    if (patch.can_access_portal !== undefined) {
-      setSuperRefreshTick((t) => t + 1);
+  };
+
+  const updateSuperPerms = async (user: PortalAccessUser, nextSuperPerms: SuperPermissions) => {
+    setRows((prev) =>
+      prev.map((r) => (r.id === user.id ? { ...r, super_permissions: nextSuperPerms } : r))
+    );
+
+    const res = await fetch(`/api/super-access/${user.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ super_permissions: nextSuperPerms }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onToast(data.error || 'Gagal memperbarui akses khusus Super User');
+      void load();
+      return;
     }
+    onToast(`Akses khusus Super User untuk ${user.name} diperbarui`);
   };
 
   return (
@@ -110,7 +139,10 @@ export function PortalAccessTab({
           </span>
           <div>
             <h3 className="text-sm font-bold text-slate-900">Akses &amp; Role Portal</h3>
-            <p className="text-xs text-slate-500">Khusus Direktur dan karyawan berstatus Admin Terminal.</p>
+            <p className="text-xs text-slate-500">
+              Khusus Direktur dan karyawan berstatus Admin Terminal.
+              {isSuperAdmin && ' Bagian bertanda amber adalah akses khusus milik Super User.'}
+            </p>
           </div>
         </div>
         <motion.button
@@ -138,14 +170,19 @@ export function PortalAccessTab({
               {rows.length === 0 && !loading && (
                 <tr>
                   <td colSpan={3} className="px-5 py-8 text-center text-xs text-slate-500">
-                    Belum ada karyawan dengan checklist <b>Admin Terminal</b>. Aktifkan di menu <b>Karyawan &amp; Wajah</b> terlebih dahulu.
+                    Belum ada karyawan dengan checklist <b>Admin Terminal</b>. Aktifkan di menu{' '}
+                    <b>Karyawan &amp; Wajah</b> terlebih dahulu.
                   </td>
                 </tr>
               )}
               {rows.map((u) => {
                 const lockedDirector = u.is_director && !u.is_super_admin && !isSuperAdmin;
+                const superGrantedCount = SUPER_PERM_LABELS.filter(
+                  (p) => u.super_permissions?.[p.key]
+                ).length;
+                const allSuperGranted = superGrantedCount === SUPER_PERM_LABELS.length;
                 return (
-                  <tr key={u.id} className="hover:bg-slate-50/70">
+                  <tr key={u.id} className="align-top hover:bg-slate-50/70">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <div
@@ -225,6 +262,60 @@ export function PortalAccessTab({
                           );
                         })}
                       </div>
+
+                      {isSuperAdmin && !u.is_super_admin && (
+                        <div className="mt-2.5 border-t border-dashed border-amber-200 pt-2.5">
+                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/90 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                              <KeyRound className="h-3 w-3 text-amber-700" />
+                              Akses Khusus Super User (Penerima tidak bisa mendelegasikan ulang)
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!u.can_access_portal}
+                              onClick={() => {
+                                const nextSuper: SuperPermissions = Object.fromEntries(
+                                  SUPER_PERM_LABELS.map((p) => [p.key, !allSuperGranted])
+                                );
+                                void updateSuperPerms(u, nextSuper);
+                              }}
+                              className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-amber-800 transition hover:bg-amber-100 disabled:opacity-40"
+                            >
+                              {allSuperGranted ? 'Cabut Semua' : 'Beri Semua'}
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {SUPER_PERM_LABELS.map((p) => {
+                              const checked = Boolean(u.super_permissions?.[p.key]);
+                              const disabled = !u.can_access_portal;
+                              return (
+                                <div
+                                  key={p.key}
+                                  className={`inline-flex items-center rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                    checked
+                                      ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                      : 'border-amber-200/70 bg-amber-50/25 text-slate-500'
+                                  } ${disabled ? 'opacity-50' : 'hover:border-amber-400'}`}
+                                >
+                                  <CustomCheckbox
+                                    size="sm"
+                                    disabled={disabled}
+                                    checked={checked}
+                                    onChange={(next) => {
+                                      const nextSuper: SuperPermissions = {
+                                        ...u.super_permissions,
+                                        [p.key]: next,
+                                      };
+                                      void updateSuperPerms(u, nextSuper);
+                                    }}
+                                    label={p.label}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -233,12 +324,6 @@ export function PortalAccessTab({
           </table>
         </div>
       </div>
-
-      {isSuperAdmin && (
-        <div className="pt-2">
-          <SuperAccessTab onToast={onToast} embedded refreshSignal={superRefreshTick} />
-        </div>
-      )}
     </div>
   );
 }

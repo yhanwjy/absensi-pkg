@@ -3106,7 +3106,7 @@ export function createApiRouter() {
     const viewerIsSuper = isSuperAdminUser(req.authUser);
     const rows = db
       .prepare(`
-        SELECT id, nik, name, department, role, job_level, system_role, is_terminal_admin, can_access_portal, portal_permissions, avatar_color, status
+        SELECT id, nik, name, department, role, job_level, system_role, is_terminal_admin, can_access_portal, portal_permissions, super_permissions, avatar_color, status
         FROM employees
         WHERE status = 'active'
           AND (is_terminal_admin = 1 OR job_level IN ('DIREKTUR_UTAMA', 'DIREKTUR_OPS'))
@@ -3129,6 +3129,9 @@ export function createApiRouter() {
         is_super_admin: isSuperAdminUser(e),
         can_access_portal: Boolean(e.can_access_portal),
         portal_permissions: parsePortalPermissions(e.portal_permissions),
+        ...(viewerIsSuper && !isSuperAdminUser(e)
+          ? { super_permissions: parseSuperPermissions(e.super_permissions) }
+          : {}),
       }));
     res.json(mapped);
   });
