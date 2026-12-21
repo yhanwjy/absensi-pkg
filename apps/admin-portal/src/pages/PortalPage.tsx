@@ -523,6 +523,10 @@ export default function PortalPage({
   };
 
   useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [tab]);
+
+  useEffect(() => {
     if (tab === 'settings' && hasSuperPerm('system_maintenance') && !updateStatus) {
       void fetchSystemUpdateStatus(false);
     }
@@ -1583,8 +1587,8 @@ export default function PortalPage({
       </AnimatePresence>
 
       {/* Desktop Sidebar Only (Hidden completely on Mobile/Tablet) */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#E2E8F0] bg-white lg:flex">
-        <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-5 py-5">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#E2E8F0] bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-5 py-4">
           <BrandMark className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
             <div className="truncate text-sm font-extrabold tracking-tight text-[#0F172A]">
@@ -1596,7 +1600,7 @@ export default function PortalPage({
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3.5">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -1609,7 +1613,7 @@ export default function PortalPage({
                 )}
                 <button
                   onClick={() => setTab(item.id)}
-                  className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition ${active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
+                  className={`relative flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-semibold transition ${active ? 'text-white' : 'text-[#57534E] hover:bg-[#F8FAFC] hover:text-[#1C1917]'
                     }`}
                 >
                   {active && (
