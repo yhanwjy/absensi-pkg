@@ -17,6 +17,8 @@ import {
   KeyRound,
   LogOut,
   MapPin,
+  Megaphone,
+  Pin,
   Plus,
   RefreshCw,
   ScanFace,
@@ -386,29 +388,34 @@ export default function App() {
     );
   }, [employee, now]);
 
+  const activeShiftStart = useMemo(() => {
+    if (rec?.clock_in && !rec?.clock_out) return { date: rec.date, clock_in: rec.clock_in };
+    if (openLock && !openLock.is_locked_20h) return { date: openLock.date, clock_in: openLock.clock_in };
+    return null;
+  }, [rec?.clock_in, rec?.clock_out, rec?.date, openLock]);
+
   const shiftTargetPct = useMemo(() => {
-    if (!rec?.clock_in) return 0;
-    if (rec.clock_out) return 100;
-    const [h, m] = rec.clock_in.split(':').map(Number);
-    const startMins = h * 60 + m;
-    const nowMins = now.getHours() * 60 + now.getMinutes();
-    const elapsed = Math.max(0, nowMins - startMins);
+    if (rec?.clock_in && rec?.clock_out) return 100;
+    if (!activeShiftStart) return 0;
+    const inMs = Date.parse(`${activeShiftStart.date}T${activeShiftStart.clock_in.slice(0, 8)}`);
+    const elapsed = Number.isNaN(inMs) ? 0 : Math.max(0, Math.floor((now.getTime() - inMs) / 60000));
     const targetDur = Math.max(30, Number(todayRule?.duration_minutes || 480));
     return Math.min(100, Math.round((elapsed / targetDur) * 100));
-  }, [rec?.clock_in, rec?.clock_out, now, todayRule?.duration_minutes]);
+  }, [rec?.clock_in, rec?.clock_out, activeShiftStart, now, todayRule?.duration_minutes]);
 
   const flexCheckoutLabel = useMemo(() => {
     if (!todayRule?.is_flexible) return `Pulang ≥ ${todayRule?.end_time || employee?.end_time || '17:30'}`;
     const req = Math.max(30, Number(todayRule.duration_minutes || 480));
-    if (!rec?.clock_in) {
+    const clockInRef = activeShiftStart?.clock_in || rec?.clock_in;
+    if (!clockInRef) {
       const h = Math.floor(req / 60);
       const m = req % 60;
       return `Wajib ${m > 0 ? `${h}j ${m}m` : `${h} jam`}`;
     }
-    const [ih, im] = rec.clock_in.slice(0, 5).split(':').map(Number);
+    const [ih, im] = clockInRef.slice(0, 5).split(':').map(Number);
     const target = (ih * 60 + im + req) % 1440;
     return `Pulang ≥ ${String(Math.floor(target / 60)).padStart(2, '0')}:${String(target % 60).padStart(2, '0')}`;
-  }, [todayRule, employee?.end_time, rec?.clock_in]);
+  }, [todayRule, employee?.end_time, activeShiftStart?.clock_in, rec?.clock_in]);
 
   const pendingTeamReqCount = (bundle?.teamRequests || []).filter((r) => r.status === 'pending').length;
 
@@ -590,6 +597,47 @@ export default function App() {
                       </div>
                     )}
                   </div>
+
+                  {/* Papan Pengumuman Internal Perusahaan */}
+                  {(bundle?.announcements || []).length > 0 && (
+                    <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0F172A]">
+                          <Megaphone className="h-3.5 w-3.5 text-blue-600" />
+                          Papan Pengumuman PKG
+                        </div>
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                          {bundle!.announcements!.length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {bundle!.announcements!.slice(0, 3).map((ann) => {
+                          const catCls =
+                            ann.category === 'PENTING'
+                              ? 'bg-rose-50 text-rose-700'
+                              : ann.category === 'LIBUR'
+                                ? 'bg-amber-50 text-amber-800'
+                                : ann.category === 'PAYROLL'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-blue-50 text-blue-700';
+                          return (
+                            <div key={ann.id} className="rounded-xl bg-slate-50 px-3 py-2.5">
+                              <div className="flex items-center gap-1.5">
+                                {ann.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#0F172A]" />}
+                                <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${catCls}`}>
+                                  {ann.category}
+                                </span>
+                                <span className="truncate text-xs font-bold text-[#0F172A]">{ann.title}</span>
+                              </div>
+                              <p className="mt-1 whitespace-pre-line text-[11px] leading-relaxed text-slate-600">
+                                {ann.content}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* 3-Stat Bento Strip (Absensi, Lemburan, Cuti) */}
                   <div className="grid grid-cols-3 gap-2.5">

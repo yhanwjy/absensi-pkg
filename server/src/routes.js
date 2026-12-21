@@ -1412,6 +1412,24 @@ export function createApiRouter() {
     return null;
   }
 
+  function getEmployeeShiftForDate(emp, dateStr) {
+    const overrideRow = db
+      .prepare(`
+        SELECT o.shift_slot, o.is_off, s.id as shift_id, s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
+               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json, s.shift_tabs_json
+        FROM shift_overrides o
+        LEFT JOIN shifts s ON s.id = COALESCE(o.shift_id, ?)
+        WHERE o.employee_id = ? AND o.date = ?
+        LIMIT 1
+      `)
+      .get(emp.shift_id, emp.id, dateStr);
+    const effective = applyShiftOverrideToRow(emp, overrideRow);
+    return {
+      effectiveEmp: effective,
+      hydratedShift: hydrateShiftFields(effective),
+    };
+  }
+
   function executeClockForEmployee(emp, opts) {
     const {
       method = 'TERMINAL_FACE',
@@ -1437,19 +1455,7 @@ export function createApiRouter() {
     const nowMins = parseHHMMToMinutes(nowTime.slice(0, 5));
 
     // Apply approved Shift Swap or Monthly Shift Schedule override for today if any
-    const todayOverride = db
-      .prepare(`
-        SELECT o.shift_slot, o.is_off, s.id as shift_id, s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
-               s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json, s.shift_tabs_json
-        FROM shift_overrides o
-        LEFT JOIN shifts s ON s.id = COALESCE(o.shift_id, ?)
-        WHERE o.employee_id = ? AND o.date = ?
-        LIMIT 1
-      `)
-      .get(emp.shift_id, emp.id, today);
-    const effectiveEmp = applyShiftOverrideToRow(emp, todayOverride);
-
-    const hydratedShift = hydrateShiftFields(effectiveEmp);
+    const { effectiveEmp, hydratedShift } = getEmployeeShiftForDate(emp, today);
     const officeLoc = locationLabel || settings.office_name || 'Graha PKG, Jakarta Selatan';
 
     // Check any open (unclosed) attendance across ALL dates first
@@ -1489,22 +1495,32 @@ export function createApiRouter() {
         };
       }
 
+      // Resolve shift/roster rule for the date the shift STARTED (supports cross-midnight Shift 3)
+      const { effectiveEmp: openEffectiveEmp, hydratedShift: openHydratedShift } =
+        openRecord.date === today
+          ? { effectiveEmp, hydratedShift }
+          : getEmployeeShiftForDate(emp, openRecord.date);
+
       const openWeekday = new Date(`${openRecord.date}T00:00:00`).getDay();
       const openHolidayRow = db.prepare('SELECT date, name FROM holidays WHERE date = ?').get(openRecord.date);
-      const openActiveWeekdays = new Set(parseWorkDaysMask(hydratedShift.work_days_mask, hydratedShift.work_days));
+      const openActiveWeekdays = new Set(parseWorkDaysMask(openHydratedShift.work_days_mask, openHydratedShift.work_days));
       const isOpenScheduledOff =
-        !openActiveWeekdays.has(openWeekday) || (Boolean(openHolidayRow) && !hydratedShift.holiday_work);
+        Boolean(openEffectiveEmp.today_is_off) ||
+        !openActiveWeekdays.has(openWeekday) ||
+        (Boolean(openHolidayRow) && !openHydratedShift.holiday_work);
 
-      const openRule = resolveRuleForWeekday(hydratedShift.rules, openWeekday) || {
-        is_flexible: hydratedShift.is_flexible,
-        start_time: hydratedShift.start_time,
-        end_time: hydratedShift.end_time,
-        grace_minutes: hydratedShift.grace_minutes,
-        duration_minutes: hydratedShift.required_work_minutes,
+      const openRule = resolveRuleForWeekday(openHydratedShift.rules, openWeekday) || {
+        is_flexible: openHydratedShift.is_flexible,
+        start_time: openHydratedShift.start_time,
+        end_time: openHydratedShift.end_time,
+        grace_minutes: openHydratedShift.grace_minutes,
+        duration_minutes: openHydratedShift.required_work_minutes,
       };
       const isOpenFlexible = Boolean(openRule.is_flexible);
       const openRequiredWorkMins = Math.max(30, Number(openRule.duration_minutes || 480));
-      const openRuleEndTime = openRule.end_time || emp.end_time;
+      const openRuleStartTime = openRule.start_time || openEffectiveEmp.start_time || '08:30';
+      const openRuleEndTime = openRule.end_time || openEffectiveEmp.end_time || '17:30';
+      const openShiftStartMins = parseHHMMToMinutes(openRuleStartTime);
       const openShiftEndMins = parseHHMMToMinutes(openRuleEndTime);
 
       // Required work duration MUST be achieved before clocking out
@@ -1522,12 +1538,19 @@ export function createApiRouter() {
         };
       }
 
-      if (lockToShift && !isOpenFlexible && !isOpenScheduledOff && openRecord.date === today && nowMins < openShiftEndMins) {
+      const openDateMidnightMs = parseDateAndTimeMs(openRecord.date, '00:00:00');
+      const crossesMidnight = openShiftEndMins <= openShiftStartMins;
+      const expectedShiftEndMs =
+        openDateMidnightMs !== null
+          ? openDateMidnightMs + (openShiftEndMins + (crossesMidnight ? 1440 : 0)) * 60000
+          : null;
+
+      if (lockToShift && !isOpenFlexible && !isOpenScheduledOff && expectedShiftEndMs !== null && nowMs < expectedShiftEndMs) {
         return {
           httpStatus: 403,
           body: {
             locked: true,
-            error: `Belum waktunya pulang. Jam pulang ${emp.shift_name} hari ini adalah pukul ${openRuleEndTime}.`,
+            error: `Belum waktunya pulang. Jam pulang ${openEffectiveEmp.shift_name} adalah pukul ${openRuleEndTime}${crossesMidnight ? ' (lintas hari)' : ''}.`,
           },
         };
       }
@@ -2129,6 +2152,16 @@ export function createApiRouter() {
           .all(empId, empShiftCategory, emp.shift_id, emp.department);
 
         const selfSerialized = requester.id === empId ? serializeEmployeeSelf(emp) : serializeEmployeeForViewer(emp, requester);
+        const announcements = db
+          .prepare(`
+            SELECT id, title, content, category, is_pinned, is_active, expires_at, created_by, created_at, updated_at
+            FROM announcements
+            WHERE is_active = 1 AND (expires_at IS NULL OR TRIM(expires_at) = '' OR expires_at >= ?)
+            ORDER BY is_pinned DESC, id DESC
+            LIMIT 10
+          `)
+          .all(today)
+          .map((a) => ({ ...a, is_pinned: Boolean(a.is_pinned), is_active: Boolean(a.is_active) }));
 
         return {
           employee: selfSerialized,
@@ -2140,6 +2173,7 @@ export function createApiRouter() {
           overtimeLogs,
           requests,
           holidays,
+          announcements,
           workLocation,
           settings: settingsMap,
           subordinatesCount: teamEmployees.length,
@@ -2202,14 +2236,13 @@ export function createApiRouter() {
           )
           .all();
         const unclosedCount = openUnclosedRows.length;
-        const overdueLocks = openUnclosedRows
-          .map((r) => ({
-            employee_id: r.employee_id,
-            date: r.date,
-            clock_in: r.clock_in,
-            elapsed_minutes: calcElapsedMinutesFromDateTime(r.date, r.clock_in),
-          }))
-          .filter((r) => r.elapsed_minutes >= OVERDUE_LOCK_MINUTES);
+        const openShifts = openUnclosedRows.map((r) => ({
+          employee_id: r.employee_id,
+          date: r.date,
+          clock_in: r.clock_in,
+          elapsed_minutes: calcElapsedMinutesFromDateTime(r.date, r.clock_in),
+        }));
+        const overdueLocks = openShifts.filter((r) => r.elapsed_minutes >= OVERDUE_LOCK_MINUTES);
         const overdueUnclosedCount = overdueLocks.length;
 
         const trend = db
@@ -2256,6 +2289,7 @@ export function createApiRouter() {
             attendanceRate: totalEmployees > 0 ? Math.round((presentCount / totalEmployees) * 100) : 0,
           },
           recentFeed: todayRows.slice(0, 12),
+          openShifts,
           overdueLocks,
           trend,
           departments,
@@ -4913,6 +4947,90 @@ export function createApiRouter() {
     db.prepare('DELETE FROM holidays WHERE date = ?').run(String(req.params.date).slice(0, 10));
     hotCache.invalidateTags(['holidays', 'bundle']);
     broadcastEvent('settings_updated', { action: 'HOLIDAY_REMOVED', date: req.params.date });
+    res.json({ ok: true });
+  });
+
+  // --- Papan Pengumuman Internal ---
+  router.get('/announcements', requireAuth, (req, res) => {
+    const showAll = req.query.all === '1' && canOpenPortal(req.authUser);
+    const today = getTodayStr();
+    const rows = showAll
+      ? db.prepare('SELECT * FROM announcements ORDER BY is_pinned DESC, id DESC').all()
+      : db
+          .prepare(`
+            SELECT * FROM announcements
+            WHERE is_active = 1 AND (expires_at IS NULL OR TRIM(expires_at) = '' OR expires_at >= ?)
+            ORDER BY is_pinned DESC, id DESC
+            LIMIT 20
+          `)
+          .all(today);
+    res.json(rows.map((a) => ({ ...a, is_pinned: Boolean(a.is_pinned), is_active: Boolean(a.is_active) })));
+  });
+
+  router.post('/announcements', requireHrAdmin, (req, res) => {
+    const { title, content, category = 'INFO', is_pinned = false, is_active = true, expires_at = null } = req.body || {};
+    if (!title || !String(title).trim() || !content || !String(content).trim()) {
+      return res.status(400).json({ error: 'Judul dan isi pengumuman wajib diisi.' });
+    }
+    const cat = ['INFO', 'PENTING', 'LIBUR', 'PAYROLL'].includes(String(category).toUpperCase())
+      ? String(category).toUpperCase()
+      : 'INFO';
+    const exp = expires_at && String(expires_at).trim() ? String(expires_at).trim().slice(0, 10) : null;
+    const creator = `${req.authUser.name} (${req.authUser.nik})`;
+    const info = db
+      .prepare(`
+        INSERT INTO announcements (title, content, category, is_pinned, is_active, expires_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(String(title).trim(), String(content).trim(), cat, is_pinned ? 1 : 0, is_active ? 1 : 0, exp, creator);
+    audit(req, 'CREATE_ANNOUNCEMENT', 'announcement', info.lastInsertRowid, `Membuat pengumuman "${String(title).trim()}" (${cat})`);
+    hotCache.invalidateTags(['announcement', 'bundle']);
+    broadcastEvent('announcement_updated', { action: 'CREATE', id: info.lastInsertRowid });
+    res.status(201).json({ ok: true, id: info.lastInsertRowid });
+  });
+
+  router.patch('/announcements/:id', requireHrAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM announcements WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Pengumuman tidak ditemukan.' });
+    const { title, content, category, is_pinned, is_active, expires_at } = req.body || {};
+    const cat =
+      category && ['INFO', 'PENTING', 'LIBUR', 'PAYROLL'].includes(String(category).toUpperCase())
+        ? String(category).toUpperCase()
+        : existing.category;
+    const exp =
+      expires_at !== undefined
+        ? expires_at && String(expires_at).trim()
+          ? String(expires_at).trim().slice(0, 10)
+          : null
+        : existing.expires_at;
+    db.prepare(`
+      UPDATE announcements
+      SET title = ?, content = ?, category = ?, is_pinned = ?, is_active = ?, expires_at = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(
+      title !== undefined ? String(title).trim() : existing.title,
+      content !== undefined ? String(content).trim() : existing.content,
+      cat,
+      is_pinned !== undefined ? (is_pinned ? 1 : 0) : existing.is_pinned,
+      is_active !== undefined ? (is_active ? 1 : 0) : existing.is_active,
+      exp,
+      id
+    );
+    audit(req, 'UPDATE_ANNOUNCEMENT', 'announcement', id, `Memperbarui pengumuman #${id}`);
+    hotCache.invalidateTags(['announcement', 'bundle']);
+    broadcastEvent('announcement_updated', { action: 'UPDATE', id });
+    res.json({ ok: true });
+  });
+
+  router.delete('/announcements/:id', requireHrAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM announcements WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Pengumuman tidak ditemukan.' });
+    db.prepare('DELETE FROM announcements WHERE id = ?').run(id);
+    audit(req, 'DELETE_ANNOUNCEMENT', 'announcement', id, `Menghapus pengumuman "${existing.title}"`);
+    hotCache.invalidateTags(['announcement', 'bundle']);
+    broadcastEvent('announcement_updated', { action: 'DELETE', id });
     res.json({ ok: true });
   });
 

@@ -376,6 +376,7 @@ export interface EmployeeBundle {
   overtimeLogs: OvertimeLog[];
   requests: LeaveRequest[];
   holidays?: HolidayItem[];
+  announcements?: Announcement[];
   workLocation?: WorkLocation | null;
   settings?: AppSettings;
   subordinatesCount?: number;
@@ -435,6 +436,12 @@ export interface DashboardData {
     attendanceRate: number;
   };
   recentFeed: AttendanceRecord[];
+  openShifts?: Array<{
+    employee_id: number;
+    date: string;
+    clock_in: string;
+    elapsed_minutes: number;
+  }>;
   overdueLocks?: Array<{
     employee_id: number;
     date: string;
@@ -507,4 +514,19 @@ export interface UnclosedAttendanceRecord extends AttendanceRecord {
   is_locked_20h: boolean;
   required_work_minutes: number;
   overdue_hours: number;
+}
+
+export type AnnouncementCategory = 'INFO' | 'PENTING' | 'LIBUR' | 'PAYROLL';
+
+export interface Announcement {
+  id: number;
+  title: string;
+  content: string;
+  category: AnnouncementCategory;
+  is_pinned: boolean;
+  is_active: boolean;
+  expires_at?: string | null;
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
 }

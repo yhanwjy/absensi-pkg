@@ -546,6 +546,7 @@ export function useRealtimeEvents(apiBase = '', onEvent?: (type: string, payload
     es.addEventListener('overtime_updated', handle('overtime_updated', ['dashboard', 'ot', 'bundle', 'att']));
     es.addEventListener('request_updated', handle('request_updated', ['dashboard', 'req', 'bundle']));
     es.addEventListener('employee_updated', handle('employee_updated', ['dashboard', 'emp', 'face', 'bundle']));
+    es.addEventListener('announcement_updated', handle('announcement_updated', ['announcement', 'bundle', 'dashboard']));
     es.addEventListener('settings_updated', handle('settings_updated', ['settings']));
 
     es.onerror = () => setConnected(false);

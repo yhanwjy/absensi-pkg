@@ -163,6 +163,14 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
     return m;
   }, [todayAttendance]);
 
+  const openShiftMap = useMemo(() => {
+    const m = new Map<number, { employee_id: number; date: string; clock_in: string; elapsed_minutes: number }>();
+    for (const s of dashboard?.openShifts || []) {
+      m.set(s.employee_id, s);
+    }
+    return m;
+  }, [dashboard?.openShifts]);
+
   const overdueLockMap = useMemo(() => {
     const m = new Map<number, { employee_id: number; date: string; clock_in: string; elapsed_minutes: number }>();
     for (const lock of dashboard?.overdueLocks || []) {
@@ -466,18 +474,27 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                 } else {
                   if (match) {
                     const todayRec = todayMap.get(match.employee.id);
+                    const openRec = openShiftMap.get(match.employee.id);
                     const nowDate = new Date();
-                    const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
-                    const todayRule =
-                      match.employee.rules?.find((r) => r.days.includes(nowDate.getDay())) ||
-                      match.employee.rules?.[0];
                     const lockToShift = settings?.lock_checkout_to_shift !== 'false';
                     const minGap = Math.max(0, Number(settings?.min_scan_gap_minutes ?? 30));
+                    const activeOpen =
+                      openRec ||
+                      (todayRec?.clock_in && !todayRec.clock_out
+                        ? { date: todayRec.date, clock_in: todayRec.clock_in }
+                        : null);
+                    const refWeekday = activeOpen
+                      ? new Date(`${activeOpen.date}T00:00:00`).getDay()
+                      : nowDate.getDay();
+                    const todayRule =
+                      match.employee.rules?.find((r) => r.days.includes(refWeekday)) ||
+                      match.employee.rules?.[0];
                     const isFlex = Boolean(todayRule ? todayRule.is_flexible : match.employee.is_flexible);
                     const reqWorkMins = Math.max(
                       30,
                       Number(todayRule?.duration_minutes ?? match.employee.required_work_minutes ?? 480)
                     );
+                    const empStartTime = todayRule?.start_time || match.employee.start_time || '08:30';
                     const empEndTime = todayRule?.end_time || match.employee.end_time || '17:30';
                     const toMins = (hhmm: string) => {
                       const [h, m] = hhmm.split(':').map(Number);
@@ -516,22 +533,30 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           });
                         }
                       }
-                    } else if (match.employee.today_is_off) {
+                    } else if (match.employee.today_is_off && !activeOpen) {
                       skipText = `${match.employee.name} — Jadwal OFF / Libur hari ini`;
-                    } else if (todayRec?.clock_in && todayRec?.clock_out) {
+                    } else if (todayRec?.clock_in && todayRec?.clock_out && !openRec) {
                       skipText = `${match.employee.name} — Sudah absen hari ini`;
-                    } else if (todayRec?.clock_in && !todayRec.clock_out) {
-                      const inMins = toMins(todayRec.clock_in.slice(0, 5));
-                      const elapsed = nowMins - inMins;
+                    } else if (activeOpen) {
+                      const inMs = Date.parse(`${activeOpen.date}T${activeOpen.clock_in.slice(0, 8)}`);
+                      const elapsed = Number.isNaN(inMs)
+                        ? 0
+                        : Math.max(0, Math.floor((Date.now() - inMs) / 60000));
+                      const inMins = toMins(activeOpen.clock_in.slice(0, 5));
+                      const shiftStartMins = toMins(empStartTime);
                       const shiftEndMins = toMins(empEndTime);
+                      const crossesMidnight = shiftEndMins <= shiftStartMins;
+                      const openMidnightMs = Date.parse(`${activeOpen.date}T00:00:00`);
+                      const shiftEndMs = openMidnightMs + (shiftEndMins + (crossesMidnight ? 1440 : 0)) * 60000;
+
                       if (elapsed < minGap) {
-                        skipText = `${match.employee.name} — Sudah masuk (${todayRec.clock_in.slice(0, 5)})`;
+                        skipText = `${match.employee.name} — Sudah masuk (${activeOpen.clock_in.slice(0, 5)})`;
                       } else if (lockToShift && isFlex && elapsed < reqWorkMins) {
                         const outM = (inMins + reqWorkMins) % 1440;
                         const outHHMM = `${String(Math.floor(outM / 60)).padStart(2, '0')}:${String(outM % 60).padStart(2, '0')}`;
-                        skipText = `${match.employee.name} — Masuk ${todayRec.clock_in.slice(0, 5)} • Pulang ${outHHMM}`;
-                      } else if (lockToShift && !isFlex && (nowMins < shiftEndMins || elapsed < reqWorkMins)) {
-                        skipText = `${match.employee.name} — Sudah absen masuk (${todayRec.clock_in.slice(0, 5)})`;
+                        skipText = `${match.employee.name} — Masuk ${activeOpen.clock_in.slice(0, 5)} • Pulang ${outHHMM}`;
+                      } else if (lockToShift && !isFlex && (elapsed < reqWorkMins || (!Number.isNaN(shiftEndMs) && Date.now() < shiftEndMs))) {
+                        skipText = `${match.employee.name} — Sudah absen masuk (${activeOpen.clock_in.slice(0, 5)})`;
                       }
                     }
 

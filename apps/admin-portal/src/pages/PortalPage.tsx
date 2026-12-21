@@ -25,6 +25,7 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  Megaphone,
   Menu,
   Monitor,
   Plus,
@@ -83,6 +84,7 @@ import { TestingPanel } from '../components/TestingPanel';
 import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
 import { DepartmentsTab } from '../components/DepartmentsTab';
 import { PortalAccessTab } from '../components/PortalAccessTab';
+import { AnnouncementsTab } from '../components/AnnouncementsTab';
 import { SuperAccessTab } from '../components/SuperAccessTab';
 import { PayrollTab } from '../components/PayrollTab';
 import { AuditLogTab } from '../components/AuditLogTab';
@@ -98,6 +100,7 @@ type PortalTab =
   | 'overtime'
   | 'employees'
   | 'departments'
+  | 'announcements'
   | 'payroll'
   | 'portal_access'
   | 'approvals'
@@ -1493,6 +1496,7 @@ export default function PortalPage({
     section?: string;
   }> = [
       { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, section: 'Operasional' },
+      { id: 'announcements', label: 'Pengumuman', icon: Megaphone },
       ...(hasPerm('attendance')
         ? [
           { id: 'attendance' as PortalTab, label: 'Masa & Data Absen', icon: Calendar },
@@ -3729,6 +3733,18 @@ export default function PortalPage({
                 exit={{ opacity: 0 }}
               >
                 <PayrollTab onToast={showToast} />
+              </motion.div>
+            )}
+
+            {/* PENGUMUMAN INTERNAL PERUSAHAAN */}
+            {tab === 'announcements' && (
+              <motion.div
+                key="announcements"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <AnnouncementsTab onToast={showToast} />
               </motion.div>
             )}
 
