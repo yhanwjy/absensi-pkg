@@ -344,7 +344,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
               {Math.max(status?.syllableReadyKabayan ?? 0, status?.syllableReadyIteung ?? 0)}/
               {status?.syllableTotalPerChar ?? 0}
             </div>
-            <div className="text-[10px] font-semibold text-[#78716C]">Bank a-i-u-e-o</div>
+            <div className="text-[10px] font-semibold text-[#78716C]">Bank Vokal &amp; Suku Kata</div>
           </div>
         </div>
 
@@ -372,7 +372,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             onClick={() => void handleGeneratePack('syllables')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
           >
-            Generate Bank a-i-u-e-o
+            Generate Bank Vokal &amp; Suku Kata (e / é / eu)
           </button>
           {status && status.totalWavFiles > 0 && !job?.running && (
             <button

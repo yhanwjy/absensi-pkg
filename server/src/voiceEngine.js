@@ -36,7 +36,7 @@ export const SUNDA_PHRASES = {
     charForCross: 'iteung',
   },
   generic_teh: {
-    text: 'Sampurasun Teh, mangga dua ramona atuh!',
+    text: 'Sampurasun Téh, mangga dua ramona atuh!',
     charForCross: 'kabayan',
   },
   prefix_kang: {
@@ -44,7 +44,7 @@ export const SUNDA_PHRASES = {
     charForCross: 'iteung',
   },
   prefix_teh: {
-    text: 'Halo Teh',
+    text: 'Halo Téh',
     charForCross: 'kabayan',
   },
   suffix_thumb: {
@@ -56,19 +56,19 @@ export const SUNDA_PHRASES = {
     charForCross: 'kabayan',
   },
   ack_in_early: {
-    text: 'Wah rajin pisan, sumping enjing keneh! Mugia lancar damelna dinten ieu.',
+    text: 'Wah rajin pisan, sumping énjing kénéh! Mugia lancar damelna dinten ieu.',
     charForCross: 'iteung',
   },
   ack_in_ontime: {
-    text: 'Hatur nuhun, absen lebet parantos kacatet! Sumanget damelna nya.',
+    text: 'Hatur nuhun, absén lebet parantos kacatet! Sumanget damelna nya.',
     charForCross: 'iteung',
   },
   ack_in_late_kang: {
-    text: 'Aduh Kang telat sakedik yeuh, enjing mah ulah telat deui nya! Hayu sumanget.',
+    text: 'Aduh Kang telat sakedik yeuh, énjing mah ulah telat deui nya! Hayu sumanget.',
     charForCross: 'iteung',
   },
   ack_in_late_teh: {
-    text: 'Aduh Teh telat sakedik yeuh, enjing mah ulah telat deui nya! Hayu sumanget.',
+    text: 'Aduh Téh telat sakedik yeuh, énjing mah ulah telat deui nya! Hayu sumanget.',
     charForCross: 'kabayan',
   },
   ack_out: {
@@ -76,11 +76,11 @@ export const SUNDA_PHRASES = {
     charForCross: 'kabayan',
   },
   already_in: {
-    text: 'Eh tos absen lebet tadi mah. Engke sore deui nya absen mulihna!',
+    text: 'Éh tos absén lebet tadi mah. Engké soré deui nya absén mulihna!',
     charForCross: 'iteung',
   },
   already_done: {
-    text: 'Absen lebet sareng mulih dinten ieu tos lengkep. Wilujeng istirahat!',
+    text: 'Absén lebet sareng mulih dinten ieu tos lengkep. Wilujeng istirahat!',
     charForCross: 'kabayan',
   },
   overdue_lock_kang: {
@@ -94,34 +94,37 @@ export const SUNDA_PHRASES = {
 };
 
 export function getSyllableInventory() {
+  // Sundanese distinguishes 3 'e' sounds: e (pepet: lebet), é / e' (taléng: Téh/soré), and eu (paneuleung: Iteung/peuyeum)
   const vowels = [
-    { token: 'a', hint: "Ucapkan bunyi vokal 'a' (seperti pada kata 'bapa') secara singkat, jelas, dan natural:" },
-    { token: 'i', hint: "Ucapkan bunyi vokal 'i' (seperti pada kata 'ibu') secara singkat, jelas, dan natural:" },
-    { token: 'u', hint: "Ucapkan bunyi vokal 'u' (seperti pada kata 'udu') secara singkat, jelas, dan natural:" },
-    { token: 'e', hint: "Ucapkan bunyi vokal 'e' (seperti pada kata 'enak') secara singkat, jelas, dan natural:" },
-    { token: 'o', hint: "Ucapkan bunyi vokal 'o' (seperti pada kata 'orang') secara singkat, jelas, dan natural:" },
+    { token: 'a', spoken: 'a', hint: "Ucapkan vokal 'a' Sunda (seperti pada kata 'bapa') secara singkat, jelas, dan natural:" },
+    { token: 'i', spoken: 'i', hint: "Ucapkan vokal 'i' Sunda (seperti pada kata 'ibu') secara singkat, jelas, dan natural:" },
+    { token: 'u', spoken: 'u', hint: "Ucapkan vokal 'u' Sunda (seperti pada kata 'udu') secara singkat, jelas, dan natural:" },
+    { token: 'e', spoken: 'e', hint: "Ucapkan vokal 'e' pepet/lemah Bahasa Sunda (seperti bunyi 'e' pada kata 'lebet' atau 'damel') secara singkat, jelas, dan natural:" },
+    { token: 'et', spoken: 'é', hint: "Ucapkan vokal 'é' (e taléng terang Bahasa Sunda, seperti bunyi 'é' pada kata 'Téh' atau 'soré') secara singkat, jelas, dan natural:" },
+    { token: 'o', spoken: 'o', hint: "Ucapkan vokal 'o' Sunda (seperti pada kata 'orang') secara singkat, jelas, dan natural:" },
+    { token: 'eu', spoken: 'eu', hint: "Ucapkan vokal khas Bahasa Sunda 'eu' (paneuleung, seperti bunyi 'eu' pada kata 'Iteung', 'peuyeum', atau 'teu') secara singkat, jelas, dan natural:" },
   ];
 
   const cvGroups = {
-    b: ['a', 'i', 'u', 'e', 'o'],
-    c: ['a', 'i', 'u', 'e', 'o'],
-    d: ['a', 'i', 'u', 'e', 'o'],
+    b: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    c: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    d: ['a', 'i', 'u', 'e', 'o', 'eu'],
     f: ['a', 'i', 'u'],
-    g: ['a', 'i', 'u', 'e', 'o'],
-    h: ['a', 'i', 'u', 'e', 'o'],
-    j: ['a', 'i', 'u', 'e', 'o'],
-    k: ['a', 'i', 'u', 'e', 'o'],
-    l: ['a', 'i', 'u', 'e', 'o'],
-    m: ['a', 'i', 'u', 'e', 'o'],
-    n: ['a', 'i', 'u', 'e', 'o'],
-    p: ['a', 'i', 'u', 'e', 'o'],
-    r: ['a', 'i', 'u', 'e', 'o'],
-    s: ['a', 'i', 'u', 'e', 'o'],
-    t: ['a', 'i', 'u', 'e', 'o'],
-    w: ['a', 'i', 'u', 'e', 'o'],
-    y: ['a', 'i', 'u', 'e', 'o'],
-    ng: ['a', 'i', 'u'],
-    ny: ['a', 'i', 'u'],
+    g: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    h: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    j: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    k: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    l: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    m: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    n: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    p: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    r: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    s: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    t: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    w: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    y: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    ng: ['a', 'i', 'u', 'eu'],
+    ny: ['a', 'i', 'u', 'eu'],
   };
 
   const syllables = [];
@@ -130,7 +133,11 @@ export function getSyllableInventory() {
       const token = `${cons}${v}`;
       syllables.push({
         token,
-        hint: `Ucapkan suku kata '${token}' secara singkat, jelas, lembut, seperti bagian dari nama orang:`,
+        spoken: token,
+        hint:
+          v === 'eu'
+            ? `Ucapkan suku kata Bahasa Sunda '${token}' dengan vokal 'eu' khas Sunda (seperti pada kata 'Iteung'/'peuyeum') secara singkat dan lembut:`
+            : `Ucapkan suku kata '${token}' secara singkat, jelas, lembut, seperti bagian dari nama orang:`,
       });
     }
   }
@@ -139,6 +146,7 @@ export function getSyllableInventory() {
   for (const c of codas) {
     syllables.push({
       token: c,
+      spoken: c,
       hint: `Ucapkan bunyi konsonan '${c}' secara singkat dan halus sebagai akhiran suku kata:`,
     });
   }
@@ -374,13 +382,35 @@ export async function synthesizeWithFailover({
 export function splitNameToSyllableTokens(firstName, charId) {
   const clean = String(firstName || '')
     .toLowerCase()
-    .replace(/[^a-z]/g, '');
+    .replace(/[éè]/g, 'E')
+    .replace(/e'/g, 'E')
+    .replace(/[^a-zE]/g, '');
   if (!clean) return [];
 
   const tokens = [];
   let i = 0;
   while (i < clean.length) {
+    const quad = clean.slice(i, i + 4);
+    if (
+      quad.length === 4 &&
+      (quad === 'ngeu' || quad === 'nyeu') &&
+      hasCachedClip(`syl_${charId}_${quad}`)
+    ) {
+      tokens.push(quad);
+      i += 4;
+      continue;
+    }
+
     const tri = clean.slice(i, i + 3);
+    if (
+      tri.length === 3 &&
+      /^[a-z](eu)$/.test(tri) &&
+      hasCachedClip(`syl_${charId}_${tri}`)
+    ) {
+      tokens.push(tri);
+      i += 3;
+      continue;
+    }
     if (
       tri.length === 3 &&
       (tri.startsWith('ng') || tri.startsWith('ny')) &&
@@ -392,6 +422,11 @@ export function splitNameToSyllableTokens(firstName, charId) {
     }
 
     const di = clean.slice(i, i + 2);
+    if (di === 'eu' && hasCachedClip(`syl_${charId}_eu`)) {
+      tokens.push('eu');
+      i += 2;
+      continue;
+    }
     if (di.length === 2 && hasCachedClip(`syl_${charId}_${di}`)) {
       tokens.push(di);
       i += 2;
@@ -399,6 +434,18 @@ export function splitNameToSyllableTokens(firstName, charId) {
     }
 
     const uni = clean[i];
+    if (uni === 'E') {
+      if (hasCachedClip(`syl_${charId}_et`)) {
+        tokens.push('et');
+        i += 1;
+        continue;
+      }
+      if (hasCachedClip(`syl_${charId}_e`)) {
+        tokens.push('e');
+        i += 1;
+        continue;
+      }
+    }
     if (hasCachedClip(`syl_${charId}_${uni}`)) {
       tokens.push(uni);
       i += 1;
@@ -509,11 +556,12 @@ export class VoiceBatchManager {
       for (const charId of charsToGen) {
         const charCfg = VOICE_CHARACTERS[charId];
         for (const item of syllInv) {
+          const spoken = item.spoken || item.token;
           tasks.push({
             clipId: `syl_${charId}_${item.token}`,
-            label: `Suku kata '${item.token}' (${charId})`,
+            label: `Suku kata '${spoken}' (${charId})`,
             voiceName: charCfg.voiceName,
-            promptText: `${charCfg.stylePrefix} ${item.hint} "${item.token}"`,
+            promptText: `${charCfg.stylePrefix} ${item.hint} "${spoken}"`,
             trimSilence: true,
           });
         }
