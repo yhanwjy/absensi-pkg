@@ -85,7 +85,6 @@ import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
 import { DepartmentsTab } from '../components/DepartmentsTab';
 import { PortalAccessTab } from '../components/PortalAccessTab';
 import { AnnouncementsTab } from '../components/AnnouncementsTab';
-import { SuperAccessTab } from '../components/SuperAccessTab';
 import { PayrollTab } from '../components/PayrollTab';
 import { AuditLogTab } from '../components/AuditLogTab';
 import { ShiftSwapsTab } from '../components/ShiftSwapsTab';
@@ -109,7 +108,6 @@ type PortalTab =
   | 'locations'
   | 'terminals'
   | 'settings'
-  | 'super_access'
   | 'audit_logs'
   | 'testing';
 
@@ -159,7 +157,6 @@ export default function PortalPage({
     return Boolean(currentUser.super_permissions?.[perm]);
   };
   const [tab, setTab] = useState<PortalTab>(() => {
-    if (initialTab === 'super_access' && !isSuperAdmin) return 'overview';
     if (initialTab === 'audit_logs' && !hasSuperPerm('audit_logs')) return 'overview';
     if (initialTab === 'testing' && !hasSuperPerm('attendance_testing')) return 'overview';
     return initialTab;
@@ -1552,11 +1549,8 @@ export default function PortalPage({
           },
         ]
         : []),
-      ...(isSuperAdmin || hasSuperPerm('audit_logs') || hasSuperPerm('attendance_testing')
+      ...(hasSuperPerm('audit_logs') || hasSuperPerm('attendance_testing')
         ? [
-          ...(isSuperAdmin
-            ? [{ id: 'super_access' as PortalTab, label: 'Otorisasi Super User', icon: KeyRound }]
-            : []),
           ...(hasSuperPerm('audit_logs')
             ? [{ id: 'audit_logs' as PortalTab, label: 'Audit Log Sistem', icon: ShieldAlert }]
             : []),
@@ -3773,18 +3767,6 @@ export default function PortalPage({
                 exit={{ opacity: 0 }}
               >
                 <ShiftSwapsTab onToast={showToast} />
-              </motion.div>
-            )}
-
-            {/* MUTLAK KHUSUS SUPER USER (A001): OTORISASI FITUR SUPER USER */}
-            {tab === 'super_access' && isSuperAdmin && (
-              <motion.div
-                key="super_access"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-              >
-                <SuperAccessTab onToast={showToast} />
               </motion.div>
             )}
 

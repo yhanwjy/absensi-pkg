@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type JobLevel, type PortalPermissionKey, type PortalPermissions, getInitials } from '@absensi/shared';
 import { CustomCheckbox } from './CustomControls';
+import { SuperAccessTab } from './SuperAccessTab';
 
 interface PortalAccessUser {
   id: number;
@@ -45,9 +46,11 @@ export function PortalAccessTab({
   const [rows, setRows] = useState<PortalAccessUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
+  const [superRefreshTick, setSuperRefreshTick] = useState(0);
 
   const handleManualRefresh = async () => {
     setSpinning(true);
+    setSuperRefreshTick((t) => t + 1);
     await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]);
     setSpinning(false);
   };
@@ -93,6 +96,9 @@ export function PortalAccessTab({
       return;
     }
     onToast(`Akses portal ${user.name} diperbarui`);
+    if (patch.can_access_portal !== undefined) {
+      setSuperRefreshTick((t) => t + 1);
+    }
   };
 
   return (
@@ -227,6 +233,12 @@ export function PortalAccessTab({
           </table>
         </div>
       </div>
+
+      {isSuperAdmin && (
+        <div className="pt-2">
+          <SuperAccessTab onToast={onToast} embedded refreshSignal={superRefreshTick} />
+        </div>
+      )}
     </div>
   );
 }

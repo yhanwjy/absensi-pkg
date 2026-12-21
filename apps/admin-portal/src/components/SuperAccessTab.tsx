@@ -37,7 +37,15 @@ const JOB_LABEL: Record<JobLevel, string> = {
   DIREKTUR_UTAMA: 'Direktur Utama',
 };
 
-export function SuperAccessTab({ onToast }: { onToast: (msg: string) => void }) {
+export function SuperAccessTab({
+  onToast,
+  embedded = false,
+  refreshSignal = 0,
+}: {
+  onToast: (msg: string) => void;
+  embedded?: boolean;
+  refreshSignal?: number;
+}) {
   const [rows, setRows] = useState<SuperAccessUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
@@ -54,7 +62,7 @@ export function SuperAccessTab({ onToast }: { onToast: (msg: string) => void }) 
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshSignal]);
 
   const handleManualRefresh = async () => {
     setSpinning(true);
@@ -82,23 +90,29 @@ export function SuperAccessTab({ onToast }: { onToast: (msg: string) => void }) 
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5">
+    <div
+      className={
+        embedded
+          ? 'space-y-4 rounded-3xl border-2 border-amber-200/80 bg-amber-50/25 p-4 sm:p-5'
+          : 'space-y-4'
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-amber-200/70 bg-white p-5">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 ring-1 ring-amber-200">
             <KeyRound className="h-5 w-5" />
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900">Otorisasi Fitur Super User</h3>
+              <h3 className="text-sm font-bold text-slate-900">Akses Khusus Super User</h3>
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-bold text-white">
                 <Lock className="h-2.5 w-2.5" />
-                Khusus Menu Super User
+                Khusus Super User (A001)
               </span>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               Berikan fitur khusus Super User ke Direktur atau akun tepercaya. Penerima akses tetap{' '}
-              <b>tidak bisa</b> membuka menu ini atau mendelegasikan otorisasi yang sama.
+              <b>tidak bisa</b> melihat bagian ini maupun mendelegasikan otorisasi yang sama.
             </p>
           </div>
         </div>
@@ -108,20 +122,22 @@ export function SuperAccessTab({ onToast }: { onToast: (msg: string) => void }) 
           onClick={() => void handleManualRefresh()}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${spinning || loading ? 'animate-spin text-blue-600' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${spinning || loading ? 'animate-spin text-amber-600' : ''}`} />
           Refresh
         </motion.button>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-        <span>
-          Hanya Direktur atau akun berstatus aktif di <b>Akses &amp; Role Portal</b> yang dapat
-          menerima pendelegasian fitur Super User.
-        </span>
-      </div>
+      {!embedded && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            Hanya Direktur atau akun berstatus aktif di <b>Akses &amp; Role Portal</b> yang dapat
+            menerima pendelegasian fitur Super User.
+          </span>
+        </div>
+      )}
 
-      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-3xl border border-amber-200/70 bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
