@@ -60,6 +60,7 @@ import {
   type Shift,
   type ShiftRule,
   type ShiftTab,
+  type SuperPermissionKey,
   type UnclosedAttendanceRecord,
   type WorkLocation,
   formatDurationMinutes,
@@ -82,6 +83,7 @@ import { TestingPanel } from '../components/TestingPanel';
 import { InteractiveMapPicker } from '../components/InteractiveMapPicker';
 import { DepartmentsTab } from '../components/DepartmentsTab';
 import { PortalAccessTab } from '../components/PortalAccessTab';
+import { SuperAccessTab } from '../components/SuperAccessTab';
 import { PayrollTab } from '../components/PayrollTab';
 import { AuditLogTab } from '../components/AuditLogTab';
 import { ShiftSwapsTab } from '../components/ShiftSwapsTab';
@@ -104,6 +106,7 @@ type PortalTab =
   | 'locations'
   | 'terminals'
   | 'settings'
+  | 'super_access'
   | 'audit_logs'
   | 'testing';
 
@@ -147,9 +150,17 @@ export default function PortalPage({
     if (isActingAsEmployee) return Boolean(currentUser.employee_portal_permissions?.[perm]);
     return Boolean(currentUser.portal_permissions?.[perm]);
   };
-  const [tab, setTab] = useState<PortalTab>(
-    initialTab === 'testing' && !isSuperAdmin ? 'overview' : initialTab
-  );
+  const hasSuperPerm = (perm: SuperPermissionKey) => {
+    if (isSuperAdmin) return true;
+    if (isActingAsEmployee) return false;
+    return Boolean(currentUser.super_permissions?.[perm]);
+  };
+  const [tab, setTab] = useState<PortalTab>(() => {
+    if (initialTab === 'super_access' && !isSuperAdmin) return 'overview';
+    if (initialTab === 'audit_logs' && !hasSuperPerm('audit_logs')) return 'overview';
+    if (initialTab === 'testing' && !hasSuperPerm('attendance_testing')) return 'overview';
+    return initialTab;
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Masa Absen & Filters
@@ -509,10 +520,10 @@ export default function PortalPage({
   };
 
   useEffect(() => {
-    if (tab === 'settings' && isSuperAdmin && !updateStatus) {
+    if (tab === 'settings' && hasSuperPerm('system_maintenance') && !updateStatus) {
       void fetchSystemUpdateStatus(false);
     }
-  }, [tab, isSuperAdmin]);
+  }, [tab, isSuperAdmin, currentUser.super_permissions]);
 
   const handleDownloadBackup = async () => {
     try {
@@ -1535,11 +1546,18 @@ export default function PortalPage({
           },
         ]
         : []),
-      ...(isSuperAdmin
+      ...(isSuperAdmin || hasSuperPerm('audit_logs') || hasSuperPerm('attendance_testing')
         ? [
-          { id: 'audit_logs' as PortalTab, label: 'Audit Log Sistem', icon: ShieldAlert, section: 'Super Admin' },
-          { id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench },
-        ]
+          ...(isSuperAdmin
+            ? [{ id: 'super_access' as PortalTab, label: 'Otorisasi Super User', icon: KeyRound }]
+            : []),
+          ...(hasSuperPerm('audit_logs')
+            ? [{ id: 'audit_logs' as PortalTab, label: 'Audit Log Sistem', icon: ShieldAlert }]
+            : []),
+          ...(hasSuperPerm('attendance_testing')
+            ? [{ id: 'testing' as PortalTab, label: 'Hapus & Atur Absen', icon: Wrench }]
+            : []),
+        ].map((item, idx) => (idx === 0 ? { ...item, section: 'Super Admin' } : item))
         : []),
     ];
 
@@ -3492,7 +3510,7 @@ export default function PortalPage({
                             Salin
                           </button>
                         )}
-                        {isSuperAdmin && (
+                        {hasSuperPerm('kiosk_rotate_key') && (
                           <button
                             type="button"
                             onClick={async () => {
@@ -3542,8 +3560,8 @@ export default function PortalPage({
 
                   <VoiceSettingsCard onToast={showToast} />
 
-                  {/* Khusus Super Admin: Backup Database & Pembaruan Sistem */}
-                  {isSuperAdmin && (
+                  {/* Fitur Khusus Super User & Delegasinya: Backup Database & Pembaruan Sistem */}
+                  {hasSuperPerm('system_maintenance') && (
                     <>
                       <div className="border-t border-[#E2E8F0] pt-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3740,8 +3758,20 @@ export default function PortalPage({
               </motion.div>
             )}
 
-            {/* KHUSUS SUPER ADMIN: AUDIT LOG SISTEM */}
-            {tab === 'audit_logs' && isSuperAdmin && (
+            {/* MUTLAK KHUSUS SUPER USER (A001): OTORISASI FITUR SUPER USER */}
+            {tab === 'super_access' && isSuperAdmin && (
+              <motion.div
+                key="super_access"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                <SuperAccessTab onToast={showToast} />
+              </motion.div>
+            )}
+
+            {/* SUPER USER & DELEGASI: AUDIT LOG SISTEM */}
+            {tab === 'audit_logs' && hasSuperPerm('audit_logs') && (
               <motion.div
                 key="audit_logs"
                 initial={{ opacity: 0, y: 8 }}
@@ -3752,8 +3782,8 @@ export default function PortalPage({
               </motion.div>
             )}
 
-            {/* KHUSUS SUPER ADMIN: HAPUS & ATUR DATA ABSEN (TESTING) */}
-            {tab === 'testing' && isSuperAdmin && (
+            {/* SUPER USER & DELEGASI: HAPUS & ATUR DATA ABSEN (TESTING) */}
+            {tab === 'testing' && hasSuperPerm('attendance_testing') && (
               <motion.div
                 key="testing"
                 initial={{ opacity: 0, y: 8 }}

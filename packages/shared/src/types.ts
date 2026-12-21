@@ -40,6 +40,14 @@ export type PortalPermissionKey =
 
 export type PortalPermissions = Partial<Record<PortalPermissionKey, boolean>>;
 
+export type SuperPermissionKey =
+  | 'audit_logs'
+  | 'attendance_testing'
+  | 'system_maintenance'
+  | 'kiosk_rotate_key';
+
+export type SuperPermissions = Partial<Record<SuperPermissionKey, boolean>>;
+
 export type PayrollType = 'BULANAN' | 'HARIAN' | 'BORONGAN';
 
 export interface Department {
@@ -143,6 +151,7 @@ export interface Employee {
   supervisor_nik?: string | null;
   can_access_portal?: boolean;
   portal_permissions?: PortalPermissions;
+  super_permissions?: SuperPermissions;
   employee_can_access_portal?: boolean;
   employee_portal_permissions?: PortalPermissions;
   is_super_admin?: boolean;

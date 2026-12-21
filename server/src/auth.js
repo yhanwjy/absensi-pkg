@@ -93,6 +93,13 @@ export const ALL_PORTAL_PERMS = [
   'payroll',
 ];
 
+export const ALL_SUPER_PERMS = [
+  'audit_logs',
+  'attendance_testing',
+  'system_maintenance',
+  'kiosk_rotate_key',
+];
+
 export function isSuperAdminUser(user) {
   if (!user || user.acting_as_employee) return false;
   return String(user.nik || '').trim().toUpperCase() === 'A001';
@@ -106,7 +113,7 @@ export function isDirectorUser(user) {
   return Boolean(user && (user.job_level === 'DIREKTUR_UTAMA' || user.job_level === 'DIREKTUR_OPS'));
 }
 
-export function parsePortalPermissions(raw) {
+function parsePermissionFlags(raw, allowedKeys) {
   let obj = {};
   if (raw && typeof raw === 'object') {
     obj = raw;
@@ -119,10 +126,18 @@ export function parsePortalPermissions(raw) {
     }
   }
   const out = {};
-  for (const key of ALL_PORTAL_PERMS) {
+  for (const key of allowedKeys) {
     out[key] = Boolean(obj[key]);
   }
   return out;
+}
+
+export function parsePortalPermissions(raw) {
+  return parsePermissionFlags(raw, ALL_PORTAL_PERMS);
+}
+
+export function parseSuperPermissions(raw) {
+  return parsePermissionFlags(raw, ALL_SUPER_PERMS);
 }
 
 export function canOpenPortal(user) {
@@ -136,6 +151,14 @@ export function hasPortalPermission(user, perm) {
   if (isSuperAdminUser(user) || isDirectorUser(user)) return true;
   if (!user.can_access_portal) return false;
   const perms = parsePortalPermissions(user.portal_permissions);
+  return Boolean(perms[perm]);
+}
+
+export function hasSuperPermission(user, perm) {
+  if (!user) return false;
+  if (isSuperAdminUser(user)) return true;
+  if (!canOpenPortal(user)) return false;
+  const perms = parseSuperPermissions(user.super_permissions);
   return Boolean(perms[perm]);
 }
 
@@ -221,12 +244,13 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
 
     const emp = db
       .prepare(
-        "SELECT id, nik, name, department, department_id, role, system_role, job_level, supervisor_id, can_access_portal, portal_permissions, is_terminal_admin, status FROM employees WHERE id = ? AND status = 'active'"
+        "SELECT id, nik, name, department, department_id, role, system_role, job_level, supervisor_id, can_access_portal, portal_permissions, super_permissions, is_terminal_admin, status FROM employees WHERE id = ? AND status = 'active'"
       )
       .get(Number(parsed.id));
     if (!emp) return null;
     const isSuperAcct = isSuperAdminAccount(emp);
     const parsedPerms = parsePortalPermissions(emp.portal_permissions);
+    const parsedSuperPerms = parseSuperPermissions(emp.super_permissions);
     const empCanPortal = Boolean(emp.can_access_portal);
     const requestedRole = extractPortalRole(req);
     const actingAsEmployee = isSuperAcct && requestedRole === 'EMPLOYEE' && empCanPortal;
@@ -239,6 +263,11 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
       portal_permissions: effectiveSuper || isDirectorUser(emp)
         ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
         : parsedPerms,
+      super_permissions: effectiveSuper
+        ? Object.fromEntries(ALL_SUPER_PERMS.map((k) => [k, true]))
+        : actingAsEmployee
+          ? {}
+          : parsedSuperPerms,
       employee_can_access_portal: empCanPortal,
       employee_portal_permissions: parsedPerms,
       is_super_admin: effectiveSuper,
@@ -298,6 +327,17 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
     }
     if (!isSuperAdminUser(user)) {
       return res.status(403).json({ error: 'Akses ditolak: khusus Super User A001.' });
+    }
+    return next();
+  };
+
+  const requireSuperPermission = (perm) => (req, res, next) => {
+    const user = loadActiveUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Silakan login Portal terlebih dahulu.' });
+    }
+    if (!hasSuperPermission(user, perm)) {
+      return res.status(403).json({ error: 'Akses ditolak: otorisasi khusus Super User diperlukan untuk fitur ini.' });
     }
     return next();
   };
@@ -388,6 +428,7 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
     requirePortalPermission,
     requireDirectorOrSuperAdmin,
     requireSuperAdmin,
+    requireSuperPermission,
     requireSupervisorOrHr,
     requireTerminalOrHrAdmin,
     isValidKioskRequest,

@@ -21,11 +21,15 @@ import {
   JOB_LEVELS,
   JOB_RANK,
   ALL_PORTAL_PERMS,
+  ALL_SUPER_PERMS,
   isSuperAdminUser,
+  isSuperAdminAccount,
   isDirectorUser,
   parsePortalPermissions,
+  parseSuperPermissions,
   canOpenPortal,
   hasPortalPermission,
+  hasSuperPermission,
   canAccessSalaryOf,
 } from './auth.js';
 import {
@@ -398,6 +402,7 @@ export function createApiRouter() {
     requirePortalPermission,
     requireDirectorOrSuperAdmin,
     requireSuperAdmin,
+    requireSuperPermission,
     requireSupervisorOrHr,
     requireTerminalOrHrAdmin,
     isValidKioskRequest,
@@ -430,10 +435,14 @@ export function createApiRouter() {
     const isSuper = isSuperAdminUser(emp);
     const isDir = isDirectorUser(emp);
     const empPerms = parsePortalPermissions(emp.portal_permissions);
+    const empSuperPerms = parseSuperPermissions(emp.super_permissions);
     const perms =
       isSuper || isDir
         ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
         : empPerms;
+    const superPerms = isSuper
+      ? Object.fromEntries(ALL_SUPER_PERMS.map((k) => [k, true]))
+      : empSuperPerms;
     return {
       ...emp,
       ...hydrateShiftFields(emp),
@@ -443,6 +452,7 @@ export function createApiRouter() {
       attendance_mode: emp.attendance_mode || 'TERMINAL_FACE',
       can_access_portal: Boolean(emp.can_access_portal || isSuper || isDir),
       portal_permissions: perms,
+      super_permissions: superPerms,
       employee_can_access_portal: Boolean(emp.can_access_portal),
       employee_portal_permissions: empPerms,
       is_overtime_eligible: emp.is_overtime_eligible !== undefined && emp.is_overtime_eligible !== null ? Boolean(emp.is_overtime_eligible) : true,
@@ -472,6 +482,7 @@ export function createApiRouter() {
       is_overtime_eligible: emp.is_overtime_eligible !== undefined && emp.is_overtime_eligible !== null ? Boolean(emp.is_overtime_eligible) : true,
       face_enrolled: Boolean(emp.face_enrolled),
     };
+    delete base.super_permissions;
 
     if (targetIsSuper && !viewerIsSuper) {
       base.system_role = 'USER';
@@ -924,7 +935,7 @@ export function createApiRouter() {
     res.json({ kioskKey: getRawSetting('kiosk_secret', '') });
   });
 
-  router.post('/kiosk/rotate-key', requireSuperAdmin, (req, res) => {
+  router.post('/kiosk/rotate-key', requireSuperPermission('kiosk_rotate_key'), (req, res) => {
     const nextKey = `PKG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('kiosk_secret', nextKey);
     hotCache.invalidateTags(['settings']);
@@ -2416,7 +2427,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/attendance/:id', requireSuperAdmin, (req, res) => {
+  router.delete('/attendance/:id', requireSuperPermission('attendance_testing'), (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Data absensi tidak ditemukan' });
@@ -3084,6 +3095,76 @@ export function createApiRouter() {
     hotCache.invalidateTags(['employees', 'bundle']);
     broadcastEvent('employee_updated', { action: 'PORTAL_ACCESS', id: empId });
     res.json({ ok: true });
+  });
+
+  // --- Otorisasi Fitur Khusus Super User (MUTLAK HANYA SUPER USER A001 — tidak dapat didelegasikan hak pemberi izinnya) ---
+  router.get('/super-access', requireSuperAdmin, (_req, res) => {
+    const rows = db
+      .prepare(`
+        SELECT id, nik, name, department, role, job_level, is_terminal_admin, can_access_portal, super_permissions, avatar_color
+        FROM employees
+        WHERE status = 'active'
+          AND UPPER(nik) != 'A001'
+          AND (
+            job_level IN ('DIREKTUR_UTAMA', 'DIREKTUR_OPS')
+            OR can_access_portal = 1
+            OR is_terminal_admin = 1
+          )
+        ORDER BY
+          CASE WHEN job_level IN ('DIREKTUR_UTAMA', 'DIREKTUR_OPS') THEN 0 ELSE 1 END,
+          can_access_portal DESC,
+          id ASC
+      `)
+      .all();
+    res.json(
+      rows.map((e) => ({
+        id: e.id,
+        nik: e.nik,
+        name: e.name,
+        department: e.department,
+        role: e.role,
+        job_level: e.job_level || 'KARYAWAN',
+        avatar_color: e.avatar_color,
+        is_director: isDirectorUser(e),
+        can_access_portal: Boolean(e.can_access_portal || isDirectorUser(e)),
+        super_permissions: parseSuperPermissions(e.super_permissions),
+      }))
+    );
+  });
+
+  router.patch('/super-access/:employeeId', requireSuperAdmin, (req, res) => {
+    const empId = Number(req.params.employeeId);
+    const target = db.prepare('SELECT * FROM employees WHERE id = ?').get(empId);
+    if (!target) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
+    if (isSuperAdminAccount(target)) {
+      return res.status(400).json({ error: 'Akun Super User utama sudah memiliki seluruh hak akses secara permanen.' });
+    }
+    if (!target.can_access_portal && !isDirectorUser(target)) {
+      return res.status(400).json({
+        error: 'Karyawan ini belum memiliki akses buka Portal. Aktifkan terlebih dahulu di menu Akses & Role Portal.',
+      });
+    }
+    const { super_permissions } = req.body || {};
+    const prevPerms = parseSuperPermissions(target.super_permissions);
+    const nextPerms =
+      super_permissions !== undefined ? parseSuperPermissions(super_permissions) : prevPerms;
+
+    db.prepare('UPDATE employees SET super_permissions = ? WHERE id = ?')
+      .run(JSON.stringify(nextPerms), empId);
+
+    const enabledList = ALL_SUPER_PERMS.filter((k) => nextPerms[k]);
+    audit(
+      req,
+      'UPDATE_SUPER_ACCESS',
+      'employee',
+      empId,
+      `Mengatur otorisasi fitur Super User untuk ${target.nik} (${target.name}): ${enabledList.length ? enabledList.join(', ') : 'tidak ada'}`,
+      { super_permissions: prevPerms },
+      { super_permissions: nextPerms }
+    );
+    hotCache.invalidateTags(['employees', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'SUPER_ACCESS', id: empId });
+    res.json({ ok: true, super_permissions: nextPerms });
   });
 
   // --- Employees CRUD ---
@@ -4396,6 +4477,14 @@ export function createApiRouter() {
 
   router.patch('/settings', requireHrAdmin, (req, res) => {
     const updates = req.body || {};
+    if (
+      updates.auto_update_enabled !== undefined &&
+      !hasSuperPermission(req.authUser, 'system_maintenance')
+    ) {
+      return res.status(403).json({
+        error: 'Hanya Super User atau akun terotorisasi Sistem yang dapat mengubah pengaturan Auto-Sync.',
+      });
+    }
     const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
     db.exec('BEGIN');
     for (const [k, v] of Object.entries(updates)) {
@@ -4408,8 +4497,8 @@ export function createApiRouter() {
     res.json({ ok: true, settings: getSettingsMap() });
   });
 
-  // --- Audit Logs (KHUSUS SUPER USER A001) ---
-  router.get('/audit-logs', requireSuperAdmin, (req, res) => {
+  // --- Audit Logs (Super User & Penerima Otorisasi audit_logs) ---
+  router.get('/audit-logs', requireSuperPermission('audit_logs'), (req, res) => {
     const { action, entity_type, search, limit = '200' } = req.query;
     const conds = ['1=1'];
     const params = [];
@@ -5056,7 +5145,7 @@ export function createApiRouter() {
     });
   }
 
-  router.get('/system/backup', requireSuperAdmin, (_req, res) => {
+  router.get('/system/backup', requireSuperPermission('system_maintenance'), (_req, res) => {
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
     const tmpFile = path.join(os.tmpdir(), `absensi-pkg-backup-${stamp}-${Date.now()}.db`);
     try {
@@ -5074,7 +5163,7 @@ export function createApiRouter() {
     }
   });
 
-  router.get('/system/update-status', requireSuperAdmin, async (req, res) => {
+  router.get('/system/update-status', requireSuperPermission('system_maintenance'), async (req, res) => {
     const checkRemote = req.query.checkRemote === '1';
     try {
       const [{ stdout: hashOut }, { stdout: msgOut }, { stdout: dateOut }, { stdout: branchOut }, { stdout: remoteOut }] =
@@ -5278,7 +5367,7 @@ export function createApiRouter() {
     }
   }
 
-  router.post('/system/update', requireSuperAdmin, async (_req, res) => {
+  router.post('/system/update', requireSuperPermission('system_maintenance'), async (_req, res) => {
     const result = await executeSystemUpdate();
     return res.status(result.status || 200).json(result);
   });

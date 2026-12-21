@@ -317,6 +317,9 @@ function ensureMigrations() {
     db.exec(`ALTER TABLE employees ADD COLUMN portal_permissions TEXT NOT NULL DEFAULT '{}'`);
     db.exec(`UPDATE employees SET portal_permissions = '{"attendance":true,"overtime":true,"requests":true,"employees":true,"shifts_locations":true,"payroll":true}' WHERE system_role IN ('HR_ADMIN', 'SUPER_ADMIN') OR UPPER(nik) = 'A001'`);
   }
+  if (!empCols.includes('super_permissions')) {
+    db.exec(`ALTER TABLE employees ADD COLUMN super_permissions TEXT NOT NULL DEFAULT '{}'`);
+  }
 
   const reqCols = db.prepare(`PRAGMA table_info(requests)`).all().map((c) => c.name);
   if (!reqCols.includes('supervisor_id')) db.exec(`ALTER TABLE requests ADD COLUMN supervisor_id INTEGER DEFAULT NULL`);
