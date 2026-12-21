@@ -38,6 +38,7 @@ import {
   maskApiKey,
   getClipFilePath,
   hasCachedClip,
+  getSyllableInventory,
   VOICE_CHARACTERS,
 } from './voiceEngine.js';
 
@@ -5661,6 +5662,17 @@ export function createApiRouter() {
         voiceName,
       })),
     });
+  });
+
+  router.get('/voice/inventory', requirePortalPermission('shifts_locations'), (req, res) => {
+    const charId = req.query.charId === 'kabayan' ? 'kabayan' : 'iteung';
+    const inv = getSyllableInventory().map((s) => ({
+      token: s.token,
+      spoken: s.spoken || s.token,
+      lenGroup: s.lenGroup || (s.spoken || s.token).length,
+      cached: hasCachedClip(`syl_${charId}_${s.token}`),
+    }));
+    res.json({ charId, items: inv });
   });
 
   router.post('/voice/config', requirePortalPermission('shifts_locations'), (req, res) => {

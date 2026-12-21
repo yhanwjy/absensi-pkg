@@ -93,60 +93,125 @@ export const SUNDA_PHRASES = {
   },
 };
 
+export function formatSyllableDisplay(tok) {
+  if (!tok) return '';
+  if (tok === 'e2') return 'é';
+  if (tok.endsWith('e2')) return `${tok.slice(0, -2)}é`;
+  return tok;
+}
+
 export function getSyllableInventory() {
   // Sundanese distinguishes 3 'e' sounds: e (pepet: lebet), é / e' (taléng: Téh/soré), and eu (paneuleung: Iteung/peuyeum)
   const vowels = [
-    { token: 'a', spoken: 'a', hint: "Ucapkan vokal 'a' Sunda (seperti pada kata 'bapa') secara singkat, jelas, dan natural:" },
-    { token: 'i', spoken: 'i', hint: "Ucapkan vokal 'i' Sunda (seperti pada kata 'ibu') secara singkat, jelas, dan natural:" },
-    { token: 'u', spoken: 'u', hint: "Ucapkan vokal 'u' Sunda (seperti pada kata 'udu') secara singkat, jelas, dan natural:" },
-    { token: 'e', spoken: 'e', hint: "Ucapkan vokal 'e' pepet/lemah Bahasa Sunda (seperti bunyi 'e' pada kata 'lebet' atau 'damel') secara singkat, jelas, dan natural:" },
-    { token: 'et', spoken: 'é', hint: "Ucapkan vokal 'é' (e taléng terang Bahasa Sunda, seperti bunyi 'é' pada kata 'Téh' atau 'soré') secara singkat, jelas, dan natural:" },
-    { token: 'o', spoken: 'o', hint: "Ucapkan vokal 'o' Sunda (seperti pada kata 'orang') secara singkat, jelas, dan natural:" },
-    { token: 'eu', spoken: 'eu', hint: "Ucapkan vokal khas Bahasa Sunda 'eu' (paneuleung, seperti bunyi 'eu' pada kata 'Iteung', 'peuyeum', atau 'teu') secara singkat, jelas, dan natural:" },
+    { token: 'a', spoken: 'a', lenGroup: 1, hint: "Ucapkan vokal 'a' Sunda (seperti pada kata 'bapa') secara singkat, jelas, dan natural:" },
+    { token: 'i', spoken: 'i', lenGroup: 1, hint: "Ucapkan vokal 'i' Sunda (seperti pada kata 'ibu') secara singkat, jelas, dan natural:" },
+    { token: 'u', spoken: 'u', lenGroup: 1, hint: "Ucapkan vokal 'u' Sunda (seperti pada kata 'udu') secara singkat, jelas, dan natural:" },
+    { token: 'e', spoken: 'e', lenGroup: 1, hint: "Ucapkan vokal 'e' pepet/lemah Bahasa Sunda (seperti bunyi 'e' pada kata 'lebet' atau 'damel') secara singkat, jelas, dan natural:" },
+    { token: 'e2', spoken: 'é', lenGroup: 1, hint: "Ucapkan vokal 'é' (e taléng terang Bahasa Sunda, seperti bunyi 'é' pada kata 'Téh' atau 'soré') secara singkat, jelas, dan natural:" },
+    { token: 'o', spoken: 'o', lenGroup: 1, hint: "Ucapkan vokal 'o' Sunda (seperti pada kata 'orang') secara singkat, jelas, dan natural:" },
+    { token: 'eu', spoken: 'eu', lenGroup: 2, hint: "Ucapkan vokal khas Bahasa Sunda 'eu' (paneuleung, seperti bunyi 'eu' pada kata 'Iteung', 'peuyeum', atau 'teu') secara singkat, jelas, dan natural:" },
   ];
 
+  // Open 2-3 letter CV syllables (C + a/i/u/e/é/o/eu)
   const cvGroups = {
-    b: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    c: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    d: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    f: ['a', 'i', 'u'],
-    g: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    h: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    j: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    k: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    l: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    m: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    n: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    p: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    r: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    s: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    t: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    w: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    y: ['a', 'i', 'u', 'e', 'o', 'eu'],
-    ng: ['a', 'i', 'u', 'eu'],
-    ny: ['a', 'i', 'u', 'eu'],
+    b: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    c: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    d: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    f: ['a', 'i', 'u', 'e', 'o'],
+    g: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    h: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    j: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    k: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    l: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    m: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    n: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    p: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    r: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    s: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    t: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    w: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    y: ['a', 'i', 'u', 'e', 'e2', 'o', 'eu'],
+    ng: ['a', 'i', 'u', 'e', 'o', 'eu'],
+    ny: ['a', 'i', 'u', 'e', 'o', 'eu'],
   };
 
   const syllables = [];
   for (const [cons, vs] of Object.entries(cvGroups)) {
     for (const v of vs) {
       const token = `${cons}${v}`;
+      const spoken = formatSyllableDisplay(token);
       syllables.push({
         token,
-        spoken: token,
+        spoken,
+        lenGroup: v === 'eu' || cons.length > 1 ? 3 : 2,
         hint:
           v === 'eu'
-            ? `Ucapkan suku kata Bahasa Sunda '${token}' dengan vokal 'eu' khas Sunda (seperti pada kata 'Iteung'/'peuyeum') secara singkat dan lembut:`
-            : `Ucapkan suku kata '${token}' secara singkat, jelas, lembut, seperti bagian dari nama orang:`,
+            ? `Ucapkan suku kata Bahasa Sunda '${spoken}' dengan vokal 'eu' khas Sunda (seperti pada kata 'Iteung'/'peuyeum') secara singkat dan lembut:`
+            : v === 'e2'
+              ? `Ucapkan suku kata '${spoken}' (e taléng terang, seperti pada 'Téh'/'Dédi') secara singkat, jelas, dan natural:`
+              : `Ucapkan suku kata '${spoken}' secara singkat, jelas, lembut, seperti bagian dari nama orang:`,
       });
     }
   }
 
+  // 2-3 letter VC syllables (smooth vowel + consonant endings like Di-an, Eu-is)
+  const vcTokens = [
+    'an', 'in', 'un', 'en', 'on',
+    'ar', 'ir', 'ur', 'er', 'or',
+    'as', 'is', 'us', 'es', 'os',
+    'at', 'it', 'ut', 'et', 'ot',
+    'ak', 'ik', 'uk', 'ek', 'ok',
+    'al', 'il', 'ul', 'el', 'ol',
+    'am', 'im', 'um', 'em', 'om',
+    'ah', 'ih', 'uh', 'eh', 'oh',
+    'ap', 'ip', 'up', 'ep',
+    'ang', 'ing', 'ung', 'eng', 'ong',
+  ];
+  for (const vc of vcTokens) {
+    syllables.push({
+      token: vc,
+      spoken: vc,
+      lenGroup: vc.length >= 3 ? 3 : 2,
+      hint: `Ucapkan suku kata '${vc}' secara singkat, jelas, dan natural seperti akhiran nama orang:`,
+    });
+  }
+
+  // Common 3-4 letter CVC & cluster syllables for Indonesian & Sundanese names
+  const multiCvcTokens = [
+    'kang', 'teh', 'mas', 'mbak',
+    'bang', 'dang', 'gang', 'mang', 'nang', 'pang', 'rang', 'sang', 'tang', 'wang', 'yang',
+    'dung', 'gung', 'kung', 'mung', 'nung', 'pung', 'rung', 'sung', 'tung',
+    'bing', 'king', 'ling', 'ming', 'ning', 'ping', 'ring', 'sing', 'ting', 'wing',
+    'ban', 'dan', 'gan', 'han', 'jan', 'kan', 'man', 'nan', 'pan', 'ran', 'san', 'tan', 'wan', 'yan',
+    'bin', 'din', 'kin', 'lin', 'min', 'pin', 'rin', 'sin', 'tin', 'win',
+    'gun', 'bun', 'mun', 'sun', 'tun', 'yun', 'ngun',
+    'bar', 'dar', 'har', 'jar', 'kar', 'mar', 'nar', 'sar', 'tar', 'war',
+    'bah', 'kah', 'mah', 'nah', 'rah', 'sah', 'tah', 'wah', 'yah',
+    'dat', 'mat', 'nat', 'pat', 'rat', 'sat', 'tat',
+    'das', 'gus', 'lis', 'mis', 'nas', 'nis', 'nus', 'ras', 'ris', 'rus', 'sis', 'tas', 'tis', 'tus', 'wis', 'yus',
+    'cep', 'dep', 'sep', 'bud', 'ded', 'ted',
+    'put', 'kut', 'mut', 'rut', 'sut', 'tut',
+    'hal', 'jal', 'kal', 'mal', 'pal', 'sal', 'tal', 'wal',
+    'fak', 'hak', 'jak', 'kak', 'lak', 'mak', 'pak', 'rak', 'sak', 'tak', 'wak', 'yak',
+    'dik', 'fik', 'hik', 'lik', 'mik', 'nik', 'rik', 'sik', 'tik', 'wik',
+    'pra', 'tri', 'sri', 'bra', 'dra', 'gro', 'pri', 'bri',
+  ];
+  for (const cvc of multiCvcTokens) {
+    syllables.push({
+      token: cvc,
+      spoken: cvc,
+      lenGroup: cvc.length >= 4 ? 4 : 3,
+      hint: `Ucapkan suku kata '${cvc}' secara utuh, singkat, lembut, dengan logat Sunda alami seperti nama atau sapaan:`,
+    });
+  }
+
+  // Fallback 1-letter codas
   const codas = ['k', 'l', 'm', 'n', 'p', 'r', 's', 't', 'ng', 'ny', 'b', 'd', 'g', 'h', 'j', 'f', 'w', 'y', 'z', 'c', 'v'];
   for (const c of codas) {
     syllables.push({
       token: c,
       spoken: c,
+      lenGroup: 1,
       hint: `Ucapkan bunyi konsonan '${c}' secara singkat dan halus sebagai akhiran suku kata:`,
     });
   }
@@ -380,6 +445,7 @@ export async function synthesizeWithFailover({
 }
 
 const VALID_SYLLABLE_TOKENS = new Set(getSyllableInventory().map((s) => s.token));
+const VOWEL_CHARS = new Set(['a', 'i', 'u', 'e', 'E', 'o']);
 
 export function analyzeWordSyllables(word, charId) {
   const clean = String(word || '')
@@ -397,22 +463,33 @@ export function analyzeWordSyllables(word, charId) {
   let i = 0;
   while (i < clean.length) {
     const candidates = [];
-    const quad = clean.slice(i, i + 4);
-    if (quad.length === 4 && (quad === 'ngeu' || quad === 'nyeu')) candidates.push({ tok: quad, len: 4 });
 
-    const tri = clean.slice(i, i + 3);
-    if (tri.length === 3 && /^[a-z]eu$/.test(tri)) candidates.push({ tok: tri, len: 3 });
-    if (tri.length === 3 && (tri.startsWith('ng') || tri.startsWith('ny'))) candidates.push({ tok: tri, len: 3 });
+    // 4-char & 3-char & 2-char slice candidates (longest first)
+    for (const len of [4, 3, 2]) {
+      const slice = clean.slice(i, i + len);
+      if (slice.length !== len) continue;
 
-    const di = clean.slice(i, i + 2);
-    if (di === 'eu') candidates.push({ tok: 'eu', len: 2 });
-    if (di.length === 2 && !di.includes('E')) candidates.push({ tok: di, len: 2 });
+      if (len === 2 && slice[1] === 'E' && /^[a-z]$/.test(slice[0])) {
+        candidates.push({ tok: `${slice[0]}e2`, len: 2, endsVowel: true });
+      }
+      if (!slice.includes('E')) {
+        const lastChar = slice[slice.length - 1];
+        const endsVowel = VOWEL_CHARS.has(lastChar);
+        // Maximal Onset Principle: avoid splitting C before a vowel if a longer onset works cleanly
+        const nextChar = clean[i + len];
+        const nextIsVowel = nextChar ? VOWEL_CHARS.has(nextChar) : false;
+        if (!(!endsVowel && nextIsVowel)) {
+          candidates.push({ tok: slice, len, endsVowel });
+        }
+      }
+    }
 
+    // 1-char fallback
     const uni = clean[i];
     if (uni === 'E') {
-      candidates.push({ tok: 'et', len: 1 }, { tok: 'e', len: 1 });
+      candidates.push({ tok: 'e2', len: 1, endsVowel: true }, { tok: 'e', len: 1, endsVowel: true });
     } else {
-      candidates.push({ tok: uni, len: 1 });
+      candidates.push({ tok: uni, len: 1, endsVowel: VOWEL_CHARS.has(uni) });
     }
 
     const validCands = candidates.filter((c) => hasToken(c.tok));
@@ -425,7 +502,7 @@ export function analyzeWordSyllables(word, charId) {
     const cached = validCands.find((c) => hasCachedClip(`syl_${charId}_${c.tok}`));
     const chosen = cached || validCands[0];
     tokens.push(chosen.tok);
-    if (!cached) missing.push(`syl_${charId}_${chosen.tok} (${chosen.tok})`);
+    if (!cached) missing.push(`${formatSyllableDisplay(chosen.tok)} (${chosen.tok})`);
     i += chosen.len;
   }
 
@@ -853,7 +930,7 @@ export class VoiceBatchManager {
         if (hasCachedClip(clipId)) {
           clipUrls.push(`/api/voice/clip/${clipId}`);
         }
-        steps.push(tok === 'et' ? 'é' : tok);
+        steps.push(formatSyllableDisplay(tok));
       }
       for (const m of analyzed.missing) missingTokens.push(m);
       for (const u of analyzed.unmapped) missingTokens.push(`huruf "${u}"`);

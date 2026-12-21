@@ -74,6 +74,10 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
     missingTokens: string[];
     error?: string;
   } | null>(null);
+  const [showInv, setShowInv] = useState(false);
+  const [invItems, setInvItems] = useState<
+    Array<{ token: string; spoken: string; lenGroup: number; cached: boolean }>
+  >([]);
   const [startingPack, setStartingPack] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -93,6 +97,16 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
   useEffect(() => {
     void loadStatus();
   }, [loadStatus]);
+
+  useEffect(() => {
+    if (!showInv) return;
+    fetch(`/api/voice/inventory?charId=${bankTestChar}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.items) setInvItems(d.items);
+      })
+      .catch(() => undefined);
+  }, [showInv, bankTestChar, status?.totalWavFiles]);
 
   useEffect(() => {
     if (!status?.job?.running) return;
@@ -585,6 +599,56 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
             )}
           </div>
         )}
+
+        <div className="mt-2.5 border-t border-[#E2E8F0] pt-2">
+          <button
+            type="button"
+            onClick={() => setShowInv((v) => !v)}
+            className="text-[10px] font-bold text-[#2563EB] hover:underline"
+          >
+            {showInv
+              ? 'Sembunyikan Daftar Bank Data'
+              : `Lihat Daftar Bank Data 1–4 Huruf (${status?.syllableTotalPerChar ?? 0} suku kata)`}
+          </button>
+
+          {showInv && invItems.length > 0 && (
+            <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-white p-2.5 ring-1 ring-[#E2E8F0]">
+              {[
+                { label: '3–4 Huruf (Suku Kata Lengkap)', min: 3 },
+                { label: '2 Huruf (CV & VC)', exact: 2 },
+                { label: '1 Huruf (Vokal & Konsonan)', exact: 1 },
+              ].map((grp) => {
+                const list = invItems.filter((it) =>
+                  grp.min ? it.lenGroup >= grp.min : it.lenGroup === grp.exact
+                );
+                return (
+                  <div key={grp.label}>
+                    <div className="mb-1 text-[10px] font-bold text-[#57534E]">
+                      {grp.label} ({list.filter((x) => x.cached).length}/{list.length} siap)
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {list.map((it) => (
+                        <button
+                          key={it.token}
+                          type="button"
+                          onClick={() => setBankTestText(it.spoken)}
+                          title={it.cached ? 'Klik untuk uji' : 'Belum di-generate'}
+                          className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                            it.cached
+                              ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100'
+                              : 'bg-slate-50 text-slate-400 ring-1 ring-slate-200 hover:text-slate-700'
+                          }`}
+                        >
+                          {it.spoken}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </form>
     </div>
   );
