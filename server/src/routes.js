@@ -5771,6 +5771,20 @@ export function createApiRouter() {
     });
   });
 
+  router.post('/voice/test-bank', requirePortalPermission('shifts_locations'), (req, res) => {
+    const { text = '', charId = 'iteung' } = req.body || {};
+    const resolvedChar = charId === 'kabayan' ? 'kabayan' : 'iteung';
+    const employees = db
+      .prepare("SELECT id, nik, name, gender FROM employees WHERE status = 'active' ORDER BY id ASC")
+      .all();
+    const result = voiceManager.resolveBankTestForText({
+      text,
+      charId: resolvedChar,
+      employees,
+    });
+    return res.status(result.ok ? 200 : 400).json(result);
+  });
+
   router.post('/voice/resolve', (req, res) => {
     const { employeeId, nik, name, gender = 'L', actionType = 'greeting' } = req.body || {};
     const engineMode = getRawSetting('voice_engine_mode', 'gemini_sunda');

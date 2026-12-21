@@ -379,82 +379,62 @@ export async function synthesizeWithFailover({
   return { ok: false, error: lastError };
 }
 
-export function splitNameToSyllableTokens(firstName, charId) {
-  const clean = String(firstName || '')
+const VALID_SYLLABLE_TOKENS = new Set(getSyllableInventory().map((s) => s.token));
+
+export function analyzeWordSyllables(word, charId) {
+  const clean = String(word || '')
     .toLowerCase()
     .replace(/[éè]/g, 'E')
     .replace(/e'/g, 'E')
     .replace(/[^a-zE]/g, '');
-  if (!clean) return [];
+  if (!clean) return { tokens: [], missing: [], unmapped: [] };
 
   const tokens = [];
+  const missing = [];
+  const unmapped = [];
+  const hasToken = (tok) => VALID_SYLLABLE_TOKENS.has(tok);
+
   let i = 0;
   while (i < clean.length) {
+    const candidates = [];
     const quad = clean.slice(i, i + 4);
-    if (
-      quad.length === 4 &&
-      (quad === 'ngeu' || quad === 'nyeu') &&
-      hasCachedClip(`syl_${charId}_${quad}`)
-    ) {
-      tokens.push(quad);
-      i += 4;
-      continue;
-    }
+    if (quad.length === 4 && (quad === 'ngeu' || quad === 'nyeu')) candidates.push({ tok: quad, len: 4 });
 
     const tri = clean.slice(i, i + 3);
-    if (
-      tri.length === 3 &&
-      /^[a-z](eu)$/.test(tri) &&
-      hasCachedClip(`syl_${charId}_${tri}`)
-    ) {
-      tokens.push(tri);
-      i += 3;
-      continue;
-    }
-    if (
-      tri.length === 3 &&
-      (tri.startsWith('ng') || tri.startsWith('ny')) &&
-      hasCachedClip(`syl_${charId}_${tri}`)
-    ) {
-      tokens.push(tri);
-      i += 3;
-      continue;
-    }
+    if (tri.length === 3 && /^[a-z]eu$/.test(tri)) candidates.push({ tok: tri, len: 3 });
+    if (tri.length === 3 && (tri.startsWith('ng') || tri.startsWith('ny'))) candidates.push({ tok: tri, len: 3 });
 
     const di = clean.slice(i, i + 2);
-    if (di === 'eu' && hasCachedClip(`syl_${charId}_eu`)) {
-      tokens.push('eu');
-      i += 2;
-      continue;
-    }
-    if (di.length === 2 && hasCachedClip(`syl_${charId}_${di}`)) {
-      tokens.push(di);
-      i += 2;
-      continue;
-    }
+    if (di === 'eu') candidates.push({ tok: 'eu', len: 2 });
+    if (di.length === 2 && !di.includes('E')) candidates.push({ tok: di, len: 2 });
 
     const uni = clean[i];
     if (uni === 'E') {
-      if (hasCachedClip(`syl_${charId}_et`)) {
-        tokens.push('et');
-        i += 1;
-        continue;
-      }
-      if (hasCachedClip(`syl_${charId}_e`)) {
-        tokens.push('e');
-        i += 1;
-        continue;
-      }
+      candidates.push({ tok: 'et', len: 1 }, { tok: 'e', len: 1 });
+    } else {
+      candidates.push({ tok: uni, len: 1 });
     }
-    if (hasCachedClip(`syl_${charId}_${uni}`)) {
-      tokens.push(uni);
+
+    const validCands = candidates.filter((c) => hasToken(c.tok));
+    if (validCands.length === 0) {
+      unmapped.push(uni);
       i += 1;
       continue;
     }
 
-    return [];
+    const cached = validCands.find((c) => hasCachedClip(`syl_${charId}_${c.tok}`));
+    const chosen = cached || validCands[0];
+    tokens.push(chosen.tok);
+    if (!cached) missing.push(`syl_${charId}_${chosen.tok} (${chosen.tok})`);
+    i += chosen.len;
   }
-  return tokens;
+
+  return { tokens, missing, unmapped };
+}
+
+export function splitNameToSyllableTokens(firstName, charId) {
+  const res = analyzeWordSyllables(firstName, charId);
+  return res.missing.length === 0 && res.unmapped.length === 0 ? res.tokens : [];
 }
 
 export class VoiceBatchManager {
@@ -767,6 +747,134 @@ export class VoiceBatchManager {
     }
 
     return { mode: 'browser_tts', charId, text: '' };
+  }
+
+  resolveBankTestForText({ text, charId = 'iteung', employees = [] }) {
+    const raw = String(text || '').trim();
+    if (!raw) {
+      return { ok: false, mode: 'missing', charId, clipUrls: [], steps: [], missingTokens: [], error: 'Masukkan kata atau kalimat terlebih dahulu.' };
+    }
+
+    const norm = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .replace(/[éè]/g, 'e')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const cleanInput = norm(raw);
+
+    // 1. Exact match in SUNDA_PHRASES (e.g. "Wilujeng mulih..." or phrase key)
+    for (const [k, cfg] of Object.entries(SUNDA_PHRASES)) {
+      if (cleanInput === norm(k.replace(/_/g, ' ')) || cleanInput === norm(cfg.text)) {
+        const clipId = `phrase_${k}_${charId}`;
+        if (hasCachedClip(clipId)) {
+          return {
+            ok: true,
+            mode: 'clip',
+            source: 'phrase',
+            charId,
+            clipUrls: [`/api/voice/clip/${clipId}`],
+            steps: [`Frasa: ${cfg.text}`],
+            missingTokens: [],
+          };
+        }
+      }
+    }
+
+    // 2. Cached employee greeting match ("Halo Kang Budi" or "Sapaan Budi")
+    for (const emp of employees) {
+      const first = String(emp.name || '').trim().split(/\s+/)[0] || '';
+      const firstNorm = norm(first);
+      const fullNorm = norm(emp.name);
+      const greetingNorm = norm(buildEmployeeGreetingText(emp));
+      if (
+        cleanInput === greetingNorm ||
+        cleanInput === `halo kang ${firstNorm}` ||
+        cleanInput === `halo teh ${firstNorm}` ||
+        cleanInput === `sapaan ${firstNorm}` ||
+        cleanInput === `sapaan ${fullNorm}`
+      ) {
+        const empClipId = buildEmployeeGreetingClipId(emp.id, charId);
+        if (hasCachedClip(empClipId)) {
+          return {
+            ok: true,
+            mode: 'clip',
+            source: 'employee',
+            charId,
+            clipUrls: [`/api/voice/clip/${empClipId}`],
+            steps: [`Sapaan Master: ${emp.name}`],
+            missingTokens: [],
+          };
+        }
+      }
+    }
+
+    // 3. Phrase chunks + Bank Data syllable stitching per word
+    const words = raw.split(/\s+/).filter(Boolean);
+    const clipUrls = [];
+    const steps = [];
+    const missingTokens = [];
+
+    const chunkPhrases = [
+      { words: ['halo', 'kang'], key: 'prefix_kang', label: 'Halo Kang' },
+      { words: ['halo', 'teh'], key: 'prefix_teh', label: 'Halo Téh' },
+      { words: ['jempolna', 'atuh'], key: 'suffix_thumb', label: 'jempolna atuh' },
+      { words: ['dua', 'ramona', 'atuh'], key: 'suffix_two', label: 'dua ramona atuh' },
+    ];
+
+    let idx = 0;
+    while (idx < words.length) {
+      let matchedChunk = null;
+      for (const cp of chunkPhrases) {
+        if (idx + cp.words.length <= words.length) {
+          const sliceNorm = words.slice(idx, idx + cp.words.length).map((w) => norm(w));
+          if (cp.words.every((w, wi) => sliceNorm[wi] === w)) {
+            const clipId = `phrase_${cp.key}_${charId}`;
+            if (hasCachedClip(clipId)) {
+              matchedChunk = { clipId, len: cp.words.length, label: cp.label };
+              break;
+            }
+          }
+        }
+      }
+      if (matchedChunk) {
+        clipUrls.push(`/api/voice/clip/${matchedChunk.clipId}`);
+        steps.push(matchedChunk.label);
+        idx += matchedChunk.len;
+        continue;
+      }
+
+      const w = words[idx];
+      const analyzed = analyzeWordSyllables(w, charId);
+      for (const tok of analyzed.tokens) {
+        const clipId = `syl_${charId}_${tok}`;
+        if (hasCachedClip(clipId)) {
+          clipUrls.push(`/api/voice/clip/${clipId}`);
+        }
+        steps.push(tok === 'et' ? 'é' : tok);
+      }
+      for (const m of analyzed.missing) missingTokens.push(m);
+      for (const u of analyzed.unmapped) missingTokens.push(`huruf "${u}"`);
+      idx += 1;
+    }
+
+    const ok = clipUrls.length > 0 && missingTokens.length === 0;
+    return {
+      ok,
+      mode: clipUrls.length === 1 ? 'clip' : 'stitch',
+      source: 'bank',
+      charId,
+      clipUrls: ok ? clipUrls : [],
+      steps,
+      missingTokens,
+      error: ok
+        ? undefined
+        : missingTokens.length > 0
+          ? `Audio Bank Data belum tersedia di cache untuk: ${missingTokens.join(', ')}. Klik "Generate Bank Vokal & Suku Kata" atau gunakan Uji via Gemini.`
+          : 'Tidak ada suku kata yang dapat diputar.',
+    };
   }
 
   clearCache() {

@@ -64,6 +64,16 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
   const [keysInput, setKeysInput] = useState('');
   const [savingConfig, setSavingConfig] = useState(false);
   const [testingChar, setTestingChar] = useState<'kabayan' | 'iteung' | null>(null);
+  const [bankTestText, setBankTestText] = useState('Euis');
+  const [bankTestChar, setBankTestChar] = useState<'iteung' | 'kabayan'>('iteung');
+  const [bankBusy, setBankBusy] = useState(false);
+  const [bankResult, setBankResult] = useState<{
+    ok: boolean;
+    source?: string;
+    steps: string[];
+    missingTokens: string[];
+    error?: string;
+  } | null>(null);
   const [startingPack, setStartingPack] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -127,7 +137,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
     }
   };
 
-  const handleTestVoice = async (charId: 'kabayan' | 'iteung') => {
+  const handleTestVoice = async (charId: 'kabayan' | 'iteung', customText?: string) => {
     setTestingChar(charId);
     setErrorMsg(null);
     try {
@@ -136,6 +146,7 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           charId,
+          text: customText?.trim() || undefined,
           apiKeys: keysInput.trim() || undefined,
         }),
       });
@@ -145,12 +156,44 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
         return;
       }
       await playVoiceClipUrls([data.clipUrl], 'clip');
-      onToast(`Memutar suara ${charId === 'kabayan' ? 'Si Kabayan' : 'Si Iteung'}`);
+      onToast(
+        `Memutar ${customText ? `"${customText}"` : 'suara'} (${charId === 'kabayan' ? 'Si Kabayan' : 'Si Iteung'})`
+      );
       await loadStatus();
     } catch {
       setErrorMsg('Gagal mengetes audio Gemini');
     } finally {
       setTestingChar(null);
+    }
+  };
+
+  const handlePlayFromBank = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!bankTestText.trim()) return;
+    setBankBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/voice/test-bank', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: bankTestText.trim(), charId: bankTestChar }),
+      });
+      const data = await res.json();
+      setBankResult({
+        ok: Boolean(data.ok),
+        source: data.source,
+        steps: data.steps || [],
+        missingTokens: data.missingTokens || [],
+        error: data.error,
+      });
+      if (data.ok && Array.isArray(data.clipUrls) && data.clipUrls.length > 0) {
+        await playVoiceClipUrls(data.clipUrls, data.mode === 'stitch' ? 'stitch' : 'clip');
+        onToast(`Diputar dari Bank Data (${bankTestChar === 'kabayan' ? 'Si Kabayan' : 'Si Iteung'})`);
+      }
+    } catch {
+      setErrorMsg('Gagal memutar audio dari Bank Data');
+    } finally {
+      setBankBusy(false);
     }
   };
 
@@ -446,6 +489,113 @@ export function VoiceSettingsCard({ onToast }: VoiceSettingsCardProps) {
           </div>
         )}
       </div>
+
+      {/* Tester Kata / Kalimat dari Bank Data & Master */}
+      <form
+        onSubmit={handlePlayFromBank}
+        className="mt-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-bold text-[#0F172A]">
+              Tester Kata &amp; Kalimat (Berdasarkan Bank Data / Master)
+            </div>
+            <p className="text-[10px] text-[#78716C]">
+              Ketik kata/nama apa saja (termasuk <b>e</b>, <b>é</b>, <b>eu</b>) — diputar langsung dari cache Bank Data (0 token).
+            </p>
+          </div>
+          <div className="inline-flex rounded-xl border border-[#E2E8F0] bg-white p-0.5 text-[10px] font-bold">
+            <button
+              type="button"
+              onClick={() => setBankTestChar('iteung')}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                bankTestChar === 'iteung' ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
+              }`}
+            >
+              Si Iteung
+            </button>
+            <button
+              type="button"
+              onClick={() => setBankTestChar('kabayan')}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                bankTestChar === 'kabayan' ? 'bg-[#0F172A] text-white' : 'text-[#57534E]'
+              }`}
+            >
+              Si Kabayan
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {['Euis', 'Geulis', 'Cecep', 'Dédi', 'Halo Kang Budi'].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setBankTestText(preset)}
+              className="rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#57534E] hover:border-[#2563EB] hover:text-[#2563EB]"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <input
+            type="text"
+            value={bankTestText}
+            onChange={(e) => setBankTestText(e.target.value)}
+            placeholder="Ketik kata/kalimat Sunda (misal: Geulis, Euis, Halo Kang Asep)..."
+            className="min-w-[180px] flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0F172A] outline-none focus:border-[#2563EB]"
+          />
+          <button
+            type="submit"
+            disabled={bankBusy || !bankTestText.trim()}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#2563EB] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+          >
+            {bankBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
+            Putar Bank Data
+          </button>
+          <button
+            type="button"
+            disabled={testingChar !== null || !bankTestText.trim()}
+            onClick={() => void handleTestVoice(bankTestChar, bankTestText)}
+            title="Buat & putar langsung kalimat ini lewat Gemini TTS"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#E2E8F0] disabled:opacity-60"
+          >
+            <Sparkles className="h-3 w-3 text-[#2563EB]" />
+            Uji Gemini
+          </button>
+        </div>
+
+        {bankResult && (
+          <div className="mt-2 rounded-xl bg-white px-3 py-2 text-[10px] ring-1 ring-[#E2E8F0]">
+            {bankResult.steps.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="font-bold text-[#57534E]">
+                  {bankResult.source === 'phrase'
+                    ? 'Master Frasa:'
+                    : bankResult.source === 'employee'
+                      ? 'Master Sapaan:'
+                      : 'Rangkaian Suku Kata:'}
+                </span>
+                {bankResult.steps.map((st, idx) => (
+                  <span
+                    key={`${st}-${idx}`}
+                    className={`font-mono-num rounded-md px-1.5 py-0.5 font-bold ${
+                      bankResult.ok ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {st}
+                  </span>
+                ))}
+              </div>
+            )}
+            {bankResult.error && (
+              <div className="mt-1 font-semibold text-amber-800">{bankResult.error}</div>
+            )}
+          </div>
+        )}
+      </form>
     </div>
   );
 }
