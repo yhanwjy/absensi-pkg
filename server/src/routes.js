@@ -3202,7 +3202,7 @@ export function createApiRouter() {
         job_level: e.job_level || 'KARYAWAN',
         avatar_color: e.avatar_color,
         is_director: isDirectorUser(e),
-        can_access_portal: Boolean(e.can_access_portal || isDirectorUser(e)),
+        can_access_portal: Boolean(e.can_access_portal),
         super_permissions: parseSuperPermissions(e.super_permissions),
       }))
     );
@@ -3215,9 +3215,9 @@ export function createApiRouter() {
     if (isSuperAdminAccount(target)) {
       return res.status(400).json({ error: 'Akun Super User utama sudah memiliki seluruh hak akses secara permanen.' });
     }
-    if (!target.can_access_portal && !isDirectorUser(target)) {
+    if (!target.can_access_portal) {
       return res.status(400).json({
-        error: 'Karyawan ini belum memiliki akses buka Portal. Aktifkan terlebih dahulu di menu Akses & Role Portal.',
+        error: 'Akun ini belum memiliki akses buka Portal. Aktifkan terlebih dahulu pada tabel Akses & Role Portal di atas.',
       });
     }
     const { super_permissions } = req.body || {};
