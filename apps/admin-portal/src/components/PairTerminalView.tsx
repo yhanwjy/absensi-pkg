@@ -25,9 +25,7 @@ export function PairTerminalView({
   const isAuthorized = Boolean(
     currentUser.is_super_admin ||
       currentUser.nik === 'A001' ||
-      currentUser.job_level === 'DIREKTUR_UTAMA' ||
-      currentUser.job_level === 'DIREKTUR_OPS' ||
-      currentUser.portal_permissions?.shifts_locations
+      (currentUser.can_access_portal && currentUser.portal_permissions?.shifts_locations)
   );
 
   const [terminals, setTerminals] = useState<TerminalItem[]>([]);

@@ -433,13 +433,11 @@ export function createApiRouter() {
 
   function serializeEmployeeSelf(emp) {
     const isSuper = isSuperAdminUser(emp);
-    const isDir = isDirectorUser(emp);
     const empPerms = parsePortalPermissions(emp.portal_permissions);
     const empSuperPerms = parseSuperPermissions(emp.super_permissions);
-    const perms =
-      isSuper || isDir
-        ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
-        : empPerms;
+    const perms = isSuper
+      ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
+      : empPerms;
     const superPerms = isSuper
       ? Object.fromEntries(ALL_SUPER_PERMS.map((k) => [k, true]))
       : empSuperPerms;
@@ -450,7 +448,7 @@ export function createApiRouter() {
       job_level: emp.job_level || 'KARYAWAN',
       payroll_type: emp.payroll_type || 'BULANAN',
       attendance_mode: emp.attendance_mode || 'TERMINAL_FACE',
-      can_access_portal: Boolean(emp.can_access_portal || isSuper || isDir),
+      can_access_portal: Boolean(emp.can_access_portal || isSuper),
       portal_permissions: perms,
       super_permissions: superPerms,
       employee_can_access_portal: Boolean(emp.can_access_portal),
@@ -499,8 +497,8 @@ export function createApiRouter() {
 
     base.is_super_admin = targetIsSuper && viewerIsSuper;
     if (viewerCanSeePortalGrant) {
-      base.can_access_portal = Boolean(emp.can_access_portal || targetIsSuper || isDirectorUser(emp));
-      base.portal_permissions = targetIsSuper || isDirectorUser(emp)
+      base.can_access_portal = Boolean(emp.can_access_portal || targetIsSuper);
+      base.portal_permissions = targetIsSuper
         ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
         : perms;
     } else {
@@ -1909,7 +1907,7 @@ export function createApiRouter() {
     }
     const isHrOrKiosk =
       req.isKiosk ||
-      (req.authUser && (isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'attendance')));
+      (req.authUser && (isSuperAdminUser(req.authUser) || hasPortalPermission(req.authUser, 'attendance')));
 
     let synced = 0;
     let skipped = 0;
@@ -2828,7 +2826,7 @@ export function createApiRouter() {
       .prepare("SELECT id, nik, name, department, role, job_level, supervisor_id, avatar_color FROM employees WHERE status = 'active' AND COALESCE(is_overtime_eligible, 1) = 1 ORDER BY name ASC")
       .all();
 
-    if (isSuperAdminUser(reqUser) || hasPortalPermission(reqUser, 'overtime') || isDirectorUser(reqUser)) {
+    if (isSuperAdminUser(reqUser) || hasPortalPermission(reqUser, 'overtime')) {
       return res.json(all.filter((e) => e.id !== reqUser.id || isSuperAdminUser(reqUser)));
     }
     const filtered = all.filter((e) => {
@@ -2844,7 +2842,7 @@ export function createApiRouter() {
 
   router.get('/overtime', requireAuth, (req, res) => {
     const reqUser = req.authUser;
-    const canSeePortalOt = isSuperAdminUser(reqUser) || isDirectorUser(reqUser) || hasPortalPermission(reqUser, 'overtime');
+    const canSeePortalOt = isSuperAdminUser(reqUser) || hasPortalPermission(reqUser, 'overtime');
     const reqRank = JOB_RANK[reqUser.job_level || 'KARYAWAN'] || 1;
     const isSupervisor = reqRank >= JOB_RANK.PIMPINAN_DEPT || countSubordinates(reqUser.id) > 0;
     const { employee_id, status } = req.query;
@@ -2879,7 +2877,7 @@ export function createApiRouter() {
 
   function isAllowedToAssignOvertimeFor(requester, targetEmp) {
     if (!targetEmp) return false;
-    if (isSuperAdminUser(requester) || isDirectorUser(requester) || hasPortalPermission(requester, 'overtime')) {
+    if (isSuperAdminUser(requester) || hasPortalPermission(requester, 'overtime')) {
       return true;
     }
     if (targetEmp.supervisor_id === requester.id) return true;
@@ -2903,7 +2901,7 @@ export function createApiRouter() {
       return res.status(400).json({ error: `${targetEmp.name} tidak dicentang berhak menerima lembur (SPL) di Data Karyawan.` });
     }
 
-    const canReview = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
+    const canReview = isSuperAdminUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
     // Atasan langsung mengajukan lembur => otomatis ter-approve!
     const initialStatus = status === 'pending' && canReview ? 'pending' : 'approved';
     const sourceLabel = canReview ? 'PORTAL_INPUT' : 'ATASAN_MOBILE';
@@ -2944,7 +2942,7 @@ export function createApiRouter() {
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Pilih minimal 1 karyawan lembur.' });
     }
-    const canReview = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
+    const canReview = isSuperAdminUser(req.authUser) || hasPortalPermission(req.authUser, 'overtime');
     const sourceLabel = canReview ? 'PORTAL_INPUT' : 'ATASAN_MOBILE';
     const submittedBy = `${req.authUser.name} (${req.authUser.job_level || 'Atasan'})`;
 
@@ -3110,8 +3108,11 @@ export function createApiRouter() {
       .prepare(`
         SELECT id, nik, name, department, role, job_level, system_role, is_terminal_admin, can_access_portal, portal_permissions, avatar_color, status
         FROM employees
-        WHERE status = 'active' AND is_terminal_admin = 1
-        ORDER BY id ASC
+        WHERE status = 'active'
+          AND (is_terminal_admin = 1 OR job_level IN ('DIREKTUR_UTAMA', 'DIREKTUR_OPS'))
+        ORDER BY
+          CASE WHEN job_level IN ('DIREKTUR_UTAMA', 'DIREKTUR_OPS') THEN 0 ELSE 1 END,
+          id ASC
       `)
       .all();
     const mapped = rows
@@ -3126,10 +3127,8 @@ export function createApiRouter() {
         avatar_color: e.avatar_color,
         is_director: isDirectorUser(e) && !isSuperAdminUser(e),
         is_super_admin: isSuperAdminUser(e),
-        can_access_portal: Boolean(e.can_access_portal || (isDirectorUser(e) && !isSuperAdminUser(e))),
-        portal_permissions: isDirectorUser(e) && !isSuperAdminUser(e)
-          ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
-          : parsePortalPermissions(e.portal_permissions),
+        can_access_portal: Boolean(e.can_access_portal),
+        portal_permissions: parsePortalPermissions(e.portal_permissions),
       }));
     res.json(mapped);
   });
@@ -3141,13 +3140,15 @@ export function createApiRouter() {
     if (isSuperAdminUser(target) && !isSuperAdminUser(req.authUser)) {
       return res.status(403).json({ error: 'Tidak dapat mengubah hak akses karyawan ini.' });
     }
-    if (!target.is_terminal_admin && !isSuperAdminUser(target)) {
+    if (isDirectorUser(target) && !isSuperAdminUser(req.authUser)) {
+      return res.status(403).json({ error: 'Hanya Super User yang dapat mengatur hak akses Direktur.' });
+    }
+    if (!target.is_terminal_admin && !isSuperAdminUser(target) && !isDirectorUser(target)) {
       return res.status(400).json({ error: 'Centang Admin Terminal pada Data Karyawan terlebih dahulu sebelum memberi akses Portal.' });
     }
     const { can_access_portal, portal_permissions } = req.body || {};
-    const nextAccess = isDirectorUser(target) && !isSuperAdminUser(target)
-      ? 1
-      : can_access_portal !== undefined
+    const nextAccess =
+      can_access_portal !== undefined
         ? (can_access_portal ? 1 : 0)
         : (target.can_access_portal ? 1 : 0);
     const nextPerms =
@@ -3970,7 +3971,7 @@ export function createApiRouter() {
 
   // --- Requests (Cuti / Izin / Sakit / Koreksi Absen -> ke Atasan Langsung & Portal) ---
   router.get('/requests', requireAuth, (req, res) => {
-    const canSeeAll = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'requests');
+    const canSeeAll = isSuperAdminUser(req.authUser) || hasPortalPermission(req.authUser, 'requests');
     const { employee_id, status } = req.query;
     const key = `req:${req.authUser.id}:${canSeeAll ? 'portal' : 'self'}:${employee_id || 'all'}:${status || 'all'}`;
     cachedJson(req, res, { key, ttlMs: 15000, tags: ['requests'] }, () => {
@@ -4006,7 +4007,7 @@ export function createApiRouter() {
     if (!employee_id || !type || !start_date || !end_date || !reason) {
       return res.status(400).json({ error: 'Semua field pengajuan wajib diisi' });
     }
-    const canSeeAll = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'requests');
+    const canSeeAll = isSuperAdminUser(req.authUser) || hasPortalPermission(req.authUser, 'requests');
     if (req.authUser.id !== Number(employee_id) && !canSeeAll) {
       return res.status(403).json({ error: 'Tidak dapat mengajukan izin/cuti atas nama karyawan lain.' });
     }
@@ -4052,7 +4053,7 @@ export function createApiRouter() {
     const reqUser = req.authUser;
     const isDirectSupervisor = existing.supervisor_id === reqUser.id || existing.emp_supervisor_id === reqUser.id;
     const isDeptHead = reqUser.job_level === 'PIMPINAN_DEPT' && reqUser.department === existing.department && reqUser.id !== existing.employee_id;
-    const canPortalReview = isSuperAdminUser(reqUser) || isDirectorUser(reqUser) || hasPortalPermission(reqUser, 'requests');
+    const canPortalReview = isSuperAdminUser(reqUser) || hasPortalPermission(reqUser, 'requests');
 
     if (!isDirectSupervisor && !isDeptHead && !canPortalReview) {
       return res.status(403).json({ error: 'Hanya atasan langsung atau petugas Portal berwenang yang dapat memproses pengajuan ini.' });
@@ -4107,7 +4108,7 @@ export function createApiRouter() {
 
   // --- Shift Swaps (Tukar Shift Lawan Shift + Approval Berjenjang) ---
   router.get('/shift-swaps', requireAuth, (req, res) => {
-    const canSeeAll = isSuperAdminUser(req.authUser) || isDirectorUser(req.authUser) || hasPortalPermission(req.authUser, 'requests') || hasPortalPermission(req.authUser, 'shifts_locations');
+    const canSeeAll = isSuperAdminUser(req.authUser) || hasPortalPermission(req.authUser, 'requests') || hasPortalPermission(req.authUser, 'shifts_locations');
     const conds = ['1=1'];
     const params = [];
     if (!canSeeAll) {
@@ -4213,7 +4214,7 @@ export function createApiRouter() {
       sw.supervisor_id === user.id ||
       sw.req_sup_id === user.id ||
       (user.job_level === 'PIMPINAN_DEPT' && user.department === sw.req_dept && user.id !== sw.requester_id);
-    const isHr = isSuperAdminUser(user) || isDirectorUser(user) || hasPortalPermission(user, 'requests') || hasPortalPermission(user, 'shifts_locations');
+    const isHr = isSuperAdminUser(user) || hasPortalPermission(user, 'requests') || hasPortalPermission(user, 'shifts_locations');
 
     const applyShiftOverrides = () => {
       const upsertOv = db.prepare(`

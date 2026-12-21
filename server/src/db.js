@@ -531,6 +531,20 @@ function ensurePostSeedDefaults() {
       updPin.run(hashPin(row.pin), row.id);
     }
   }
+
+  // One-time migration: initialize explicit DB portal permissions for pre-existing Directors without overriding future Super User edits
+  const dirMigrated = db.prepare("SELECT value FROM settings WHERE key = 'director_perms_migrated'").get();
+  if (!dirMigrated) {
+    db.exec(`
+      UPDATE employees
+      SET can_access_portal = 1,
+          portal_permissions = '{"attendance":true,"overtime":true,"requests":true,"employees":true,"shifts_locations":true,"payroll":true}'
+      WHERE job_level IN ('DIREKTUR_UTAMA', 'DIREKTUR_OPS')
+        AND can_access_portal = 0
+        AND (portal_permissions IS NULL OR TRIM(portal_permissions) = '' OR TRIM(portal_permissions) = '{}')
+    `);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('director_perms_migrated', '1')").run();
+  }
 }
 
 export function writeAuditLog({

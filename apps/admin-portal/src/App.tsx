@@ -21,8 +21,6 @@ function isPortalEligible(u: Employee | null): u is Employee {
     u &&
       (u.is_super_admin ||
         u.nik === 'A001' ||
-        u.job_level === 'DIREKTUR_UTAMA' ||
-        u.job_level === 'DIREKTUR_OPS' ||
         u.can_access_portal ||
         u.system_role === 'HR_ADMIN')
   );

@@ -142,13 +142,13 @@ export function parseSuperPermissions(raw) {
 
 export function canOpenPortal(user) {
   if (!user) return false;
-  if (isSuperAdminUser(user) || isDirectorUser(user)) return true;
+  if (isSuperAdminUser(user)) return true;
   return Boolean(user.can_access_portal);
 }
 
 export function hasPortalPermission(user, perm) {
   if (!user) return false;
-  if (isSuperAdminUser(user) || isDirectorUser(user)) return true;
+  if (isSuperAdminUser(user)) return true;
   if (!user.can_access_portal) return false;
   const perms = parsePortalPermissions(user.portal_permissions);
   return Boolean(perms[perm]);
@@ -259,8 +259,8 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
       ...emp,
       system_role: effectiveSuper ? 'SUPER_ADMIN' : (emp.system_role || 'USER'),
       job_level: emp.job_level || 'KARYAWAN',
-      can_access_portal: Boolean(empCanPortal || effectiveSuper || isDirectorUser(emp)),
-      portal_permissions: effectiveSuper || isDirectorUser(emp)
+      can_access_portal: Boolean(empCanPortal || effectiveSuper),
+      portal_permissions: effectiveSuper
         ? Object.fromEntries(ALL_PORTAL_PERMS.map((k) => [k, true]))
         : parsedPerms,
       super_permissions: effectiveSuper
@@ -314,8 +314,8 @@ export function createAuthMiddleware({ db, getAuthSecret, getKioskSecret }) {
     if (!user) {
       return res.status(401).json({ error: 'Silakan login terlebih dahulu.' });
     }
-    if (!isSuperAdminUser(user) && !isDirectorUser(user)) {
-      return res.status(403).json({ error: 'Akses ditolak: hanya Direktur atau Super User yang berwenang.' });
+    if (!isSuperAdminUser(user) && !(isDirectorUser(user) && canOpenPortal(user))) {
+      return res.status(403).json({ error: 'Akses ditolak: hanya Direktur berizin Portal atau Super User yang berwenang.' });
     }
     return next();
   };

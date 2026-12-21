@@ -147,11 +147,11 @@ export default function PortalPage({
   const isDirector =
     !isActingAsEmployee &&
     (currentUser.job_level === 'DIREKTUR_UTAMA' || currentUser.job_level === 'DIREKTUR_OPS');
-  const canGrantPortal = isSuperAdmin || isDirector;
+  const canGrantPortal = isSuperAdmin || (isDirector && Boolean(currentUser.can_access_portal));
   const hasPerm = (perm: PortalPermissionKey) => {
-    if (isSuperAdmin || isDirector) return true;
+    if (isSuperAdmin) return true;
     if (isActingAsEmployee) return Boolean(currentUser.employee_portal_permissions?.[perm]);
-    return Boolean(currentUser.portal_permissions?.[perm]);
+    return Boolean(currentUser.can_access_portal && currentUser.portal_permissions?.[perm]);
   };
   const hasSuperPerm = (perm: SuperPermissionKey) => {
     if (isSuperAdmin) return true;
@@ -3756,7 +3756,7 @@ export default function PortalPage({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
               >
-                <PortalAccessTab onToast={showToast} />
+                <PortalAccessTab onToast={showToast} isSuperAdmin={isSuperAdmin} />
               </motion.div>
             )}
 

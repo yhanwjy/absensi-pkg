@@ -35,7 +35,13 @@ const JOB_LABEL: Record<JobLevel, string> = {
   DIREKTUR_UTAMA: 'Direktur Utama',
 };
 
-export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void }) {
+export function PortalAccessTab({
+  onToast,
+  isSuperAdmin = false,
+}: {
+  onToast: (msg: string) => void;
+  isSuperAdmin?: boolean;
+}) {
   const [rows, setRows] = useState<PortalAccessUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
@@ -98,7 +104,7 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
           </span>
           <div>
             <h3 className="text-sm font-bold text-slate-900">Akses &amp; Role Portal</h3>
-            <p className="text-xs text-slate-500">Khusus karyawan berstatus Admin Terminal.</p>
+            <p className="text-xs text-slate-500">Khusus Direktur dan karyawan berstatus Admin Terminal.</p>
           </div>
         </div>
         <motion.button
@@ -131,7 +137,7 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
                 </tr>
               )}
               {rows.map((u) => {
-                const lockedDirector = u.is_director && !u.is_super_admin;
+                const lockedDirector = u.is_director && !u.is_super_admin && !isSuperAdmin;
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3.5">
@@ -164,7 +170,7 @@ export function PortalAccessTab({ onToast }: { onToast: (msg: string) => void })
                       {lockedDirector ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[10px] font-bold text-white">
                           <Lock className="h-3 w-3" />
-                          Penuh (Direktur)
+                          Khusus Super User
                         </span>
                       ) : (
                         <CustomCheckbox
