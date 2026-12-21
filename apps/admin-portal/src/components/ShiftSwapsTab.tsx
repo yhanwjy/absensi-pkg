@@ -53,7 +53,7 @@ export function ShiftSwapsTab({ onToast }: { onToast: (msg: string, ok?: boolean
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <ArrowLeftRight className="h-5 w-5 text-indigo-600" />
+              <ArrowLeftRight className="h-5 w-5 text-blue-600" />
               <h2 className="text-base font-extrabold text-slate-900">Tukar Shift</h2>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, Search, X } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, MoreVertical, Search, X } from 'lucide-react';
 
 export interface SelectOption {
   value: string;
@@ -949,6 +949,218 @@ export function CustomDateRangePicker({
                       </button>
                     );
                   })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+interface CustomTimePickerProps {
+  value: string; // HH:mm
+  onChange: (value: string) => void;
+  className?: string;
+  buttonClassName?: string;
+  disabled?: boolean;
+  placeholder?: string;
+}
+
+const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES_STEP5 = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+
+export function CustomTimePicker({
+  value,
+  onChange,
+  className = '',
+  buttonClassName = '',
+  disabled = false,
+  placeholder = '08:30',
+}: CustomTimePickerProps) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, flipUp: false });
+
+  const cleanVal = /^\d{2}:\d{2}/.test(value || '') ? value.slice(0, 5) : '';
+  const [draft, setDraft] = useState(cleanVal || placeholder);
+  const [curHour, curMin] = (cleanVal || placeholder).split(':');
+
+  useEffect(() => {
+    setDraft(cleanVal || placeholder);
+  }, [cleanVal, placeholder]);
+
+  const updatePos = () => {
+    if (!btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < 250 && rect.top > spaceBelow;
+    setPos({
+      top: flipUp ? rect.top - 6 : rect.bottom + 6,
+      left: Math.min(rect.left, Math.max(8, window.innerWidth - 220)),
+      flipUp,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', updatePos);
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', updatePos);
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const commitDraft = (raw: string) => {
+    const m = /^(\d{1,2}):(\d{1,2})$/.exec(raw.trim());
+    if (!m) return;
+    const h = Math.min(23, Math.max(0, Number(m[1])));
+    const mn = Math.min(59, Math.max(0, Number(m[2])));
+    const formatted = `${String(h).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
+    onChange(formatted);
+    setDraft(formatted);
+  };
+
+  return (
+    <div className={`relative ${className}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setOpen((o) => !o)}
+        className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+          open
+            ? 'border-blue-500 bg-white text-slate-900 ring-2 ring-blue-500/15'
+            : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300'
+        } ${disabled ? 'cursor-not-allowed opacity-60' : ''} ${buttonClassName}`}
+      >
+        <span className="inline-flex items-center gap-1.5 font-mono-num">
+          <Clock className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+          <span>{cleanVal || placeholder}</span>
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180 text-blue-600' : ''}`}
+        />
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={popRef}
+                initial={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
+                transition={{ duration: 0.14 }}
+                style={{
+                  position: 'fixed',
+                  top: pos.top,
+                  left: pos.left,
+                  width: 210,
+                  transformOrigin: pos.flipUp ? 'bottom left' : 'top left',
+                }}
+                className={`z-[9999] rounded-2xl border border-slate-200 bg-white p-2.5 shadow-2xl ${
+                  pos.flipUp ? '-translate-y-full' : ''
+                }`}
+              >
+                <div className="mb-2 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={draft}
+                    maxLength={5}
+                    placeholder="HH:MM"
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setDraft(v);
+                      if (/^\d{2}:\d{2}$/.test(v)) commitDraft(v);
+                    }}
+                    onBlur={() => commitDraft(draft)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitDraft(draft);
+                        setOpen(false);
+                      }
+                    }}
+                    className="font-mono-num w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center text-xs font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitDraft(draft);
+                      setOpen(false);
+                    }}
+                    className="rounded-xl bg-blue-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700"
+                  >
+                    OK
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="mb-1 text-center text-[10px] font-bold uppercase text-slate-400">Jam</div>
+                    <div className="max-h-40 space-y-0.5 overflow-y-auto pr-0.5">
+                      {HOURS_24.map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => {
+                            const next = `${h}:${curMin || '00'}`;
+                            onChange(next);
+                            setDraft(next);
+                          }}
+                          className={`font-mono-num flex w-full items-center justify-center rounded-lg py-1 text-xs font-bold transition ${
+                            curHour === h
+                              ? 'bg-blue-600 text-white'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {h}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1 text-center text-[10px] font-bold uppercase text-slate-400">Menit</div>
+                    <div className="max-h-40 space-y-0.5 overflow-y-auto pr-0.5">
+                      {MINUTES_STEP5.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            const next = `${curHour || '08'}:${m}`;
+                            onChange(next);
+                            setDraft(next);
+                            setOpen(false);
+                          }}
+                          className={`font-mono-num flex w-full items-center justify-center rounded-lg py-1 text-xs font-bold transition ${
+                            curMin === m
+                              ? 'bg-blue-600 text-white'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </motion.div>
             )}

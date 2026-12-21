@@ -67,7 +67,34 @@ export default function App() {
   });
   const [verifyingSession, setVerifyingSession] = useState<boolean>(() => Boolean(getAuthToken()));
 
-  const { connected } = useRealtimeEvents('');
+  const refreshCurrentUser = () => {
+    const token = getAuthToken();
+    if (!token) return Promise.resolve();
+    return fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const emp = data?.employee as Employee | undefined;
+        if (emp && isPortalEligible(emp)) {
+          setPortalUser(emp);
+          localStorage.setItem('pkg_mobile_user', JSON.stringify(emp));
+          if (!emp.employee_can_access_portal && getPortalRoleMode() === 'EMPLOYEE') {
+            setPortalRoleMode('SUPER_USER');
+            setActivePortalRole('SUPER_USER');
+          }
+        } else {
+          setPortalUser(null);
+        }
+      })
+      .catch(() => {
+        // ignore transient errors during SSE revalidation
+      });
+  };
+
+  const { connected } = useRealtimeEvents('', (type) => {
+    if (type === 'employee_updated' && getAuthToken()) {
+      void refreshCurrentUser();
+    }
+  });
 
   useEffect(() => {
     const unsub = onApiUnauthorized(() => {

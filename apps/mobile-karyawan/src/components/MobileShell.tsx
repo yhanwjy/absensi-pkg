@@ -21,7 +21,7 @@ export default function MobileShell({ children, sseConnected }: MobileShellProps
       <div className="fixed right-5 top-4 z-50 hidden items-center gap-2 sm:flex">
         <button
           onClick={() => setFullScreenDesktop((f) => !f)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D1C5] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] shadow-2xs hover:bg-[#F8FAFC]"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] shadow-2xs hover:bg-[#F8FAFC]"
         >
           {fullScreenDesktop ? (
             <>
@@ -48,10 +48,10 @@ export default function MobileShell({ children, sseConnected }: MobileShellProps
 
       {/* Mobile Device Frame */}
       <div
-        className={`relative flex flex-col overflow-hidden bg-[#F8FAFC] text-[#1C1917] transition-all duration-300 ${
+        className={`relative flex flex-col overflow-hidden bg-[#F8FAFC] text-[#0F172A] transition-all duration-300 ${
           fullScreenDesktop
-            ? 'h-[100dvh] w-full max-w-md sm:h-[92dvh] sm:rounded-[32px] sm:border sm:border-[#D8D1C5] sm:shadow-2xl'
-            : 'h-[100dvh] w-full sm:h-[820px] sm:max-h-[92dvh] sm:w-[392px] sm:rounded-[44px] sm:border-[8px] sm:border-[#0F172A] sm:shadow-[0_28px_70px_rgba(31,22,41,0.22)]'
+            ? 'h-[100dvh] w-full max-w-md sm:h-[92dvh] sm:rounded-[32px] sm:border sm:border-slate-200 sm:shadow-2xl'
+            : 'h-[100dvh] w-full sm:h-[820px] sm:max-h-[92dvh] sm:w-[392px] sm:rounded-[44px] sm:border-[8px] sm:border-[#0F172A] sm:shadow-[0_28px_70px_rgba(15,23,42,0.22)]'
         }`}
       >
         {/* Top Phone Bar */}

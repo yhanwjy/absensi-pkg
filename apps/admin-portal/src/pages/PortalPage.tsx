@@ -76,7 +76,7 @@ import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
-import { CustomCheckbox, CustomDatePicker, CustomDateRangePicker, CustomSelect, RowActionMenu } from '../components/CustomControls';
+import { CustomCheckbox, CustomDatePicker, CustomDateRangePicker, CustomSelect, CustomTimePicker, RowActionMenu } from '../components/CustomControls';
 import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
@@ -1402,20 +1402,18 @@ export default function PortalPage({
                     <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="text-[10px] text-[#78716C]">Masuk</label>
-                        <input
-                          type="time"
+                        <CustomTimePicker
                           value={rule.start_time}
-                          onChange={(e) => updateRule(idx, { start_time: e.target.value })}
-                          className="mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2 py-1.5 text-[#1C1917]"
+                          onChange={(val) => updateRule(idx, { start_time: val })}
+                          className="mt-0.5 w-full"
                         />
                       </div>
                       <div>
                         <label className="text-[10px] text-[#78716C]">Pulang</label>
-                        <input
-                          type="time"
+                        <CustomTimePicker
                           value={rule.end_time}
-                          onChange={(e) => updateRule(idx, { end_time: e.target.value })}
-                          className="mt-0.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-2 py-1.5 text-[#1C1917]"
+                          onChange={(val) => updateRule(idx, { end_time: val })}
+                          className="mt-0.5 w-full"
                         />
                       </div>
                       <div>
@@ -4976,13 +4974,11 @@ export default function PortalPage({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-semibold text-[#57534E]">Jam Pulang Aktual</label>
-                  <input
-                    type="time"
-                    required
+                  <label className="text-[11px] font-semibold text-slate-600">Jam Pulang Aktual</label>
+                  <CustomTimePicker
                     value={resolveForm.clock_out}
-                    onChange={(e) => setResolveForm({ ...resolveForm, clock_out: e.target.value })}
-                    className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-[#1C1917]"
+                    onChange={(val) => setResolveForm({ ...resolveForm, clock_out: val })}
+                    className="mt-1 w-full"
                   />
                 </div>
                 <div>
@@ -5082,23 +5078,19 @@ export default function PortalPage({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-[#57534E]">Mulai</label>
-                  <input
-                    type="time"
-                    required
+                  <label className="text-[11px] font-semibold text-slate-600">Mulai</label>
+                  <CustomTimePicker
                     value={otForm.start_time}
-                    onChange={(e) => setOtForm({ ...otForm, start_time: e.target.value })}
-                    className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
+                    onChange={(val) => setOtForm({ ...otForm, start_time: val })}
+                    className="mt-1 w-full"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-[#57534E]">Selesai</label>
-                  <input
-                    type="time"
-                    required
+                  <label className="text-[11px] font-semibold text-slate-600">Selesai</label>
+                  <CustomTimePicker
                     value={otForm.end_time}
-                    onChange={(e) => setOtForm({ ...otForm, end_time: e.target.value })}
-                    className="font-mono-num mt-1 w-full rounded-xl border border-[#E2E8F0] px-2.5 py-2 text-[#1C1917]"
+                    onChange={(val) => setOtForm({ ...otForm, end_time: val })}
+                    className="mt-1 w-full"
                   />
                 </div>
               </div>

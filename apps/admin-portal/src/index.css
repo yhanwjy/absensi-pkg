@@ -10,7 +10,7 @@
   body {
     font-family: var(--font-sans);
     background-color: #F8FAFC;
-    color: #1c1917;
+    color: #0F172A;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -44,9 +44,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d6d0c4;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b8b0a0;
+  background: #94a3b8;
 }

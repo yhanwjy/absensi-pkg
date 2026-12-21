@@ -181,6 +181,8 @@ export interface FaceDescriptorItem {
   work_days_mask?: string;
   holiday_work?: boolean;
   rules?: ShiftRule[];
+  today_is_off?: boolean;
+  shift_slot?: number | null;
   face_descriptor: number[];
   face_photo: string | null;
 }

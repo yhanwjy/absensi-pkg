@@ -516,6 +516,8 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                           });
                         }
                       }
+                    } else if (match.employee.today_is_off) {
+                      skipText = `${match.employee.name} — Jadwal OFF / Libur hari ini`;
                     } else if (todayRec?.clock_in && todayRec?.clock_out) {
                       skipText = `${match.employee.name} — Sudah absen hari ini`;
                     } else if (todayRec?.clock_in && !todayRec.clock_out) {
@@ -1056,7 +1058,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -10, scale: 0.96 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="pointer-events-auto w-auto max-w-[380px] rounded-2xl border border-white/15 bg-[#191222]/88 p-2 text-white shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+                    className="pointer-events-auto w-auto max-w-[380px] rounded-2xl border border-white/15 bg-[#0F172A]/90 p-2 text-white shadow-[0_14px_40px_-10px_rgba(15,23,42,0.65)] backdrop-blur-xl"
                   >
                     <div className="flex items-center justify-between gap-3 px-1">
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -1095,7 +1097,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                       </button>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#D45B1A] px-3 py-1.5 text-white shadow-inner">
+                    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] px-3 py-1.5 text-white shadow-inner">
                       <div className="flex min-w-0 items-center gap-2">
                         {pendingChallenge.requiredPose === 'THUMBS_UP' ? (
                           <ThumbsUp className="h-3.5 w-3.5 shrink-0" />
@@ -1126,7 +1128,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -10, scale: 0.96 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="pointer-events-auto w-auto max-w-[400px] rounded-2xl border border-white/15 bg-[#191222]/90 p-2.5 text-white shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+                    className="pointer-events-auto w-auto max-w-[400px] rounded-2xl border border-white/15 bg-[#0F172A]/92 p-2.5 text-white shadow-[0_14px_40px_-10px_rgba(15,23,42,0.65)] backdrop-blur-xl"
                   >
                     <div className="flex items-center gap-2.5">
                       {feedback.photo ? (
@@ -1202,7 +1204,7 @@ export default function TerminalPage({ sseConnected, onSwitchToPortal, kioskLock
             </div>
 
             <div className="pointer-events-none absolute inset-x-4 bottom-3 flex justify-center">
-              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/12 bg-[#191222]/80 px-3.5 py-1.5 text-[11px] font-medium text-white/95 shadow-lg backdrop-blur-md">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/12 bg-[#0F172A]/85 px-3.5 py-1.5 text-[11px] font-medium text-white/95 shadow-lg backdrop-blur-md">
                 {adminGateOpen ? (
                   <PauseCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 ) : !modelsReady ? (

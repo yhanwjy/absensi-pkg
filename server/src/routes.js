@@ -1021,13 +1021,49 @@ export function createApiRouter() {
     return res.status(401).json({ error: 'Terminal ID / Kode Aktivasi tidak valid.' });
   });
 
+  function applyShiftOverrideToRow(emp, overrideRow) {
+    if (!overrideRow) return { ...emp, today_is_off: false, shift_slot: null };
+    if (overrideRow.is_off) return { ...emp, today_is_off: true, shift_slot: null };
+    let overriddenRulesJson = overrideRow.rules_json;
+    if (overrideRow.shift_slot && overrideRow.shift_tabs_json) {
+      try {
+        const tabs = JSON.parse(overrideRow.shift_tabs_json);
+        const matchedTab = Array.isArray(tabs)
+          ? tabs.find((t) => Number(t.slot) === Number(overrideRow.shift_slot))
+          : null;
+        if (matchedTab && Array.isArray(matchedTab.rules) && matchedTab.rules.length > 0) {
+          overriddenRulesJson = JSON.stringify(matchedTab.rules);
+        }
+      } catch {
+        // fallback to base shift rules
+      }
+    }
+    return {
+      ...emp,
+      shift_id: overrideRow.shift_id || emp.shift_id,
+      shift_name: overrideRow.shift_name || emp.shift_name,
+      start_time: overrideRow.start_time || emp.start_time,
+      end_time: overrideRow.end_time || emp.end_time,
+      grace_minutes: overrideRow.grace_minutes ?? emp.grace_minutes,
+      is_flexible: overrideRow.is_flexible ?? emp.is_flexible,
+      required_work_minutes: overrideRow.required_work_minutes ?? emp.required_work_minutes,
+      work_days: overrideRow.work_days ?? emp.work_days,
+      work_days_mask: overrideRow.work_days_mask ?? emp.work_days_mask,
+      holiday_work: overrideRow.holiday_work ?? emp.holiday_work,
+      rules_json: overriddenRulesJson,
+      shift_slot: overrideRow.shift_slot || null,
+      today_is_off: false,
+    };
+  }
+
   // --- Biometric Face Descriptors (Terminal Kiosk) ---
   router.get('/face/descriptors', requireAuthOrKiosk, (req, res) => {
-    cachedJson(req, res, { key: 'face:descriptors', ttlMs: 60000, tags: ['employees', 'face'] }, () => {
+    const today = getTodayStr();
+    cachedJson(req, res, { key: `face:descriptors:${today}`, ttlMs: 60000, tags: ['employees', 'face', 'shifts'] }, () => {
       const rows = db
         .prepare(`
           SELECT e.id, e.nik, e.name, e.department, e.role, e.avatar_color, e.gender, e.is_terminal_admin,
-                 e.attendance_mode, e.location_id,
+                 e.shift_id, e.attendance_mode, e.location_id,
                  e.face_descriptor, e.face_photo, s.start_time, s.end_time, s.name as shift_name,
                  s.grace_minutes, s.is_flexible, s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json
           FROM employees e
@@ -1035,14 +1071,29 @@ export function createApiRouter() {
           WHERE e.status = 'active' AND e.face_descriptor IS NOT NULL
         `)
         .all();
+      const overrideRows = db
+        .prepare(`
+          SELECT o.employee_id, o.shift_slot, o.is_off, COALESCE(o.shift_id, e.shift_id) as shift_id,
+                 s.name as shift_name, s.start_time, s.end_time, s.grace_minutes, s.is_flexible,
+                 s.required_work_minutes, s.work_days, s.work_days_mask, s.holiday_work, s.rules_json, s.shift_tabs_json
+          FROM shift_overrides o
+          JOIN employees e ON e.id = o.employee_id
+          LEFT JOIN shifts s ON s.id = COALESCE(o.shift_id, e.shift_id)
+          WHERE o.date = ?
+        `)
+        .all(today);
+      const ovMap = new Map(overrideRows.map((o) => [o.employee_id, o]));
       return rows.map((r) => {
-        const hydrated = hydrateShiftFields(r);
+        const merged = applyShiftOverrideToRow(r, ovMap.get(r.id));
+        const hydrated = hydrateShiftFields(merged);
         return {
-          ...r,
+          ...merged,
           ...hydrated,
           attendance_mode: r.attendance_mode || 'TERMINAL_FACE',
           gender: r.gender === 'P' ? 'P' : 'L',
           is_terminal_admin: Boolean(r.is_terminal_admin),
+          today_is_off: Boolean(merged.today_is_off),
+          shift_slot: merged.shift_slot ?? null,
           face_descriptor: JSON.parse(r.face_descriptor),
         };
       });
@@ -1112,7 +1163,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/employees/:id/face', requireHrAdmin, (req, res) => {
+  router.delete('/employees/:id/face', requirePortalPermission('employees'), (req, res) => {
     const id = Number(req.params.id);
     const target = db.prepare('SELECT id, nik, system_role FROM employees WHERE id = ?').get(id);
     if (!target) return res.status(404).json({ error: 'Karyawan tidak ditemukan' });
@@ -1386,7 +1437,6 @@ export function createApiRouter() {
     const nowMins = parseHHMMToMinutes(nowTime.slice(0, 5));
 
     // Apply approved Shift Swap or Monthly Shift Schedule override for today if any
-    let effectiveEmp = emp;
     const todayOverride = db
       .prepare(`
         SELECT o.shift_slot, o.is_off, s.id as shift_id, s.name as shift_name, s.start_time, s.end_time, s.grace_minutes,
@@ -1397,23 +1447,7 @@ export function createApiRouter() {
         LIMIT 1
       `)
       .get(emp.shift_id, emp.id, today);
-    if (todayOverride && !todayOverride.is_off) {
-      let overriddenRulesJson = todayOverride.rules_json;
-      if (todayOverride.shift_slot && todayOverride.shift_tabs_json) {
-        try {
-          const tabs = JSON.parse(todayOverride.shift_tabs_json);
-          const matchedTab = Array.isArray(tabs)
-            ? tabs.find((t) => Number(t.slot) === Number(todayOverride.shift_slot))
-            : null;
-          if (matchedTab && Array.isArray(matchedTab.rules) && matchedTab.rules.length > 0) {
-            overriddenRulesJson = JSON.stringify(matchedTab.rules);
-          }
-        } catch {
-          // fallback to base shift rules
-        }
-      }
-      effectiveEmp = { ...emp, ...todayOverride, rules_json: overriddenRulesJson };
-    }
+    const effectiveEmp = applyShiftOverrideToRow(emp, todayOverride);
 
     const hydratedShift = hydrateShiftFields(effectiveEmp);
     const officeLoc = locationLabel || settings.office_name || 'Graha PKG, Jakarta Selatan';
@@ -2303,7 +2337,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/attendance/manual', requireHrAdmin, (req, res) => {
+  router.post('/attendance/manual', requirePortalPermission('attendance'), (req, res) => {
     const { employee_id, date, clock_in, clock_out = null, status = 'Hadir', work_mode = 'WFO', notes = 'Input manual HR' } = req.body || {};
     if (!employee_id || !date) return res.status(400).json({ error: 'Karyawan dan tanggal wajib diisi' });
     let workMinutes = 0;
@@ -2329,7 +2363,14 @@ export function createApiRouter() {
     res.status(201).json({ ok: true });
   });
 
-  router.patch('/attendance/:id', requireHrAdmin, (req, res) => {
+  router.patch('/attendance/:id', (req, res, next) => {
+    requireAuth(req, res, () => {
+      if (hasPortalPermission(req.authUser, 'attendance') || hasSuperPermission(req.authUser, 'attendance_testing')) {
+        return next();
+      }
+      return res.status(403).json({ error: 'Akses ditolak: Anda tidak memiliki izin mengubah absensi.' });
+    });
+  }, (req, res) => {
     const id = Number(req.params.id);
     const { clock_in, clock_out, status, work_mode, notes } = req.body || {};
     const existing = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
@@ -2708,7 +2749,7 @@ export function createApiRouter() {
     return res.json({ month: targetMonth, rows: summary });
   });
 
-  router.get('/attendance/export', requireHrAdmin, (req, res) => {
+  router.get('/attendance/export', requirePortalPermission('attendance'), (req, res) => {
     const { start_date, end_date } = req.query;
     const conds = ['1=1'];
     const params = [];
@@ -2921,7 +2962,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true, count: validated.length, status: 'approved' });
   });
 
-  router.patch('/overtime/:id', requireHrAdmin, (req, res) => {
+  router.patch('/overtime/:id', requirePortalPermission('overtime'), (req, res) => {
     const id = Number(req.params.id);
     const { status, reviewed_by } = req.body || {};
     if (!['approved', 'rejected', 'pending'].includes(status)) {
@@ -2941,7 +2982,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/overtime/:id', requireHrAdmin, (req, res) => {
+  router.delete('/overtime/:id', requirePortalPermission('overtime'), (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT employee_id, date FROM overtime_logs WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Data lembur tidak ditemukan' });
@@ -3511,7 +3552,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/shifts', requireHrAdmin, (req, res) => {
+  router.post('/shifts', requirePortalPermission('shifts_locations'), (req, res) => {
     const body = req.body || {};
     const { name, code, holiday_work = false, color = '#16a34a', category = 'Umum', short_code = '' } = body;
     const baseRules = normalizeShiftRules(body.rules, body);
@@ -3553,7 +3594,7 @@ export function createApiRouter() {
     }
   });
 
-  router.patch('/shifts/:id', requireHrAdmin, (req, res) => {
+  router.patch('/shifts/:id', requirePortalPermission('shifts_locations'), (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM shifts WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Shift tidak ditemukan' });
@@ -3730,7 +3771,8 @@ export function createApiRouter() {
       `).run(empId, String(date), resolved.shift.id);
     }
 
-    hotCache.invalidateTags(['shifts', 'employees', 'bundle']);
+    hotCache.invalidateTags(['shifts', 'employees', 'face', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'ROSTER_UPDATED', date });
     res.json({
       ok: true,
       type: resolved.type,
@@ -3887,7 +3929,8 @@ export function createApiRouter() {
     }
 
     audit(req, 'IMPORT_ROSTER', 'shift', month, `Import roster ${month}: ${employeesAffected} karyawan, ${updatedCells} jadwal`);
-    hotCache.invalidateTags(['shifts', 'employees', 'bundle']);
+    hotCache.invalidateTags(['shifts', 'employees', 'face', 'bundle']);
+    broadcastEvent('employee_updated', { action: 'ROSTER_IMPORTED', month });
     res.json({ ok: true, month, employeesAffected, updatedCells, errors: errors.slice(0, 20) });
   });
 
@@ -4208,8 +4251,9 @@ export function createApiRouter() {
       return res.status(400).json({ error: 'Aksi tukar shift tidak valid.' });
     }
 
-    hotCache.invalidateTags(['bundle', 'requests', 'dashboard', 'employees']);
+    hotCache.invalidateTags(['bundle', 'requests', 'dashboard', 'employees', 'face']);
     broadcastEvent('request_updated', { action: 'SHIFT_SWAP_UPDATE', id });
+    broadcastEvent('employee_updated', { action: 'SHIFT_SWAP_UPDATE', id });
     res.json({ ok: true });
   });
 
@@ -4457,6 +4501,74 @@ export function createApiRouter() {
     res.json({ ok: true, count: rows.length });
   });
 
+  router.post('/payslips/:id/unpublish', requirePortalPermission('payroll'), (req, res) => {
+    const id = Number(req.params.id);
+    const slip = db
+      .prepare('SELECT p.*, e.job_level, e.nik FROM payslips p JOIN employees e ON e.id = p.employee_id WHERE p.id = ?')
+      .get(id);
+    if (!slip) return res.status(404).json({ error: 'Slip gaji tidak ditemukan' });
+    if (!canAccessSalaryOf(req.authUser, slip)) {
+      return res.status(403).json({ error: 'Tidak berwenang menarik slip gaji level ini.' });
+    }
+    db.prepare("UPDATE payslips SET status = 'draft', published_by = NULL, published_at = NULL WHERE id = ?").run(id);
+    audit(req, 'UNPUBLISH_PAYSLIP', 'payroll', id, `Mengembalikan slip gaji ${slip.nik} bulan ${slip.month} ke status Draft`);
+    hotCache.invalidateTags(['payroll', 'bundle']);
+    broadcastEvent('payslip_published', { month: slip.month, employee_id: slip.employee_id, status: 'draft' });
+    res.json({ ok: true });
+  });
+
+  router.get('/payslips/export-xlsx', requirePortalPermission('payroll'), (req, res) => {
+    const today = getTodayStr();
+    const monthParam = String(req.query.month || '').slice(0, 7);
+    const targetMonth = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+
+    const rows = db
+      .prepare(`
+        SELECT p.*, e.nik, e.name, e.department, e.role, e.job_level
+        FROM payslips p
+        JOIN employees e ON e.id = p.employee_id
+        WHERE p.month = ?
+        ORDER BY e.nik ASC
+      `)
+      .all(targetMonth)
+      .filter((r) => canAccessSalaryOf(req.authUser, r));
+
+    const sheetRows = rows.map((r) => ({
+      NIK: r.nik,
+      Nama: r.name,
+      Departemen: r.department,
+      Jabatan: r.role,
+      Jenis_Gaji: r.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan',
+      Hari_Kerja: r.work_days_expected,
+      Hadir: r.present_days,
+      Cuti_Izin: r.leave_days,
+      Alpa: r.alpha_days,
+      Sisa_Cuti: r.leave_balance_after,
+      Lembur_Jam: Number((Number(r.approved_overtime_minutes || 0) / 60).toFixed(2)),
+      Gaji_Dasar: Number(r.base_pay || 0),
+      Transport: Number(r.transport_pay || 0),
+      Uang_Makan: Number(r.meal_pay || 0),
+      Insentif: Number(r.incentive_pay || 0),
+      Tunjangan_Lain: Number(r.other_allowance_pay || 0),
+      Lembur_Rp: Number(r.overtime_pay || 0),
+      Potongan_Rp: Number(r.deduction_pay || 0),
+      Total_Diterima: Number(r.total_pay || 0),
+      Status: r.status === 'published' ? 'Terbit' : 'Draft',
+      Catatan: r.notes || '',
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(
+      sheetRows.length ? sheetRows : [{ Info: `Belum ada data slip gaji untuk bulan ${targetMonth}` }]
+    );
+    XLSX.utils.book_append_sheet(wb, ws, `Payroll_${targetMonth}`);
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    audit(req, 'EXPORT_PAYROLL_EXCEL', 'payroll', targetMonth, `Mengunduh rekap payroll Excel bulan ${targetMonth} (${rows.length} karyawan)`);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="rekap-gaji-pkg-${targetMonth}.xlsx"`);
+    res.send(buf);
+  });
+
   router.get('/my/payslips', requireAuth, (req, res) => {
     const rows = db
       .prepare(`
@@ -4475,8 +4587,9 @@ export function createApiRouter() {
     cachedJson(req, res, { key: 'settings:api', ttlMs: 60000, tags: ['settings'] }, () => getSettingsMap());
   });
 
-  router.patch('/settings', requireHrAdmin, (req, res) => {
+  router.patch('/settings', requireAuth, (req, res) => {
     const updates = req.body || {};
+    const keys = Object.keys(updates);
     if (
       updates.auto_update_enabled !== undefined &&
       !hasSuperPermission(req.authUser, 'system_maintenance')
@@ -4484,6 +4597,14 @@ export function createApiRouter() {
       return res.status(403).json({
         error: 'Hanya Super User atau akun terotorisasi Sistem yang dapat mengubah pengaturan Auto-Sync.',
       });
+    }
+    const testingOnlyKeys = new Set(['lock_checkout_to_shift', 'min_scan_gap_minutes']);
+    const isTestingPatch = keys.length > 0 && keys.every((k) => testingOnlyKeys.has(k));
+    const allowedSettings =
+      hasPortalPermission(req.authUser, 'shifts_locations') ||
+      (isTestingPatch && hasSuperPermission(req.authUser, 'attendance_testing'));
+    if (!allowedSettings) {
+      return res.status(403).json({ error: 'Akses ditolak: Anda tidak memiliki izin mengubah pengaturan ini.' });
     }
     const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
     db.exec('BEGIN');
@@ -4663,7 +4784,7 @@ export function createApiRouter() {
   });
 
   // --- Export Laporan Excel (.xlsx) Multi-Sheet ---
-  router.get('/attendance/export-xlsx', requireHrAdmin, (req, res) => {
+  router.get('/attendance/export-xlsx', requirePortalPermission('attendance'), (req, res) => {
     const today = getTodayStr();
     const monthParam = String(req.query.month || '').slice(0, 7);
     const targetMonth = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
@@ -4776,7 +4897,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/holidays', requireHrAdmin, (req, res) => {
+  router.post('/holidays', requirePortalPermission('shifts_locations'), (req, res) => {
     const { date, name } = req.body || {};
     if (!date || !name) {
       return res.status(400).json({ error: 'Tanggal dan nama hari libur wajib diisi' });
@@ -4788,7 +4909,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true });
   });
 
-  router.delete('/holidays/:date', requireHrAdmin, (req, res) => {
+  router.delete('/holidays/:date', requirePortalPermission('shifts_locations'), (req, res) => {
     db.prepare('DELETE FROM holidays WHERE date = ?').run(String(req.params.date).slice(0, 10));
     hotCache.invalidateTags(['holidays', 'bundle']);
     broadcastEvent('settings_updated', { action: 'HOLIDAY_REMOVED', date: req.params.date });
@@ -4805,7 +4926,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/locations', requireHrAdmin, (req, res) => {
+  router.post('/locations', requirePortalPermission('shifts_locations'), (req, res) => {
     const { name, address = '', lat, lng, radius_meters = 150 } = req.body || {};
     if (!name || lat === undefined || lng === undefined) {
       return res.status(400).json({ error: 'Nama tempat, latitude, dan longitude wajib diisi' });
@@ -4818,7 +4939,7 @@ export function createApiRouter() {
     res.status(201).json({ ok: true, id: info.lastInsertRowid });
   });
 
-  router.patch('/locations/:id', requireHrAdmin, (req, res) => {
+  router.patch('/locations/:id', requirePortalPermission('shifts_locations'), (req, res) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM locations WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Lokasi tidak ditemukan' });
@@ -4839,7 +4960,7 @@ export function createApiRouter() {
     res.json({ ok: true });
   });
 
-  router.delete('/locations/:id', requireHrAdmin, (req, res) => {
+  router.delete('/locations/:id', requirePortalPermission('shifts_locations'), (req, res) => {
     const id = Number(req.params.id);
     if (id === 1) {
       return res.status(400).json({ error: 'Lokasi utama kantor tidak dapat dihapus' });
@@ -5397,7 +5518,7 @@ export function createApiRouter() {
   }
 
   // --- Sundanese Voice Engine (Gemini TTS Multi-Key Failover + Local WAV Cache) ---
-  router.get('/voice/status', requireHrAdmin, (_req, res) => {
+  router.get('/voice/status', requirePortalPermission('shifts_locations'), (_req, res) => {
     const employees = db
       .prepare("SELECT id, nik, name, gender FROM employees WHERE status = 'active' ORDER BY id ASC")
       .all();
@@ -5420,7 +5541,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/voice/config', requireHrAdmin, (req, res) => {
+  router.post('/voice/config', requirePortalPermission('shifts_locations'), (req, res) => {
     const { apiKeys, appendKeys, characterMode, engineMode } = req.body || {};
     const upsert = db.prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -5453,7 +5574,7 @@ export function createApiRouter() {
     });
   });
 
-  router.post('/voice/generate', requireHrAdmin, async (req, res) => {
+  router.post('/voice/generate', requirePortalPermission('shifts_locations'), async (req, res) => {
     const { pack = 'core', force = false, apiKeys, characterMode } = req.body || {};
     const upsert = db.prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -5496,7 +5617,7 @@ export function createApiRouter() {
     return res.status(202).json({ ok: true, ...started });
   });
 
-  router.post('/voice/test', requireHrAdmin, async (req, res) => {
+  router.post('/voice/test', requirePortalPermission('shifts_locations'), async (req, res) => {
     const { charId = 'kabayan', text, apiKeys } = req.body || {};
     if (typeof apiKeys === 'string' && apiKeys.trim()) {
       db.prepare(
@@ -5590,7 +5711,7 @@ export function createApiRouter() {
     return fs.createReadStream(getClipFilePath(clipId)).pipe(res);
   });
 
-  router.delete('/voice/cache', requireHrAdmin, (_req, res) => {
+  router.delete('/voice/cache', requirePortalPermission('shifts_locations'), (_req, res) => {
     const removed = voiceManager.clearCache();
     res.json({ ok: true, removed });
   });

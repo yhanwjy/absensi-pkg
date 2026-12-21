@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Banknote, Calculator, CheckCircle2, Edit3, Send, Sparkles, X } from 'lucide-react';
+import { Banknote, Calculator, CheckCircle2, Download, Edit3, FileSpreadsheet, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { type JobLevel, type Payslip, type SalaryConfig } from '@absensi/shared';
 import { CustomMonthPicker, CustomSelect } from './CustomControls';
 
@@ -16,6 +16,20 @@ function formatRp(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(
     Number(n || 0)
   );
+}
+
+function downloadPayslipHtml(slip: Payslip) {
+  const tunjHadir = slip.transport_pay + slip.meal_pay + slip.incentive_pay + slip.other_allowance_pay;
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slip Gaji ${slip.name} (${slip.month})</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;padding:24px}.card{max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px}h1{margin:0;font-size:20px}p{margin:4px 0;color:#475569;font-size:13px}.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:13px}.total{display:flex;justify-content:space-between;padding-top:14px;font-size:16px;font-weight:800;color:#15803d}.btn{margin-top:16px;width:100%;padding:10px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body><div class="card"><h1>SLIP GAJI KARYAWAN — PKG</h1><p>Periode: ${slip.month} • Jenis: ${slip.payroll_type}</p><hr style="border:0;border-top:1px solid #e2e8f0;margin:12px 0"><div class="row"><span>Nama / NIK</span><b>${slip.name || ''} (${slip.nik || ''})</b></div><div class="row"><span>Departemen / Jabatan</span><b>${slip.department || ''} • ${slip.role || ''}</b></div><div class="row"><span>Kehadiran / Alpa / Sisa Cuti</span><b>${slip.present_days} hr hadir • ${slip.alpha_days} alpa • Sisa cuti: ${slip.leave_balance_after} hr</b></div><div class="row"><span>Gaji Dasar</span><b>${formatRp(slip.base_pay)}</b></div><div class="row"><span>Tunjangan Transport (${slip.present_days} hr)</span><b>${formatRp(slip.transport_pay)}</b></div><div class="row"><span>Uang Makan (${slip.present_days} hr)</span><b>${formatRp(slip.meal_pay)}</b></div><div class="row"><span>Insentif (${slip.present_days} hr)</span><b>${formatRp(slip.incentive_pay)}</b></div><div class="row"><span>Tunjangan Lain</span><b>${formatRp(slip.other_allowance_pay)}</b></div><div class="row"><span>Total Tunjangan</span><b>${formatRp(tunjHadir)}</b></div><div class="row"><span>Lembur (${(slip.approved_overtime_minutes / 60).toFixed(1)} jam)</span><b>${formatRp(slip.overtime_pay)}</b></div><div class="row"><span>Potongan</span><b>-${formatRp(slip.deduction_pay)}</b></div><div class="total"><span>TOTAL DITERIMA</span><span>${formatRp(slip.total_pay)}</span></div>${slip.notes ? `<p style="margin-top:10px">Catatan: ${slip.notes}</p>` : ''}<p style="margin-top:12px;font-size:11px;color:#64748b">Status: ${slip.status === 'published' ? 'Terbit' : 'Draft'} ${slip.published_by ? `• Oleh: ${slip.published_by}` : ''}</p><button class="btn" onclick="window.print()">Cetak / Simpan sebagai PDF</button></div></body></html>`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Slip-Gaji-${slip.nik || slip.employee_id}-${slip.month}.html`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
@@ -93,6 +107,41 @@ export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
     if (res.ok) {
       onToast(`Slip gaji ${slip.name} diterbitkan ke HP karyawan`);
       void loadSlips();
+    }
+  };
+
+  const handleUnpublishSlip = async (slip: Payslip) => {
+    const res = await fetch(`/api/payslips/${slip.id}/unpublish`, { method: 'POST' });
+    if (res.ok) {
+      onToast(`Slip gaji ${slip.name} dikembalikan ke status Draft`);
+      void loadSlips();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      onToast(data.error || 'Gagal mengembalikan slip gaji ke Draft');
+    }
+  };
+
+  const handleExportExcel = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/payslips/export-xlsx?month=${encodeURIComponent(month)}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        onToast(d.error || 'Gagal mengunduh rekap gaji Excel');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-gaji-pkg-${month}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      onToast(`Rekap gaji Excel bulan ${month} diunduh`);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -252,6 +301,15 @@ export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
                 <Sparkles className="h-3.5 w-3.5" />
                 Hitung Penggajian Bulan Ini
               </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleExportExcel()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                Export Excel
+              </button>
             </div>
             {slips.some((s) => s.status === 'draft') && (
               <button
@@ -341,18 +399,37 @@ export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
+                              onClick={() => downloadPayslipHtml(sl)}
+                              title="Unduh / Cetak Slip"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              <Download className="h-3 w-3 text-blue-600" />
+                              Slip
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setEditingSlip({ ...sl })}
                               className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                             >
                               Sesuaikan
                             </button>
-                            {sl.status !== 'published' && (
+                            {sl.status !== 'published' ? (
                               <button
                                 type="button"
                                 onClick={() => void handlePublishSlip(sl)}
                                 className="rounded-xl bg-blue-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700"
                               >
                                 Terbitkan
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleUnpublishSlip(sl)}
+                                title="Kembalikan ke Draft"
+                                className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Draft
                               </button>
                             )}
                           </div>
