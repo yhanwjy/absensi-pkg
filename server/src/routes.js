@@ -2318,42 +2318,137 @@ export function createApiRouter() {
   });
 
   // --- Attendance List ---
+  function buildAttendanceFilters(query = {}) {
+    const {
+      date,
+      start_date,
+      end_date,
+      employee_id,
+      department,
+      status,
+      method,
+      work_mode,
+      clock_out_state,
+      search,
+    } = query;
+    const conditions = ['1=1'];
+    const params = [];
+
+    if (date) {
+      conditions.push('a.date = ?');
+      params.push(String(date));
+    }
+    if (start_date) {
+      conditions.push('a.date >= ?');
+      params.push(String(start_date));
+    }
+    if (end_date) {
+      conditions.push('a.date <= ?');
+      params.push(String(end_date));
+    }
+    if (employee_id) {
+      conditions.push('a.employee_id = ?');
+      params.push(Number(employee_id));
+    }
+    if (department && department !== 'ALL') {
+      conditions.push('e.department = ?');
+      params.push(String(department));
+    }
+    if (status && status !== 'ALL') {
+      conditions.push('a.status = ?');
+      params.push(String(status));
+    }
+    if (method && method !== 'ALL') {
+      conditions.push('a.method_in = ?');
+      params.push(String(method));
+    }
+    if (work_mode && work_mode !== 'ALL') {
+      conditions.push('a.work_mode = ?');
+      params.push(String(work_mode));
+    }
+    if (clock_out_state === 'OPEN') {
+      conditions.push('a.clock_out IS NULL');
+    } else if (clock_out_state === 'CLOSED') {
+      conditions.push('a.clock_out IS NOT NULL');
+    }
+    if (search && String(search).trim()) {
+      conditions.push('(LOWER(e.name) LIKE ? OR LOWER(e.nik) LIKE ? OR LOWER(e.department) LIKE ?)');
+      const q = `%${String(search).trim().toLowerCase()}%`;
+      params.push(q, q, q);
+    }
+
+    return { whereSql: conditions.join(' AND '), params };
+  }
+
   router.get('/attendance', requireAuthOrKiosk, (req, res) => {
-    const { date, start_date, end_date, employee_id, department, status, search, limit = '150' } = req.query;
-    const cacheKey = `att:${date || ''}:${start_date || ''}:${end_date || ''}:${employee_id || ''}:${department || 'all'}:${status || 'all'}:${search || ''}:${limit}`;
+    const {
+      date,
+      start_date,
+      end_date,
+      employee_id,
+      department,
+      status,
+      method,
+      work_mode,
+      clock_out_state,
+      search,
+      limit = '150',
+      paginated,
+      page = '1',
+      pageSize = '25',
+    } = req.query;
+    const isPaginated = paginated === '1' || paginated === 'true';
+    const cleanPageSize = Math.min(100, Math.max(10, Number(pageSize) || 25));
+    const requestedPage = Math.max(1, Number(page) || 1);
+
+    const cacheKey = isPaginated
+      ? `att:p:${date || ''}:${start_date || ''}:${end_date || ''}:${employee_id || ''}:${department || 'all'}:${status || 'all'}:${method || 'all'}:${work_mode || 'all'}:${clock_out_state || 'all'}:${search || ''}:${requestedPage}:${cleanPageSize}`
+      : `att:${date || ''}:${start_date || ''}:${end_date || ''}:${employee_id || ''}:${department || 'all'}:${status || 'all'}:${method || 'all'}:${work_mode || 'all'}:${clock_out_state || 'all'}:${search || ''}:${limit}`;
 
     cachedJson(req, res, { key: cacheKey, ttlMs: 15000, tags: ['attendance'] }, () => {
-      const conditions = ['1=1'];
-      const params = [];
+      const { whereSql, params } = buildAttendanceFilters(req.query);
 
-      if (date) {
-        conditions.push('a.date = ?');
-        params.push(String(date));
-      }
-      if (start_date) {
-        conditions.push('a.date >= ?');
-        params.push(String(start_date));
-      }
-      if (end_date) {
-        conditions.push('a.date <= ?');
-        params.push(String(end_date));
-      }
-      if (employee_id) {
-        conditions.push('a.employee_id = ?');
-        params.push(Number(employee_id));
-      }
-      if (department && department !== 'ALL') {
-        conditions.push('e.department = ?');
-        params.push(String(department));
-      }
-      if (status && status !== 'ALL') {
-        conditions.push('a.status = ?');
-        params.push(String(status));
-      }
-      if (search) {
-        conditions.push('(LOWER(e.name) LIKE ? OR LOWER(e.nik) LIKE ?)');
-        const q = `%${String(search).toLowerCase()}%`;
-        params.push(q, q);
+      if (isPaginated) {
+        const agg = db
+          .prepare(`
+            SELECT
+              COUNT(*) as total,
+              COALESCE(SUM(CASE WHEN a.status = 'Terlambat' THEN 1 ELSE 0 END), 0) as lateCount,
+              COALESCE(SUM(CASE WHEN a.clock_out IS NULL THEN 1 ELSE 0 END), 0) as openCount
+            FROM attendance a
+            JOIN employees e ON e.id = a.employee_id
+            WHERE ${whereSql}
+          `)
+          .get(...params);
+
+        const total = Number(agg?.total || 0);
+        const totalPages = Math.max(1, Math.ceil(total / cleanPageSize));
+        const safePage = Math.min(requestedPage, totalPages);
+        const offset = (safePage - 1) * cleanPageSize;
+
+        const rows = db
+          .prepare(`
+            SELECT a.*, e.nik, e.name, e.department, e.role, e.avatar_color, s.name as shift_name
+            FROM attendance a
+            JOIN employees e ON e.id = a.employee_id
+            JOIN shifts s ON s.id = e.shift_id
+            WHERE ${whereSql}
+            ORDER BY a.date DESC, a.clock_in DESC, a.id DESC
+            LIMIT ? OFFSET ?
+          `)
+          .all(...params, cleanPageSize, offset);
+
+        return {
+          rows,
+          total,
+          page: safePage,
+          pageSize: cleanPageSize,
+          totalPages,
+          stats: {
+            lateCount: Number(agg?.lateCount || 0),
+            openCount: Number(agg?.openCount || 0),
+          },
+        };
       }
 
       const sql = `
@@ -2361,7 +2456,7 @@ export function createApiRouter() {
         FROM attendance a
         JOIN employees e ON e.id = a.employee_id
         JOIN shifts s ON s.id = e.shift_id
-        WHERE ${conditions.join(' AND ')}
+        WHERE ${whereSql}
         ORDER BY a.date DESC, a.clock_in DESC
         LIMIT ?
       `;
@@ -2783,23 +2878,13 @@ export function createApiRouter() {
   });
 
   router.get('/attendance/export', requirePortalPermission('attendance'), (req, res) => {
-    const { start_date, end_date } = req.query;
-    const conds = ['1=1'];
-    const params = [];
-    if (start_date) {
-      conds.push('a.date >= ?');
-      params.push(String(start_date));
-    }
-    if (end_date) {
-      conds.push('a.date <= ?');
-      params.push(String(end_date));
-    }
+    const { whereSql, params } = buildAttendanceFilters(req.query);
     const rows = db
       .prepare(`
         SELECT a.date, e.nik, e.name, e.department, e.role, a.work_mode, a.clock_in, a.clock_out, a.status, a.late_minutes, a.work_minutes, a.overtime_minutes, a.method_in, a.face_confidence, a.location_in
         FROM attendance a JOIN employees e ON e.id = a.employee_id
-        WHERE ${conds.join(' AND ')}
-        ORDER BY a.date DESC, e.nik ASC LIMIT 1500
+        WHERE ${whereSql}
+        ORDER BY a.date DESC, e.nik ASC LIMIT 3000
       `)
       .all(...params);
 

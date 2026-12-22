@@ -77,7 +77,8 @@ import { FaceEnrollModal } from '../components/FaceEnrollModal';
 import { FaceCheckModal } from '../components/FaceCheckModal';
 import { VoiceSettingsCard } from '../components/VoiceSettingsCard';
 import { MonthlyRecapTab } from '../components/MonthlyRecapTab';
-import { CustomCheckbox, CustomDatePicker, CustomDateRangePicker, CustomSelect, CustomTimePicker, RowActionMenu } from '../components/CustomControls';
+import { CustomCheckbox, CustomDatePicker, CustomSelect, CustomTimePicker, RowActionMenu } from '../components/CustomControls';
+import { AttendanceDataTab, type AttendanceExportFilterParams } from '../components/AttendanceDataTab';
 import { ModernTrendChart } from '../components/ModernTrendChart';
 import { EmployeeSelect } from '../components/EmployeeSelect';
 import { TestingPanel } from '../components/TestingPanel';
@@ -164,11 +165,7 @@ export default function PortalPage({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Masa Absen & Filters
-  const [search, setSearch] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [deptFilter, setDeptFilter] = useState('ALL');
+  const [attRefreshSignal, setAttRefreshSignal] = useState(0);
   const [reqFilter, setReqFilter] = useState<'ALL' | 'pending' | 'approved' | 'rejected'>('ALL');
   const [otFilter, setOtFilter] = useState<'ALL' | 'pending' | 'approved' | 'rejected'>('ALL');
   const [empSearch, setEmpSearch] = useState('');
@@ -334,21 +331,7 @@ export default function PortalPage({
     '/api/dashboard'
   );
 
-  const attUrl = useMemo(() => {
-    const p = new URLSearchParams();
-    if (startDate) p.set('start_date', startDate);
-    if (endDate) p.set('end_date', endDate);
-    if (statusFilter !== 'ALL') p.set('status', statusFilter);
-    if (deptFilter !== 'ALL') p.set('department', deptFilter);
-    if (search.trim()) p.set('search', search.trim());
-    p.set('limit', '200');
-    return `/api/attendance?${p.toString()}`;
-  }, [startDate, endDate, statusFilter, deptFilter, search]);
-
-  const { data: attendanceList = [], refresh: refreshAtt } = useFastQuery<AttendanceRecord[]>(
-    `att:${startDate || 'all'}:${endDate || 'all'}:${statusFilter}:${deptFilter}:${search}`,
-    attUrl
-  );
+  const refreshAtt = () => setAttRefreshSignal((n) => n + 1);
 
   const { data: unclosedList = [], refresh: refreshUnclosed } = useFastQuery<UnclosedAttendanceRecord[]>(
     'att:unclosed',
@@ -583,12 +566,12 @@ export default function PortalPage({
       .catch(() => { });
   }, []);
 
-  const handleExportAttendanceXlsx = async () => {
+  const handleExportAttendanceXlsx = async (filters: AttendanceExportFilterParams) => {
     try {
-      const month = (startDate || new Date().toISOString().slice(0, 7)).slice(0, 7);
+      const month = (filters.startDate || new Date().toISOString().slice(0, 7)).slice(0, 7);
       const q = new URLSearchParams({ month });
-      if (startDate) q.set('start_date', startDate);
-      if (endDate) q.set('end_date', endDate);
+      if (filters.startDate) q.set('start_date', filters.startDate);
+      if (filters.endDate) q.set('end_date', filters.endDate);
       const res = await fetch(`/api/attendance/export-xlsx?${q.toString()}`);
       if (!res.ok) {
         showToast('Gagal mengekspor laporan Excel');
@@ -660,9 +643,18 @@ export default function PortalPage({
     }
   };
 
-  const handleExportAttendanceCsv = async () => {
+  const handleExportAttendanceCsv = async (filters: AttendanceExportFilterParams) => {
     try {
-      const res = await fetch(`/api/attendance/export?start_date=${startDate}&end_date=${endDate}`);
+      const q = new URLSearchParams();
+      if (filters.startDate) q.set('start_date', filters.startDate);
+      if (filters.endDate) q.set('end_date', filters.endDate);
+      if (filters.department !== 'ALL') q.set('department', filters.department);
+      if (filters.status !== 'ALL') q.set('status', filters.status);
+      if (filters.method !== 'ALL') q.set('method', filters.method);
+      if (filters.workMode !== 'ALL') q.set('work_mode', filters.workMode);
+      if (filters.clockOutState !== 'ALL') q.set('clock_out_state', filters.clockOutState);
+      if (filters.search) q.set('search', filters.search);
+      const res = await fetch(`/api/attendance/export?${q.toString()}`);
       if (!res.ok) {
         showToast('Gagal mengekspor data absensi');
         return;
@@ -671,7 +663,7 @@ export default function PortalPage({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `rekap-absensi-${startDate || 'semua'}.csv`;
+      a.download = `rekap-absensi-${filters.startDate || 'semua'}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -681,32 +673,13 @@ export default function PortalPage({
     }
   };
 
-  const applyMasaPreset = (preset: 'today' | '7d' | '30d' | 'all') => {
-    const today = new Date();
-    const fmt = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    if (preset === 'all') {
-      setStartDate('');
-      setEndDate('');
-    } else if (preset === 'today') {
-      const s = fmt(today);
-      setStartDate(s);
-      setEndDate(s);
-    } else if (preset === '7d') {
-      const prev = new Date(Date.now() - 6 * 86400000);
-      setStartDate(fmt(prev));
-      setEndDate(fmt(today));
-    } else {
-      const prev = new Date(Date.now() - 29 * 86400000);
-      setStartDate(fmt(prev));
-      setEndDate(fmt(today));
-    }
-  };
-
   const departments = useMemo(() => {
-    const s = new Set(employees.map((e) => e.department));
-    return ['ALL', ...Array.from(s)];
-  }, [employees]);
+    const s = new Set([
+      ...departmentsList.map((d) => d.name),
+      ...employees.map((e) => e.department),
+    ]);
+    return ['ALL', ...Array.from(s).filter(Boolean)];
+  }, [departmentsList, employees]);
 
   const filteredRequests = useMemo(() => {
     if (reqFilter === 'ALL') return requests;
@@ -2099,209 +2072,15 @@ export default function PortalPage({
 
             {/* MASA & DATA ABSEN */}
             {tab === 'attendance' && (
-              <motion.div
-                key="attendance"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="rounded-3xl border border-[#E2E8F0] bg-white"
-              >
-                {/* Masa Absen Preset + Custom Range */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] p-5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-[#0F172A]">Masa Absen:</span>
-                    {(
-                      [
-                        { id: 'all', label: 'Semua' },
-                        { id: 'today', label: 'Hari Ini' },
-                        { id: '7d', label: '7 Hari' },
-                        { id: '30d', label: '30 Hari' },
-                      ] as const
-                    ).map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => applyMasaPreset(p.id)}
-                        className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-semibold text-[#57534E] hover:bg-[#E2E8F0]"
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                    <CustomDateRangePicker
-                      startDate={startDate}
-                      endDate={endDate}
-                      onChange={(s, e) => {
-                        setStartDate(s);
-                        setEndDate(e);
-                      }}
-                      placeholder="Rentang tanggal"
-                      className="w-48"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                      <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Cari nama/NIK..."
-                        className="rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
-                      />
-                    </div>
-                    <CustomSelect
-                      value={deptFilter}
-                      onChange={setDeptFilter}
-                      className="w-36"
-                      options={departments.map((d) => ({
-                        value: d,
-                        label: d === 'ALL' ? 'Semua Dept' : d,
-                      }))}
-                    />
-                    <CustomSelect
-                      value={statusFilter}
-                      onChange={setStatusFilter}
-                      className="w-32"
-                      options={[
-                        { value: 'ALL', label: 'Semua Status' },
-                        { value: 'Hadir', label: 'Hadir' },
-                        { value: 'Terlambat', label: 'Terlambat' },
-                      ]}
-                    />
-                    <button
-                      onClick={() => setShowManualModal(true)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Input Manual
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportAttendanceCsv()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
-                    >
-                      <Download className="h-3.5 w-3.5 text-[#2563EB]" />
-                      CSV
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportAttendanceXlsx()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                    >
-                      <FileSpreadsheet className="h-3.5 w-3.5" />
-                      Excel
-                    </button>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#78716C]">
-                      <tr>
-                        <th className="px-5 py-3.5 font-semibold">Tanggal</th>
-                        <th className="px-5 py-3.5 font-semibold">Karyawan</th>
-                        <th className="px-5 py-3.5 font-semibold">Verifikasi Wajah / Metode</th>
-                        <th className="px-5 py-3.5 font-semibold">Masuk</th>
-                        <th className="px-5 py-3.5 font-semibold">Pulang</th>
-                        <th className="px-5 py-3.5 font-semibold">Durasi</th>
-                        <th className="px-5 py-3.5 font-semibold">Status</th>
-                        <th className="px-5 py-3.5 text-right font-semibold">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
-                      {attendanceList.map((row) => (
-                        <tr key={row.id} className="hover:bg-[#F8FAFC]">
-                          <td className="font-mono-num whitespace-nowrap px-5 py-3.5 text-[#57534E]">
-                            {formatIndonesianDate(row.date)}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2.5">
-                              {row.selfie_in ? (
-                                <img
-                                  src={row.selfie_in}
-                                  alt={row.name}
-                                  className="h-8 w-8 rounded-full object-cover ring-1 ring-[#E2E8F0]"
-                                />
-                              ) : (
-                                <div
-                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
-                                  style={{ backgroundColor: row.avatar_color || '#0F172A' }}
-                                >
-                                  {getInitials(row.name || 'K')}
-                                </div>
-                              )}
-                              <div>
-                                <div className="font-bold text-[#1C1917]">{row.name}</div>
-                                <div className="font-mono-num text-[11px] text-[#78716C]">
-                                  {row.nik} • {row.department}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 font-semibold text-[#0F172A]">
-                                {row.work_mode}
-                              </span>
-                              {row.face_confidence ? (
-                                <span className="font-mono-num rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                                  Wajah {row.face_confidence}%
-                                </span>
-                              ) : row.method_in === 'MOBILE_GPS_PHOTO' ? (
-                                <span className="font-mono-num rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                                  GPS Foto ({row.distance_meters ?? 0}m)
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="font-mono-num mt-0.5 text-[10px] text-[#A8A29E]">
-                              {row.gps_guard_status === 'VERIFIED_GPS'
-                                ? `${row.location_in || 'GPS'} • Anti-Fake OK`
-                                : row.method_in || '-'}
-                            </div>
-                          </td>
-                          <td className="font-mono-num px-5 py-3.5 font-bold text-[#1C1917]">
-                            {row.clock_in || '-'}
-                          </td>
-                          <td className="font-mono-num px-5 py-3.5 font-semibold text-[#57534E]">
-                            {row.clock_out || '-'}
-                          </td>
-                          <td className="font-mono-num px-5 py-3.5 text-[#57534E]">
-                            {formatDurationMinutes(row.work_minutes)}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <span
-                              className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${row.status === 'Terlambat'
-                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                }`}
-                            >
-                              {row.status}
-                              {row.late_minutes > 0 ? ` (${row.late_minutes}m)` : ''}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                onClick={() => setFaceCheckAttId(row.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#E2E8F0]"
-                              >
-                                <ScanFace className="h-3 w-3 text-[#2563EB]" />
-                                Cek Wajah
-                              </button>
-                              <button
-                                onClick={() => setEditingAtt({ ...row })}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1C1917] hover:bg-[#F8FAFC]"
-                              >
-                                <Edit3 className="h-3 w-3" />
-                                Koreksi
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </motion.div>
+              <AttendanceDataTab
+                departments={departments}
+                refreshSignal={attRefreshSignal}
+                onOpenManual={() => setShowManualModal(true)}
+                onOpenFaceCheck={(attId) => setFaceCheckAttId(attId)}
+                onEditRecord={(rec) => setEditingAtt(rec)}
+                onExportCsv={(f) => void handleExportAttendanceCsv(f)}
+                onExportXlsx={(f) => void handleExportAttendanceXlsx(f)}
+              />
             )}
 
             {/* REKAP BULANAN SIAP PAYROLL */}
