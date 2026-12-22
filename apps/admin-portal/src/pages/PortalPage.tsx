@@ -816,7 +816,7 @@ export default function PortalPage({
         shift_id: editingEmp.shift_id,
         attendance_mode: editingEmp.attendance_mode || 'TERMINAL_FACE',
         location_id: editingEmp.location_id ?? 1,
-        payroll_type: editingEmp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN',
+        payroll_type: ['BULANAN', 'HARIAN', 'BORONGAN'].includes(editingEmp.payroll_type || '') ? editingEmp.payroll_type : 'BULANAN',
         phone: editingEmp.phone,
         leave_quota: editingEmp.leave_quota,
         status: editingEmp.status,
@@ -2741,6 +2741,7 @@ export default function PortalPage({
                         { value: 'ALL', label: 'Semua Penggajian' },
                         { value: 'BULANAN', label: 'Bulanan' },
                         { value: 'HARIAN', label: 'Harian' },
+                        { value: 'BORONGAN', label: 'Borongan' },
                       ]}
                     />
                   </div>
@@ -2867,22 +2868,25 @@ export default function PortalPage({
 
                               <td className="px-3 py-3">
                                 <CustomSelect
-                                  value={emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
+                                  value={['BULANAN', 'HARIAN', 'BORONGAN'].includes(emp.payroll_type || '') ? (emp.payroll_type as string) : 'BULANAN'}
                                   disabled={!canModifyEmp}
                                   onChange={(val) =>
                                     void handlePatchEmployeeAccess(emp, {
                                       payroll_type: val as PayrollType,
                                     })
                                   }
-                                  className="w-[98px]"
+                                  className="w-[104px]"
                                   buttonClassName={
                                     emp.payroll_type === 'HARIAN'
                                       ? '!border-amber-200 !bg-amber-50 !text-amber-800 !py-1 !text-[11px]'
-                                      : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
+                                      : emp.payroll_type === 'BORONGAN'
+                                        ? '!border-violet-200 !bg-violet-50 !text-violet-800 !py-1 !text-[11px]'
+                                        : '!border-blue-200 !bg-blue-50 !text-blue-800 !py-1 !text-[11px]'
                                   }
                                   options={[
                                     { value: 'BULANAN', label: 'Bulanan' },
                                     { value: 'HARIAN', label: 'Harian' },
+                                    { value: 'BORONGAN', label: 'Borongan' },
                                   ]}
                                 />
                               </td>
@@ -4179,12 +4183,13 @@ export default function PortalPage({
               <div>
                 <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
                 <CustomSelect
-                  value={newEmp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
+                  value={['BULANAN', 'HARIAN', 'BORONGAN'].includes(newEmp.payroll_type) ? newEmp.payroll_type : 'BULANAN'}
                   onChange={(val) => setNewEmp({ ...newEmp, payroll_type: val as PayrollType })}
                   className="mt-1 w-full"
                   options={[
                     { value: 'BULANAN', label: 'Bulanan' },
                     { value: 'HARIAN', label: 'Harian' },
+                    { value: 'BORONGAN', label: 'Borongan' },
                   ]}
                 />
               </div>
@@ -4399,7 +4404,7 @@ export default function PortalPage({
               <div>
                 <label className="text-[10px] font-semibold text-slate-500">Jenis Penggajian</label>
                 <CustomSelect
-                  value={editingEmp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
+                  value={['BULANAN', 'HARIAN', 'BORONGAN'].includes(editingEmp.payroll_type || '') ? (editingEmp.payroll_type as string) : 'BULANAN'}
                   onChange={(val) =>
                     setEditingEmp({ ...editingEmp, payroll_type: val as PayrollType })
                   }
@@ -4407,6 +4412,7 @@ export default function PortalPage({
                   options={[
                     { value: 'BULANAN', label: 'Bulanan' },
                     { value: 'HARIAN', label: 'Harian' },
+                    { value: 'BORONGAN', label: 'Borongan' },
                   ]}
                 />
               </div>

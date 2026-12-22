@@ -249,10 +249,12 @@ export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                           s.payroll_type === 'HARIAN'
                             ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                            : 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
+                            : s.payroll_type === 'BORONGAN'
+                              ? 'bg-violet-50 text-violet-800 ring-1 ring-violet-200'
+                              : 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
                         }`}
                       >
-                        {s.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan'}
+                        {s.payroll_type === 'HARIAN' ? 'Harian' : s.payroll_type === 'BORONGAN' ? 'Borongan' : 'Bulanan'}
                       </span>
                     </td>
                     <td className="font-mono-num px-3 py-3.5 font-bold text-slate-900">
@@ -348,7 +350,7 @@ export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
                         <td className="px-5 py-3.5">
                           <div className="font-bold text-slate-900">{sl.name}</div>
                           <div className="font-mono-num text-[11px] text-slate-500">
-                            {sl.nik} • {sl.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan'}
+                            {sl.nik} • {sl.payroll_type === 'HARIAN' ? 'Harian' : sl.payroll_type === 'BORONGAN' ? 'Borongan' : 'Bulanan'}
                           </div>
                         </td>
                         <td className="font-mono-num px-3 py-3.5">
@@ -483,18 +485,25 @@ export function PayrollTab({ onToast }: { onToast: (msg: string) => void }) {
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600">Jenis Penggajian</label>
                   <CustomSelect
-                    value={editingSal.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN'}
-                    onChange={(val) => setEditingSal({ ...editingSal, payroll_type: val as 'BULANAN' | 'HARIAN' })}
+                    value={
+                      editingSal.payroll_type === 'HARIAN'
+                        ? 'HARIAN'
+                        : editingSal.payroll_type === 'BORONGAN'
+                          ? 'BORONGAN'
+                          : 'BULANAN'
+                    }
+                    onChange={(val) => setEditingSal({ ...editingSal, payroll_type: val as 'BULANAN' | 'HARIAN' | 'BORONGAN' })}
                     className="mt-1 w-full"
                     options={[
                       { value: 'BULANAN', label: 'Bulanan (Tetap/Bulan)' },
                       { value: 'HARIAN', label: 'Harian (Per Kehadiran)' },
+                      { value: 'BORONGAN', label: 'Borongan (Output/Target)' },
                     ]}
                   />
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600">
-                    {editingSal.payroll_type === 'HARIAN' ? 'Upah Dasar / Hari (Rp)' : 'Gaji Pokok / Bulan (Rp)'}
+                    {editingSal.payroll_type === 'HARIAN' ? 'Upah Dasar / Hari (Rp)' : editingSal.payroll_type === 'BORONGAN' ? 'Upah Borongan Dasar (Rp)' : 'Gaji Pokok / Bulan (Rp)'}
                   </label>
                   <input
                     type="number"

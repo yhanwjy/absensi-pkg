@@ -518,7 +518,7 @@ export function createApiRouter() {
       const clean = String(department).trim();
       let dRow = db.prepare('SELECT id, name, head_employee_id FROM departments WHERE LOWER(name) = LOWER(?)').get(clean);
       if (!dRow) {
-        const code = clean.replace(/[^A-Za-z0-9]+/g, '').slice(0, 6).toUpperCase() || 'DEPT';
+        const code = clean.replace(/[^A-Za-z0-9-]+/g, '').replace(/^-+|-+$/g, '').slice(0, 10).toUpperCase() || 'DEPT';
         const info = db.prepare('INSERT INTO departments (name, code) VALUES (?, ?)').run(clean, code);
         dRow = { id: Number(info.lastInsertRowid), name: clean, head_employee_id: null };
       }
@@ -3314,7 +3314,7 @@ export function createApiRouter() {
     const cleanMode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(attendance_mode)
       ? attendance_mode
       : 'TERMINAL_FACE';
-    const cleanPayroll = ['BULANAN', 'HARIAN'].includes(payroll_type)
+    const cleanPayroll = ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)
       ? payroll_type
       : 'BULANAN';
     const initialPortal = isDirectorUser({ job_level: cleanJobLevel }) ? 1 : 0;
@@ -3422,9 +3422,9 @@ export function createApiRouter() {
         ? attendance_mode
         : emp.attendance_mode || 'TERMINAL_FACE';
     const nextPayroll =
-      payroll_type && ['BULANAN', 'HARIAN'].includes(payroll_type)
+      payroll_type && ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)
         ? payroll_type
-        : (emp.payroll_type === 'HARIAN' ? 'HARIAN' : 'BULANAN');
+        : (['BULANAN', 'HARIAN', 'BORONGAN'].includes(emp.payroll_type) ? emp.payroll_type : 'BULANAN');
     const nextEmail =
       email !== undefined
         ? String(email || '').trim()
@@ -4362,7 +4362,7 @@ export function createApiRouter() {
       updatedBy
     );
 
-    if (payroll_type && ['BULANAN', 'HARIAN'].includes(payroll_type)) {
+    if (payroll_type && ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payroll_type)) {
       db.prepare('UPDATE employees SET payroll_type = ? WHERE id = ?').run(payroll_type, empId);
     }
 
@@ -4577,7 +4577,7 @@ export function createApiRouter() {
       Nama: r.name,
       Departemen: r.department,
       Jabatan: r.role,
-      Jenis_Gaji: r.payroll_type === 'HARIAN' ? 'Harian' : 'Bulanan',
+      Jenis_Gaji: r.payroll_type === 'HARIAN' ? 'Harian' : r.payroll_type === 'BORONGAN' ? 'Borongan' : 'Bulanan',
       Hari_Kerja: r.work_days_expected,
       Hadir: r.present_days,
       Cuti_Izin: r.leave_days,
@@ -4785,7 +4785,7 @@ export function createApiRouter() {
         const modeRaw = pick(r, ['Mode_Absensi', 'attendance_mode', 'Mode']).toUpperCase();
         const mode = ['TERMINAL_FACE', 'MOBILE_GPS', 'BOTH'].includes(modeRaw) ? modeRaw : 'TERMINAL_FACE';
         const payrollRaw = pick(r, ['Tipe_Payroll', 'payroll_type', 'Payroll']).toUpperCase();
-        const payrollType = ['BULANAN', 'HARIAN'].includes(payrollRaw) ? payrollRaw : 'BULANAN';
+        const payrollType = ['BULANAN', 'HARIAN', 'BORONGAN'].includes(payrollRaw) ? payrollRaw : 'BULANAN';
         const levelRaw = pick(r, ['Level_Jabatan', 'job_level', 'Level']).toUpperCase();
         const jobLevel = JOB_LEVELS.includes(levelRaw) ? levelRaw : 'KARYAWAN';
         const phone = pick(r, ['No_HP', 'HP', 'phone', 'Phone']);
